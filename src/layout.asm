@@ -1,9 +1,11 @@
 // src/layout.asm — Pure Integer Multiplexer, Split Tree & Tab Bar Layout
 // Dependencies: Layer 0 (abi.asm)
 // Zero syscalls, zero PTY/screen pointers, zero recursion (bounded iterative stack).
-// All routines use SysV AMD64 ABI and have machine-checkable contracts.
+// Dual-arch portable Kyogre assembly (sysv_x64 + aapcs64) with machine-checkable contracts.
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 
@@ -102,169 +104,169 @@ assert TravItem.rect == 8
 // ============================================================================
 
 contract layout_init
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdi, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_set_style
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, flags
+    clobbers  abi.arg1, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_add_tab
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, r8, r9, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_split_active
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_close_pane
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_active_pane
-    inputs    rdi
-    outputs   rax
-    clobbers  rcx, rdx, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_set_active_pane
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, r8, r9, r10, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_set_active_tab
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_next_tab
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, flags
+    clobbers  abi.arg1, abi.arg2, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_prev_tab
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, flags
+    clobbers  abi.arg1, abi.arg2, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_toggle_zoom
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, flags
+    clobbers  abi.arg1, abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_set_tab_title
-    inputs    rdi, rsi, rdx, rcx
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
-    clobbers  rax, rcx, rdx, r8, r9, flags
+    clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_tab_title
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_compute_panes
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 832
     stack_net 0
 end
 
 contract layout_compute_dividers
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 832
     stack_net 0
 end
 
 contract layout_focus_dir
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 1344
     stack_net 0
 end
 
 contract layout_resize_active
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, rcx, rdx, r8, r9, r10, flags
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_compute_tabs
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, r8, r9, r10, r11, flags
-    stack_max 0
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 32
     stack_net 0
 end
 
 contract layout_new_tab_btn_rect
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, rcx, rdx, r8, r9, flags
+    clobbers  abi.ret0, abi.arg0, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract layout_hit_test
-    inputs    rdi, rsi, rdx, rcx, r8
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 1344
     stack_net 0
 end
 
 contract layout_hit_resize_edge
-    inputs    rdi, rsi, rdx, rcx, r8
-    outputs   rax
-    clobbers  rcx, rdx, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg5, abi.t0, flags
     stack_max 0
     stack_net 0
 end
@@ -275,1697 +277,2098 @@ end
 
 region text, align=16
 
-// 1. layout_init(rdi=LayoutState*)
+// 1. layout_init(arg0=LayoutState*)
 layout_init:
-    test rdi, rdi
-    jz .done
-    xor eax, eax
-    mov ecx, LayoutState.SIZE >> 3
-    rep stosq
-.done:
-    ret
+    do
+        let ptr @ abi.arg0, cnt @ abi.arg1, zero @ abi.arg2
+        if ptr ~= 0 then
+            zero = 0
+            cnt = LayoutState.SIZE >> 3
+            while cnt ~= 0 do
+                mem64[ptr] = zero
+                ptr += 8
+                cnt -= 1
+            end
+        end
+        ret
+    end
 
-// 1b. layout_set_style(rdi=LayoutState*, esi=style_u32)
+// 1b. layout_set_style(arg0=LayoutState*, arg1=style_u32)
 layout_set_style:
-    test rdi, rdi
-    jz .done
-    mov eax, esi
-    cmp eax, abi.STYLE_COUNT
-    jb .store
-    xor eax, eax
-.store:
-    mov [rdi + LayoutState.ui_style], eax
-.done:
-    ret
+    do
+        let state @ abi.arg0, style @ abi.arg1
+        if state ~= 0 then
+            if style:32 >=u abi.STYLE_COUNT then
+                style:32 = 0
+            end
+            mem32[state + LayoutState.ui_style] = style:32
+        end
+        ret
+    end
 
-// 2. layout_add_tab(rdi=LayoutState*, esi=pane_id_i32) -> eax=tab_idx (or -1 if full)
+// 2. layout_add_tab(arg0=LayoutState*, arg1=pane_id_i32) -> ret0=tab_idx (or -1 if full)
 layout_add_tab:
-    test rdi, rdi
-    jz .full
-    mov eax, [rdi + LayoutState.tab_count]
-    cmp eax, abi.MAX_TABS
-    jae .full
+    do
+        let state @ abi.arg0, pane_id @ abi.arg1
+        let tab_idx @ abi.arg2, tab @ abi.arg3, ptr @ abi.arg4, cnt @ abi.arg5
+        let tmp @ abi.t0, res @ abi.ret0
 
-    // r8 = &state->tabs[tab_idx]
-    mov ecx, eax
-    imul rcx, rcx, TabState.SIZE
-    lea r8, [rdi + LayoutState.tabs + rcx]
+        if state == 0 then
+            res:32 = -1
+            ret
+        end
+        tab_idx:32 = mem32[state + LayoutState.tab_count]
+        if tab_idx:32 >=u abi.MAX_TABS then
+            res:32 = -1
+            ret
+        end
 
-    // Zero TabState (656 bytes = 82 qwords)
-    xor r9d, r9d
-    mov ecx, TabState.SIZE >> 3
-.zlp:
-    mov [r8 + rcx * 8 - 8], r9
-    sub ecx, 1
-    jnz .zlp
+        // tab = &state->tabs[tab_idx]
+        tmp = TabState.SIZE
+        tab = tab_idx
+        tab *= tmp
+        tab += LayoutState.tabs
+        tab += state
 
-    // Initialize tab fields
-    mov dword [r8 + TabState.root_node], 0
-    mov dword [r8 + TabState.active_node], 0
-    mov dword [r8 + TabState.zoomed], 0
-    mov dword [r8 + TabState.leaf_count], 1
-    mov dword [r8 + TabState.title_len], 5
+        // Zero TabState (656 bytes = 82 qwords)
+        ptr = tab
+        cnt = TabState.SIZE >> 3
+        tmp = 0
+        while cnt ~= 0 do
+            mem64[ptr] = tmp
+            ptr += 8
+            cnt -= 1
+        end
 
-    // Default title "rotom\0"
-    mov byte [r8 + TabState.title + 0], 'r'
-    mov byte [r8 + TabState.title + 1], 'o'
-    mov byte [r8 + TabState.title + 2], 't'
-    mov byte [r8 + TabState.title + 3], 'o'
-    mov byte [r8 + TabState.title + 4], 'm'
-    mov byte [r8 + TabState.title + 5], 0
+        // Initialize tab fields (root_node, active_node, zoomed are already 0)
+        tmp:32 = 1
+        mem32[tab + TabState.leaf_count] = tmp:32
+        tmp:32 = 5
+        mem32[tab + TabState.title_len] = tmp:32
 
-    // Initialize root leaf node 0
-    lea r9, [r8 + TabState.nodes]
-    mov byte  [r9 + SplitNode.used], NODE_LEAF
-    mov byte  [r9 + SplitNode.axis], abi.SPLIT_NONE
-    mov byte  [r9 + SplitNode.parent], -1
-    mov byte  [r9 + SplitNode.left], -1
-    mov byte  [r9 + SplitNode.right], -1
-    mov word  [r9 + SplitNode.ratio], RATIO_DEFAULT
-    mov dword [r9 + SplitNode.pane_id], esi
+        // Default title "rotom\0" (NUL already zeroed)
+        tmp:32 = 'r'
+        mem8[tab + TabState.title + 0] = tmp:32
+        tmp:32 = 'o'
+        mem8[tab + TabState.title + 1] = tmp:32
+        tmp:32 = 't'
+        mem8[tab + TabState.title + 2] = tmp:32
+        tmp:32 = 'o'
+        mem8[tab + TabState.title + 3] = tmp:32
+        tmp:32 = 'm'
+        mem8[tab + TabState.title + 4] = tmp:32
 
-    // Update LayoutState tab_count and active_tab
-    lea ecx, [eax + 1]
-    mov [rdi + LayoutState.tab_count], ecx
-    mov [rdi + LayoutState.active_tab], eax
-    ret
+        // Initialize root leaf node 0
+        ptr = tab
+        ptr += TabState.nodes
+        tmp:32 = NODE_LEAF
+        mem8[ptr + SplitNode.used] = tmp:32
+        tmp:32 = abi.SPLIT_NONE
+        mem8[ptr + SplitNode.axis] = tmp:32
+        tmp:32 = -1
+        mem8[ptr + SplitNode.parent] = tmp:32
+        mem8[ptr + SplitNode.left] = tmp:32
+        mem8[ptr + SplitNode.right] = tmp:32
+        tmp:32 = RATIO_DEFAULT
+        mem16[ptr + SplitNode.ratio] = tmp:32
+        mem32[ptr + SplitNode.pane_id] = pane_id:32
 
-.full:
-    mov eax, -1
-    ret
+        // Update LayoutState tab_count and active_tab
+        tmp:32 = tab_idx:32
+        tmp:32 += 1
+        mem32[state + LayoutState.tab_count] = tmp:32
+        mem32[state + LayoutState.active_tab] = tab_idx:32
 
-// 3. layout_split_active(rdi=LayoutState*, esi=axis_u32, edx=new_pane_id_i32) -> eax=0 or -1
+        res:32 = tab_idx:32
+        ret
+    end
+
+// 3. layout_split_active(arg0=LayoutState*, arg1=axis_u32, arg2=new_pane_id_i32) -> ret0=0 or -1
 layout_split_active:
-    test rdi, rdi
-    jz .err
-    cmp esi, abi.SPLIT_LEFT_RIGHT
-    je .axis_ok
-    cmp esi, abi.SPLIT_TOP_BOTTOM
-    jne .err
-.axis_ok:
-    mov eax, [rdi + LayoutState.tab_count]
-    test eax, eax
-    jz .err
-    mov ecx, [rdi + LayoutState.active_tab]
-    cmp ecx, eax
-    jae .err
+    do
+        let state @ abi.arg0, axis @ abi.arg1, new_pane_id @ abi.arg2
+        let tab @ abi.arg3, act @ abi.arg4, left_idx @ abi.arg5
+        let right_idx @ abi.t0, tmp @ abi.t1, res @ abi.ret0
+        // After tab is computed, arg0 is dead and reused as scan idx / old_pane_id
+        let idx @ abi.arg0
+        // After axis is stored, arg1 is dead and reused as scratch val
+        let val @ abi.arg1
 
-    // r8 = &state->tabs[active_tab]
-    imul rcx, rcx, TabState.SIZE
-    lea r8, [rdi + LayoutState.tabs + rcx]
+        if state == 0 then
+            goto .err
+        end
+        if axis:32 ~= abi.SPLIT_LEFT_RIGHT then
+            if axis:32 ~= abi.SPLIT_TOP_BOTTOM then
+                goto .err
+            end
+        end
 
-    // Check leaf capacity
-    mov eax, [r8 + TabState.leaf_count]
-    cmp eax, abi.MAX_LEAVES_TAB
-    jae .err
+        tmp:32 = mem32[state + LayoutState.tab_count]
+        if tmp:32 == 0 then
+            goto .err
+        end
+        tab:32 = mem32[state + LayoutState.active_tab]
+        if tab:32 >=u tmp:32 then
+            goto .err
+        end
 
-    // Validate active_node is a leaf
-    mov eax, [r8 + TabState.active_node]
-    cmp eax, abi.MAX_NODES_PER_TAB
-    jae .err
-    mov r9d, eax
-    shl r9d, 4
-    lea r9, [r8 + TabState.nodes + r9]
-    cmp byte [r9 + SplitNode.used], NODE_LEAF
-    jne .err
+        // tab = &state->tabs[active_tab]
+        tmp = TabState.SIZE
+        tab *= tmp
+        tab += LayoutState.tabs
+        tab += state
 
-    // Find two free slots: r10d = left_idx, r11d = right_idx
-    mov r10d, -1
-    mov r11d, -1
-    xor ecx, ecx
-.scan:
-    cmp ecx, abi.MAX_NODES_PER_TAB
-    jae .err
-    mov r9d, ecx
-    shl r9d, 4
-    cmp byte [r8 + TabState.nodes + r9 + SplitNode.used], NODE_FREE
-    jne .scan_next
-    cmp r10d, -1
-    jne .got_second
-    mov r10d, ecx
-    jmp .scan_next
-.got_second:
-    mov r11d, ecx
-    jmp .slots_found
-.scan_next:
-    add ecx, 1
-    jmp .scan
+        // Check leaf capacity
+        tmp:32 = mem32[tab + TabState.leaf_count]
+        if tmp:32 >=u abi.MAX_LEAVES_TAB then
+            goto .err
+        end
 
-.slots_found:
-    // r9 = &nodes[act]
-    mov ecx, eax
-    shl ecx, 4
-    lea r9, [r8 + TabState.nodes + rcx]
+        // Validate active_node is a leaf
+        act:32 = mem32[tab + TabState.active_node]
+        if act:32 >=u abi.MAX_NODES_PER_TAB then
+            goto .err
+        end
+        tmp = act
+        tmp <<= 4
+        tmp += TabState.nodes
+        tmp += tab
+        left_idx:32 = mem8[tmp + SplitNode.used]
+        if left_idx:32 ~= NODE_LEAF then
+            goto .err
+        end
 
-    // Save old pane_id in ecx
-    mov ecx, [r9 + SplitNode.pane_id]
+        // Find two free slots: left_idx, right_idx
+        left_idx:32 = -1
+        right_idx:32 = -1
+        idx:32 = 0
+        while idx:32 <u abi.MAX_NODES_PER_TAB do
+            tmp = idx
+            tmp <<= 4
+            tmp += TabState.nodes
+            tmp += tab
+            tmp:32 = mem8[tmp + SplitNode.used]
+            if tmp:32 == NODE_FREE then
+                if left_idx:32 <s 0 then
+                    left_idx:32 = idx:32
+                else
+                    right_idx:32 = idx:32
+                    goto .slots_found
+                end
+            end
+            idx:32 += 1
+        end
+        goto .err
 
-    // Convert nodes[act] into SPLIT node (parent remains unchanged)
-    mov byte  [r9 + SplitNode.used], NODE_SPLIT
-    mov byte  [r9 + SplitNode.axis], sil
-    mov byte  [r9 + SplitNode.left], r10b
-    mov byte  [r9 + SplitNode.right], r11b
-    mov word  [r9 + SplitNode.ratio], RATIO_DEFAULT
-    mov dword [r9 + SplitNode.pane_id], -1
+    .slots_found:
+        // tmp = &nodes[act]
+        tmp = act
+        tmp <<= 4
+        tmp += TabState.nodes
+        tmp += tab
 
-    // Populate left child (old leaf) at r10d
-    mov r9d, r10d
-    shl r9d, 4
-    lea r9, [r8 + TabState.nodes + r9]
-    mov byte  [r9 + SplitNode.used], NODE_LEAF
-    mov byte  [r9 + SplitNode.axis], abi.SPLIT_NONE
-    mov byte  [r9 + SplitNode.parent], al
-    mov byte  [r9 + SplitNode.left], -1
-    mov byte  [r9 + SplitNode.right], -1
-    mov word  [r9 + SplitNode.ratio], RATIO_DEFAULT
-    mov dword [r9 + SplitNode.pane_id], ecx
+        // Save old pane_id in idx (arg0)
+        idx:32 = mem32[tmp + SplitNode.pane_id]
 
-    // Populate right child (new leaf) at r11d
-    mov r9d, r11d
-    shl r9d, 4
-    lea r9, [r8 + TabState.nodes + r9]
-    mov byte  [r9 + SplitNode.used], NODE_LEAF
-    mov byte  [r9 + SplitNode.axis], abi.SPLIT_NONE
-    mov byte  [r9 + SplitNode.parent], al
-    mov byte  [r9 + SplitNode.left], -1
-    mov byte  [r9 + SplitNode.right], -1
-    mov word  [r9 + SplitNode.ratio], RATIO_DEFAULT
-    mov dword [r9 + SplitNode.pane_id], edx
+        // Convert nodes[act] into SPLIT node (parent remains unchanged)
+        mem8[tmp + SplitNode.axis] = axis:32
+        // axis (arg1) is now free as val
+        val:32 = NODE_SPLIT
+        mem8[tmp + SplitNode.used] = val:32
+        mem8[tmp + SplitNode.left] = left_idx:32
+        mem8[tmp + SplitNode.right] = right_idx:32
+        val:32 = RATIO_DEFAULT
+        mem16[tmp + SplitNode.ratio] = val:32
+        val:32 = -1
+        mem32[tmp + SplitNode.pane_id] = val:32
 
-    // Update tab metadata
-    mov [r8 + TabState.active_node], r11d
-    add dword [r8 + TabState.leaf_count], 1
-    mov dword [r8 + TabState.zoomed], 0
-    xor eax, eax
-    ret
+        // Populate left child (old leaf) at left_idx
+        tmp = left_idx
+        tmp <<= 4
+        tmp += TabState.nodes
+        tmp += tab
+        val:32 = NODE_LEAF
+        mem8[tmp + SplitNode.used] = val:32
+        val:32 = abi.SPLIT_NONE
+        mem8[tmp + SplitNode.axis] = val:32
+        mem8[tmp + SplitNode.parent] = act:32
+        val:32 = -1
+        mem8[tmp + SplitNode.left] = val:32
+        mem8[tmp + SplitNode.right] = val:32
+        val:32 = RATIO_DEFAULT
+        mem16[tmp + SplitNode.ratio] = val:32
+        mem32[tmp + SplitNode.pane_id] = idx:32
 
-.err:
-    mov eax, -1
-    ret
+        // Populate right child (new leaf) at right_idx
+        tmp = right_idx
+        tmp <<= 4
+        tmp += TabState.nodes
+        tmp += tab
+        val:32 = NODE_LEAF
+        mem8[tmp + SplitNode.used] = val:32
+        val:32 = abi.SPLIT_NONE
+        mem8[tmp + SplitNode.axis] = val:32
+        mem8[tmp + SplitNode.parent] = act:32
+        val:32 = -1
+        mem8[tmp + SplitNode.left] = val:32
+        mem8[tmp + SplitNode.right] = val:32
+        val:32 = RATIO_DEFAULT
+        mem16[tmp + SplitNode.ratio] = val:32
+        mem32[tmp + SplitNode.pane_id] = new_pane_id:32
 
-// 4. layout_close_pane(rdi=LayoutState*, esi=pane_id_i32) -> eax=remaining_tab_count (or -1)
+        // Update tab metadata
+        mem32[tab + TabState.active_node] = right_idx:32
+        val:32 = mem32[tab + TabState.leaf_count]
+        val:32 += 1
+        mem32[tab + TabState.leaf_count] = val:32
+        val:32 = 0
+        mem32[tab + TabState.zoomed] = val:32
+
+        res:32 = 0
+        ret
+
+    .err:
+        res:32 = -1
+        ret
+    end
+
+// 4. layout_close_pane(arg0=LayoutState*, arg1=pane_id_i32) -> ret0=remaining_tab_count (or -1)
 layout_close_pane:
-    test rdi, rdi
-    jz .not_found
-    mov r10d, [rdi + LayoutState.tab_count]
-    test r10d, r10d
-    jz .not_found
+    do
+        let state @ abi.arg0, pane_id @ abi.arg1
+        let tab_count @ abi.arg2, tab_idx @ abi.arg3
+        let node_idx @ abi.arg4, tab_ptr @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        // Aliases reused after .found
+        let parent @ abi.arg1
+        let sib @ abi.arg0
+        let gp @ abi.arg3
+        // Aliases reused in .remove_tab
+        let cnt @ abi.arg1
+        let dst @ abi.arg4
 
-    // Search tabs t = 0..tab_count-1 (r8d) and nodes n = 0..MAX_NODES_PER_TAB-1 (r9d)
-    xor r8d, r8d
-.tab_lp:
-    cmp r8d, r10d
-    jae .not_found
-    mov rcx, r8
-    imul rcx, rcx, TabState.SIZE
-    lea r11, [rdi + LayoutState.tabs + rcx]
-    xor r9d, r9d
-.node_lp:
-    cmp r9d, abi.MAX_NODES_PER_TAB
-    jae .next_tab
-    mov ecx, r9d
-    shl ecx, 4
-    cmp byte [r11 + TabState.nodes + rcx + SplitNode.used], NODE_LEAF
-    jne .next_node
-    cmp dword [r11 + TabState.nodes + rcx + SplitNode.pane_id], esi
-    je .found
-.next_node:
-    add r9d, 1
-    jmp .node_lp
-.next_tab:
-    add r8d, 1
-    jmp .tab_lp
+        if state == 0 then
+            goto .not_found
+        end
+        tab_count:32 = mem32[state + LayoutState.tab_count]
+        if tab_count:32 == 0 then
+            goto .not_found
+        end
 
-.found:
-    // r8d = tab_idx, r9d = node_idx, r11 = &tabs[tab_idx], r10d = tab_count
-    // Check if only leaf in tab (leaf_count <= 1 or parent < 0)
-    mov ecx, r9d
-    shl ecx, 4
-    movsx edx, byte [r11 + TabState.nodes + rcx + SplitNode.parent]
-    cmp dword [r11 + TabState.leaf_count], 1
-    jbe .remove_tab
-    test edx, edx
-    js .remove_tab
+        // Search tabs 0..tab_count-1 and nodes 0..MAX_NODES_PER_TAB-1
+        tab_idx:32 = 0
+        while tab_idx:32 <u tab_count:32 do
+            t0 = TabState.SIZE
+            tab_ptr = tab_idx
+            tab_ptr *= t0
+            tab_ptr += LayoutState.tabs
+            tab_ptr += state
 
-    // Has parent split p = edx
-    mov eax, edx
-    shl eax, 4
-    // Find sibling sib in esi
-    movsx esi, byte [r11 + TabState.nodes + rax + SplitNode.left]
-    cmp esi, r9d
-    jne .have_sib
-    movsx esi, byte [r11 + TabState.nodes + rax + SplitNode.right]
-.have_sib:
-    // Grandparent gp = nodes[p].parent (in r8d, tab_idx no longer needed)
-    movsx r8d, byte [r11 + TabState.nodes + rax + SplitNode.parent]
+            node_idx:32 = 0
+            while node_idx:32 <u abi.MAX_NODES_PER_TAB do
+                t0 = node_idx
+                t0 <<= 4
+                t0 += TabState.nodes
+                t0 += tab_ptr
+                t1:32 = mem8[t0 + SplitNode.used]
+                if t1:32 == NODE_LEAF then
+                    t1:32 = mem32[t0 + SplitNode.pane_id]
+                    if t1:32 == pane_id:32 then
+                        goto .found
+                    end
+                end
+                node_idx:32 += 1
+            end
+            tab_idx:32 += 1
+        end
+        goto .not_found
 
-    // nodes[sib].parent = gp
-    mov ecx, esi
-    shl ecx, 4
-    mov byte [r11 + TabState.nodes + rcx + SplitNode.parent], r8b
+    .found:
+        // t0 = &tab_ptr->nodes[node_idx]
+        parent = smem8[t0 + SplitNode.parent]
+        t1:32 = mem32[tab_ptr + TabState.leaf_count]
+        if t1:32 <=u 1 then
+            goto .remove_tab
+        end
+        if parent:32 <s 0 then
+            goto .remove_tab
+        end
 
-    // Attach sib to grandparent or root_node
-    test r8d, r8d
-    jns .attach_gp
-    mov [r11 + TabState.root_node], esi
-    jmp .free_nodes
-.attach_gp:
-    mov ecx, r8d
-    shl ecx, 4
-    movsx eax, byte [r11 + TabState.nodes + rcx + SplitNode.left]
-    cmp eax, edx
-    jne .attach_right
-    mov byte [r11 + TabState.nodes + rcx + SplitNode.left], sil
-    jmp .free_nodes
-.attach_right:
-    mov byte [r11 + TabState.nodes + rcx + SplitNode.right], sil
+        // Has parent split p = parent; state (arg0) & tab_idx (arg3) no longer needed
+        t0 = parent
+        t0 <<= 4
+        t0 += TabState.nodes
+        t0 += tab_ptr
+        sib = smem8[t0 + SplitNode.left]
+        if sib:32 == node_idx:32 then
+            sib = smem8[t0 + SplitNode.right]
+        end
+        gp = smem8[t0 + SplitNode.parent]
 
-.free_nodes:
-    // Zero closed leaf n (r9d) and parent split p (edx)
-    mov ecx, r9d
-    shl ecx, 4
-    mov qword [r11 + TabState.nodes + rcx + 0], 0
-    mov qword [r11 + TabState.nodes + rcx + 8], 0
+        // nodes[sib].parent = gp
+        t0 = sib
+        t0 <<= 4
+        t0 += TabState.nodes
+        t0 += tab_ptr
+        mem8[t0 + SplitNode.parent] = gp:32
 
-    mov ecx, edx
-    shl ecx, 4
-    mov qword [r11 + TabState.nodes + rcx + 0], 0
-    mov qword [r11 + TabState.nodes + rcx + 8], 0
+        // Attach sib to grandparent or root_node
+        if gp:32 <s 0 then
+            mem32[tab_ptr + TabState.root_node] = sib:32
+        else
+            t0 = gp
+            t0 <<= 4
+            t0 += TabState.nodes
+            t0 += tab_ptr
+            t1 = smem8[t0 + SplitNode.left]
+            if t1:32 == parent:32 then
+                mem8[t0 + SplitNode.left] = sib:32
+            else
+                mem8[t0 + SplitNode.right] = sib:32
+            end
+        end
 
-    sub dword [r11 + TabState.leaf_count], 1
-    mov dword [r11 + TabState.zoomed], 0
+        // Zero closed leaf node_idx and parent split
+        t1 = 0
+        t0 = node_idx
+        t0 <<= 4
+        t0 += TabState.nodes
+        t0 += tab_ptr
+        mem64[t0] = t1
+        mem64[t0 + 8] = t1
 
-    // If active_node == closed leaf (r9d), descend sib to first leaf
-    cmp [r11 + TabState.active_node], r9d
-    jne .ret_count
-    mov eax, esi
-.descend:
-    mov ecx, eax
-    shl ecx, 4
-    cmp byte [r11 + TabState.nodes + rcx + SplitNode.used], NODE_SPLIT
-    jne .set_act
-    movsx eax, byte [r11 + TabState.nodes + rcx + SplitNode.left]
-    jmp .descend
-.set_act:
-    mov [r11 + TabState.active_node], eax
-.ret_count:
-    mov eax, r10d
-    ret
+        t0 = parent
+        t0 <<= 4
+        t0 += TabState.nodes
+        t0 += tab_ptr
+        mem64[t0] = t1
+        mem64[t0 + 8] = t1
 
-.remove_tab:
-    // Shift tabs [r8d + 1 .. r10d - 1] left by 1
-    mov eax, r10d
-    sub eax, 1                      // new tab_count
-    mov [rdi + LayoutState.tab_count], eax
+        t0:32 = mem32[tab_ptr + TabState.leaf_count]
+        t0:32 -= 1
+        mem32[tab_ptr + TabState.leaf_count] = t0:32
+        mem32[tab_ptr + TabState.zoomed] = t1:32
 
-    // Number of tabs to shift = eax - r8d
-    mov ecx, eax
-    sub ecx, r8d
-    jbe .zero_last
+        // If active_node == closed leaf, descend sib to first leaf
+        t0:32 = mem32[tab_ptr + TabState.active_node]
+        if t0:32 == node_idx:32 then
+        .descend:
+            t0 = sib
+            t0 <<= 4
+            t0 += TabState.nodes
+            t0 += tab_ptr
+            t1:32 = mem8[t0 + SplitNode.used]
+            if t1:32 == NODE_SPLIT then
+                sib = smem8[t0 + SplitNode.left]
+                goto .descend
+            end
+            mem32[tab_ptr + TabState.active_node] = sib:32
+        end
+        res:32 = tab_count:32
+        ret
 
-    // dst = r11 (&tabs[r8d]), src = r11 + TabState.SIZE
-    mov rdx, r11
-    lea rsi, [r11 + TabState.SIZE]
-    imul rcx, rcx, TabState.SIZE >> 3
-    // Copy qwords forward (dst < src, safe overlap)
-    mov r9, rdi                     // save LayoutState*
-    mov rdi, rdx
-    rep movsq
-    mov rdi, r9
+    .remove_tab:
+        // Shift tabs [tab_idx + 1 .. tab_count - 1] left by 1
+        tab_count:32 -= 1
+        mem32[state + LayoutState.tab_count] = tab_count:32
 
-.zero_last:
-    // Zero vacated slot at tabs[eax]
-    mov rcx, rax
-    imul rcx, rcx, TabState.SIZE
-    lea rdx, [rdi + LayoutState.tabs + rcx]
-    xor r9d, r9d
-    mov ecx, TabState.SIZE >> 3
-.zlast:
-    mov [rdx + rcx * 8 - 8], r9
-    sub ecx, 1
-    jnz .zlast
+        if tab_count:32 >u tab_idx:32 then
+            cnt = tab_count
+            cnt -= tab_idx
+            t0 = TabState.SIZE >> 3
+            cnt *= t0
+            dst = tab_ptr
+            t0 = tab_ptr
+            t0 += TabState.SIZE
+            while cnt ~= 0 do
+                t1 = mem64[t0]
+                mem64[dst] = t1
+                t0 += 8
+                dst += 8
+                cnt -= 1
+            end
+        end
 
-    // Clamp active_tab
-    test eax, eax
-    jnz .clamp_nz
-    mov dword [rdi + LayoutState.active_tab], 0
-    ret
-.clamp_nz:
-    mov ecx, [rdi + LayoutState.active_tab]
-    cmp ecx, r8d
-    jbe .check_hi
-    sub ecx, 1
-.check_hi:
-    cmp ecx, eax
-    jb .store_act
-    lea ecx, [eax - 1]
-.store_act:
-    mov [rdi + LayoutState.active_tab], ecx
-    ret
+        // Zero vacated slot at tabs[tab_count]
+        t0 = TabState.SIZE
+        dst = tab_count
+        dst *= t0
+        dst += LayoutState.tabs
+        dst += state
+        cnt = TabState.SIZE >> 3
+        t1 = 0
+        while cnt ~= 0 do
+            mem64[dst] = t1
+            dst += 8
+            cnt -= 1
+        end
 
-.not_found:
-    mov eax, -1
-    ret
+        // Clamp active_tab
+        if tab_count:32 == 0 then
+            mem32[state + LayoutState.active_tab] = t1:32
+        else
+            t0:32 = mem32[state + LayoutState.active_tab]
+            if t0:32 >u tab_idx:32 then
+                t0:32 -= 1
+            end
+            if t0:32 >=u tab_count:32 then
+                t0:32 = tab_count:32
+                t0:32 -= 1
+            end
+            mem32[state + LayoutState.active_tab] = t0:32
+        end
+        res:32 = tab_count:32
+        ret
 
-// 5. layout_active_pane(rdi=LayoutState*) -> eax=pane_id_i32 (or -1 if empty)
+    .not_found:
+        res:32 = -1
+        ret
+    end
+
+// 5. layout_active_pane(arg0=LayoutState*) -> ret0=pane_id_i32 (or -1 if empty)
 layout_active_pane:
-    test rdi, rdi
-    jz .empty
-    mov eax, [rdi + LayoutState.tab_count]
-    test eax, eax
-    jz .empty
-    mov ecx, [rdi + LayoutState.active_tab]
-    cmp ecx, eax
-    jae .empty
-    imul rcx, rcx, TabState.SIZE
-    lea rdx, [rdi + LayoutState.tabs + rcx]
-    mov eax, [rdx + TabState.active_node]
-    cmp eax, abi.MAX_NODES_PER_TAB
-    jae .empty
-    shl eax, 4
-    cmp byte [rdx + TabState.nodes + rax + SplitNode.used], NODE_LEAF
-    jne .empty
-    mov eax, [rdx + TabState.nodes + rax + SplitNode.pane_id]
-    ret
-.empty:
-    mov eax, -1
-    ret
+    do
+        let state @ abi.arg0, cnt @ abi.arg1, idx @ abi.arg2, ptr @ abi.arg3
+        let res @ abi.ret0
 
-// 6. layout_set_active_pane(rdi=LayoutState*, esi=pane_id_i32) -> eax=0 if found else -1
+        if state == 0 then
+            goto .empty
+        end
+        cnt:32 = mem32[state + LayoutState.tab_count]
+        if cnt:32 == 0 then
+            goto .empty
+        end
+        idx:32 = mem32[state + LayoutState.active_tab]
+        if idx:32 >=u cnt:32 then
+            goto .empty
+        end
+        cnt = TabState.SIZE
+        ptr = idx
+        ptr *= cnt
+        ptr += LayoutState.tabs
+        ptr += state
+
+        idx:32 = mem32[ptr + TabState.active_node]
+        if idx:32 >=u abi.MAX_NODES_PER_TAB then
+            goto .empty
+        end
+        idx <<= 4
+        ptr += TabState.nodes
+        ptr += idx
+        cnt:32 = mem8[ptr + SplitNode.used]
+        if cnt:32 ~= NODE_LEAF then
+            goto .empty
+        end
+        res:32 = mem32[ptr + SplitNode.pane_id]
+        ret
+
+    .empty:
+        res:32 = -1
+        ret
+    end
+
+// 6. layout_set_active_pane(arg0=LayoutState*, arg1=pane_id_i32) -> ret0=0 if found else -1
 layout_set_active_pane:
-    test rdi, rdi
-    jz .nf
-    mov r10d, [rdi + LayoutState.tab_count]
-    xor r8d, r8d
-.tlp:
-    cmp r8d, r10d
-    jae .nf
-    mov rcx, r8
-    imul rcx, rcx, TabState.SIZE
-    lea rdx, [rdi + LayoutState.tabs + rcx]
-    xor r9d, r9d
-.nlp:
-    cmp r9d, abi.MAX_NODES_PER_TAB
-    jae .tnext
-    mov ecx, r9d
-    shl ecx, 4
-    cmp byte [rdx + TabState.nodes + rcx + SplitNode.used], NODE_LEAF
-    jne .nnext
-    cmp dword [rdx + TabState.nodes + rcx + SplitNode.pane_id], esi
-    je .hit
-.nnext:
-    add r9d, 1
-    jmp .nlp
-.tnext:
-    add r8d, 1
-    jmp .tlp
-.hit:
-    mov [rdi + LayoutState.active_tab], r8d
-    mov [rdx + TabState.active_node], r9d
-    xor eax, eax
-    ret
-.nf:
-    mov eax, -1
-    ret
+    do
+        let state @ abi.arg0, target @ abi.arg1
+        let tab_count @ abi.arg2, tab_idx @ abi.arg3
+        let node_idx @ abi.arg4, tab_ptr @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
 
-// 7. layout_set_active_tab(rdi=LayoutState*, esi=tab_idx_u32) -> eax=0 if valid else -1
+        if state == 0 then
+            res:32 = -1
+            ret
+        end
+        tab_count:32 = mem32[state + LayoutState.tab_count]
+        tab_idx:32 = 0
+        while tab_idx:32 <u tab_count:32 do
+            t0 = TabState.SIZE
+            tab_ptr = tab_idx
+            tab_ptr *= t0
+            tab_ptr += LayoutState.tabs
+            tab_ptr += state
+
+            node_idx:32 = 0
+            while node_idx:32 <u abi.MAX_NODES_PER_TAB do
+                t0 = node_idx
+                t0 <<= 4
+                t0 += TabState.nodes
+                t0 += tab_ptr
+                t1:32 = mem8[t0 + SplitNode.used]
+                if t1:32 == NODE_LEAF then
+                    t1:32 = mem32[t0 + SplitNode.pane_id]
+                    if t1:32 == target:32 then
+                        mem32[state + LayoutState.active_tab] = tab_idx:32
+                        mem32[tab_ptr + TabState.active_node] = node_idx:32
+                        res:32 = 0
+                        ret
+                    end
+                end
+                node_idx:32 += 1
+            end
+            tab_idx:32 += 1
+        end
+        res:32 = -1
+        ret
+    end
+
+// 7. layout_set_active_tab(arg0=LayoutState*, arg1=tab_idx_u32) -> ret0=0 if valid else -1
 layout_set_active_tab:
-    test rdi, rdi
-    jz .bad
-    cmp esi, [rdi + LayoutState.tab_count]
-    jae .bad
-    mov [rdi + LayoutState.active_tab], esi
-    xor eax, eax
-    ret
-.bad:
-    mov eax, -1
-    ret
+    do
+        let state @ abi.arg0, tab_idx @ abi.arg1, cnt @ abi.arg2, res @ abi.ret0
+        if state == 0 then
+            res:32 = -1
+            ret
+        end
+        cnt:32 = mem32[state + LayoutState.tab_count]
+        if tab_idx:32 >=u cnt:32 then
+            res:32 = -1
+            ret
+        end
+        mem32[state + LayoutState.active_tab] = tab_idx:32
+        res:32 = 0
+        ret
+    end
 
-// 8a. layout_next_tab(rdi=LayoutState*)
+// 8a. layout_next_tab(arg0=LayoutState*)
 layout_next_tab:
-    test rdi, rdi
-    jz .done
-    mov ecx, [rdi + LayoutState.tab_count]
-    cmp ecx, 1
-    jbe .done
-    mov eax, [rdi + LayoutState.active_tab]
-    add eax, 1
-    cmp eax, ecx
-    jb .store
-    xor eax, eax
-.store:
-    mov [rdi + LayoutState.active_tab], eax
-.done:
-    ret
+    do
+        let state @ abi.arg0, cnt @ abi.arg1, act @ abi.arg2
+        if state ~= 0 then
+            cnt:32 = mem32[state + LayoutState.tab_count]
+            if cnt:32 >u 1 then
+                act:32 = mem32[state + LayoutState.active_tab]
+                act:32 += 1
+                if act:32 >=u cnt:32 then
+                    act:32 = 0
+                end
+                mem32[state + LayoutState.active_tab] = act:32
+            end
+        end
+        ret
+    end
 
-// 8b. layout_prev_tab(rdi=LayoutState*)
+// 8b. layout_prev_tab(arg0=LayoutState*)
 layout_prev_tab:
-    test rdi, rdi
-    jz .done
-    mov ecx, [rdi + LayoutState.tab_count]
-    cmp ecx, 1
-    jbe .done
-    mov eax, [rdi + LayoutState.active_tab]
-    test eax, eax
-    jnz .dec
-    lea eax, [ecx - 1]
-    jmp .store
-.dec:
-    sub eax, 1
-.store:
-    mov [rdi + LayoutState.active_tab], eax
-.done:
-    ret
+    do
+        let state @ abi.arg0, cnt @ abi.arg1, act @ abi.arg2
+        if state ~= 0 then
+            cnt:32 = mem32[state + LayoutState.tab_count]
+            if cnt:32 >u 1 then
+                act:32 = mem32[state + LayoutState.active_tab]
+                if act:32 == 0 then
+                    act:32 = cnt:32
+                    act:32 -= 1
+                else
+                    act:32 -= 1
+                end
+                mem32[state + LayoutState.active_tab] = act:32
+            end
+        end
+        ret
+    end
 
-// 9. layout_toggle_zoom(rdi=LayoutState*)
+// 9. layout_toggle_zoom(arg0=LayoutState*)
 layout_toggle_zoom:
-    test rdi, rdi
-    jz .done
-    mov eax, [rdi + LayoutState.tab_count]
-    test eax, eax
-    jz .done
-    mov ecx, [rdi + LayoutState.active_tab]
-    cmp ecx, eax
-    jae .done
-    imul rcx, rcx, TabState.SIZE
-    lea rdx, [rdi + LayoutState.tabs + rcx]
-    cmp dword [rdx + TabState.leaf_count], 1
-    ja .flip
-    mov dword [rdx + TabState.zoomed], 0
-    ret
-.flip:
-    xor dword [rdx + TabState.zoomed], 1
-.done:
-    ret
+    do
+        let state @ abi.arg0, cnt @ abi.arg1, idx @ abi.arg2, tab @ abi.arg3
+        if state == 0 then
+            ret
+        end
+        cnt:32 = mem32[state + LayoutState.tab_count]
+        if cnt:32 == 0 then
+            ret
+        end
+        idx:32 = mem32[state + LayoutState.active_tab]
+        if idx:32 >=u cnt:32 then
+            ret
+        end
+        cnt = TabState.SIZE
+        tab = idx
+        tab *= cnt
+        tab += LayoutState.tabs
+        tab += state
 
-// 10. layout_set_tab_title(rdi=LayoutState*, esi=tab_idx_u32, rdx=str_ptr, ecx=str_len)
+        cnt:32 = mem32[tab + TabState.leaf_count]
+        if cnt:32 >u 1 then
+            idx:32 = mem32[tab + TabState.zoomed]
+            idx:32 ~= 1
+            mem32[tab + TabState.zoomed] = idx:32
+        else
+            idx:32 = 0
+            mem32[tab + TabState.zoomed] = idx:32
+        end
+        ret
+    end
+
+// 10. layout_set_tab_title(arg0=LayoutState*, arg1=tab_idx_u32, arg2=str_ptr, arg3=str_len)
 layout_set_tab_title:
-    test rdi, rdi
-    jz .done
-    cmp esi, [rdi + LayoutState.tab_count]
-    jae .done
-    mov eax, esi
-    imul rax, rax, TabState.SIZE
-    lea r8, [rdi + LayoutState.tabs + rax]
+    do
+        let state @ abi.arg0, tab_idx @ abi.arg1, str_ptr @ abi.arg2, str_len @ abi.arg3
+        let tab @ abi.arg4, dst @ abi.arg5, i @ abi.t0, byte_val @ abi.t1
 
-    test rdx, rdx
-    jnz .check_len
-    xor ecx, ecx
-.check_len:
-    cmp ecx, abi.TITLE_CAP - 1
-    jbe .copy_prep
-    mov ecx, abi.TITLE_CAP - 1
-.copy_prep:
-    mov [r8 + TabState.title_len], ecx
-    xor r9d, r9d
-.clp:
-    cmp r9d, ecx
-    jae .nul
-    mov al, [rdx + r9]
-    mov [r8 + TabState.title + r9], al
-    add r9d, 1
-    jmp .clp
-.nul:
-    mov byte [r8 + TabState.title + r9], 0
-.done:
-    ret
+        if state == 0 then
+            ret
+        end
+        byte_val:32 = mem32[state + LayoutState.tab_count]
+        if tab_idx:32 >=u byte_val:32 then
+            ret
+        end
 
-// 11. layout_tab_title(rdi=LayoutState*, esi=tab_idx_u32) -> rax=cstr_ptr (or 0)
+        byte_val = TabState.SIZE
+        tab = tab_idx
+        tab *= byte_val
+        tab += LayoutState.tabs
+        tab += state
+
+        if str_ptr == 0 then
+            str_len:32 = 0
+        end
+        if str_len:32 >u abi.TITLE_CAP - 1 then
+            str_len:32 = abi.TITLE_CAP - 1
+        end
+        mem32[tab + TabState.title_len] = str_len:32
+
+        dst = tab
+        dst += TabState.title
+        i:32 = 0
+        while i:32 <u str_len:32 do
+            byte_val:32 = mem8[str_ptr + i]
+            mem8[dst + i] = byte_val:32
+            i:32 += 1
+        end
+        byte_val:32 = 0
+        mem8[dst + i] = byte_val:32
+        ret
+    end
+
+// 11. layout_tab_title(arg0=LayoutState*, arg1=tab_idx_u32) -> ret0=cstr_ptr (or 0)
 layout_tab_title:
-    test rdi, rdi
-    jz .bad
-    cmp esi, [rdi + LayoutState.tab_count]
-    jae .bad
-    mov ecx, esi
-    imul rcx, rcx, TabState.SIZE
-    lea rax, [rdi + LayoutState.tabs + rcx + TabState.title]
-    ret
-.bad:
-    xor eax, eax
-    ret
+    do
+        let state @ abi.arg0, tab_idx @ abi.arg1, cnt @ abi.arg2, ptr @ abi.arg3
+        let res @ abi.ret0
+        if state == 0 then
+            res = 0
+            ret
+        end
+        cnt:32 = mem32[state + LayoutState.tab_count]
+        if tab_idx:32 >=u cnt:32 then
+            res = 0
+            ret
+        end
+        cnt = TabState.SIZE
+        ptr = tab_idx
+        ptr *= cnt
+        ptr += LayoutState.tabs
+        ptr += TabState.title
+        ptr += state
+        res = ptr
+        ret
+    end
 
-// 12. layout_compute_panes(rdi=LayoutState*, rsi=abi.Rect*, rdx=abi.PanePlacement*, ecx=max_out) -> eax=count
+// 12. layout_compute_panes(arg0=LayoutState*, arg1=abi.Rect*, arg2=abi.PanePlacement*, arg3=max_out) -> ret0=count
 layout_compute_panes:
-    frame save rbx, r12, r13, r14, r15, locals(stack: TravItem[TRAV_STACK_CAP]), align 16
-        xor eax, eax
-        test rdi, rdi
-        jz .done
-        test rsi, rsi
-        jz .done
-        test rdx, rdx
-        jz .done
-        test ecx, ecx
-        jle .done
+    do
+        let state @ abi.arg0, crect @ abi.arg1, out_in @ abi.arg2, max_in @ abi.arg3
+        let tab @ abi.s0, out @ abi.s1, max_out @ abi.s2, emitted @ abi.s3, sp_idx @ abi.s4
+        // Loop registers (all distinct from ret0 and arg2/edx during div)
+        let rx @ abi.arg1, ry @ abi.arg3, rw @ abi.arg4, rh @ abi.arg5
+        let node_ptr @ abi.t0, node_idx @ abi.t1
+        let q @ abi.ret0, d @ abi.arg2
 
-        mov r8d, [rdi + LayoutState.tab_count]
-        test r8d, r8d
-        jz .done
-        mov r9d, [rdi + LayoutState.active_tab]
-        cmp r9d, r8d
-        jae .done
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(trav: TravItem[TRAV_STACK_CAP]), align 16
+            if state == 0 then
+                goto .ret_zero
+            end
+            if crect == 0 then
+                goto .ret_zero
+            end
+            if out_in == 0 then
+                goto .ret_zero
+            end
+            if max_in:32 <=s 0 then
+                goto .ret_zero
+            end
 
-        // rbx = &state->tabs[active_tab]
-        imul r9, r9, TabState.SIZE
-        lea rbx, [rdi + LayoutState.tabs + r9]
+            rw:32 = mem32[state + LayoutState.tab_count]
+            if rw:32 == 0 then
+                goto .ret_zero
+            end
+            rh:32 = mem32[state + LayoutState.active_tab]
+            if rh:32 >=u rw:32 then
+                goto .ret_zero
+            end
 
-        // r12 = out ptr, r13d = max_out, r14d = emitted count
-        mov r12, rdx
-        mov r13d, ecx
-        xor r14d, r14d
+            // tab = &state->tabs[active_tab]
+            node_ptr = TabState.SIZE
+            tab = rh
+            tab *= node_ptr
+            tab += LayoutState.tabs
+            tab += state
 
-        // Handle zoomed mode: emit only active leaf filling content_rect
-        cmp dword [rbx + TabState.zoomed], 1
-        jne .traverse
-        mov r8d, [rbx + TabState.active_node]
-        cmp r8d, abi.MAX_NODES_PER_TAB
-        jae .done
-        shl r8d, 4
-        cmp byte [rbx + TabState.nodes + r8 + SplitNode.used], NODE_LEAF
-        jne .done
-        mov eax, [rbx + TabState.nodes + r8 + SplitNode.pane_id]
-        mov [r12 + abi.PanePlacement.pane_id], eax
-        mov dword [r12 + abi.PanePlacement.is_active], 1
-        mov eax, [rsi + abi.Rect.x]
-        mov [r12 + abi.PanePlacement.rect + abi.Rect.x], eax
-        mov eax, [rsi + abi.Rect.y]
-        mov [r12 + abi.PanePlacement.rect + abi.Rect.y], eax
-        mov eax, [rsi + abi.Rect.w]
-        mov [r12 + abi.PanePlacement.rect + abi.Rect.w], eax
-        mov eax, [rsi + abi.Rect.h]
-        mov [r12 + abi.PanePlacement.rect + abi.Rect.h], eax
-        mov eax, 1
-        jmp .done
+            out = out_in
+            max_out:32 = max_in:32
+            emitted:32 = 0
 
-    .traverse:
-        // Push root_node with *content_rect onto stack[0]
-        mov r8d, [rbx + TabState.root_node]
-        cmp r8d, abi.MAX_NODES_PER_TAB
-        jae .done
-        lea r15, [rsp + frame.stack]
-        mov [r15 + TravItem.node_idx], r8d
-        mov eax, [rsi + abi.Rect.x]
-        mov [r15 + TravItem.rect + abi.Rect.x], eax
-        mov eax, [rsi + abi.Rect.y]
-        mov [r15 + TravItem.rect + abi.Rect.y], eax
-        mov eax, [rsi + abi.Rect.w]
-        mov [r15 + TravItem.rect + abi.Rect.w], eax
-        mov eax, [rsi + abi.Rect.h]
-        mov [r15 + TravItem.rect + abi.Rect.h], eax
-        mov r15d, 1                     // sp = 1
+            // Handle zoomed mode: emit only active leaf filling content_rect
+            rw:32 = mem32[tab + TabState.zoomed]
+            if rw:32 == 1 then
+                rw:32 = mem32[tab + TabState.active_node]
+                if rw:32 >=u abi.MAX_NODES_PER_TAB then
+                    goto .ret_zero
+                end
+                rw <<= 4
+                node_ptr = tab
+                node_ptr += TabState.nodes
+                node_ptr += rw
+                rh:32 = mem8[node_ptr + SplitNode.used]
+                if rh:32 ~= NODE_LEAF then
+                    goto .ret_zero
+                end
+                rh:32 = mem32[node_ptr + SplitNode.pane_id]
+                mem32[out + abi.PanePlacement.pane_id] = rh:32
+                rh:32 = 1
+                mem32[out + abi.PanePlacement.is_active] = rh:32
+                rh:32 = mem32[crect + abi.Rect.x]
+                mem32[out + abi.PanePlacement.rect + abi.Rect.x] = rh:32
+                rh:32 = mem32[crect + abi.Rect.y]
+                mem32[out + abi.PanePlacement.rect + abi.Rect.y] = rh:32
+                rh:32 = mem32[crect + abi.Rect.w]
+                mem32[out + abi.PanePlacement.rect + abi.Rect.w] = rh:32
+                rh:32 = mem32[crect + abi.Rect.h]
+                mem32[out + abi.PanePlacement.rect + abi.Rect.h] = rh:32
+                q:32 = 1
+                goto .done
+            end
 
-    .loop:
-        test r15d, r15d
-        jz .ret_count
-        cmp r14d, r13d
-        jae .ret_count
+            // Push root_node with *content_rect onto trav[0]
+            rw:32 = mem32[tab + TabState.root_node]
+            if rw:32 >=u abi.MAX_NODES_PER_TAB then
+                goto .ret_zero
+            end
+            addr_stack @node_ptr, frame.trav
+            mem32[node_ptr + TravItem.node_idx] = rw:32
+            rh:32 = mem32[crect + abi.Rect.x]
+            mem32[node_ptr + TravItem.rect + abi.Rect.x] = rh:32
+            rh:32 = mem32[crect + abi.Rect.y]
+            mem32[node_ptr + TravItem.rect + abi.Rect.y] = rh:32
+            rh:32 = mem32[crect + abi.Rect.w]
+            mem32[node_ptr + TravItem.rect + abi.Rect.w] = rh:32
+            rh:32 = mem32[crect + abi.Rect.h]
+            mem32[node_ptr + TravItem.rect + abi.Rect.h] = rh:32
+            sp_idx:32 = 1
 
-        // Pop item into registers:
-        // r8d = node_idx, edi = x, esi = y, r9d = w, r10d = h
-        sub r15d, 1
-        mov eax, r15d
-        imul rax, rax, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rax]
-        mov r8d,  [rcx + TravItem.node_idx]
-        mov edi,  [rcx + TravItem.rect + abi.Rect.x]
-        mov esi,  [rcx + TravItem.rect + abi.Rect.y]
-        mov r9d,  [rcx + TravItem.rect + abi.Rect.w]
-        mov r10d, [rcx + TravItem.rect + abi.Rect.h]
+        .loop:
+            if sp_idx:32 == 0 then
+                goto .ret_count
+            end
+            if emitted:32 >=u max_out:32 then
+                goto .ret_count
+            end
 
-        cmp r8d, abi.MAX_NODES_PER_TAB
-        jae .loop
-        mov eax, r8d
-        shl eax, 4
-        lea r11, [rbx + TabState.nodes + rax]
-        movzx eax, byte [r11 + SplitNode.used]
-        cmp eax, NODE_LEAF
-        je .emit_leaf
-        cmp eax, NODE_SPLIT
-        jne .loop
+            // Pop item from trav[--sp_idx]
+            sp_idx:32 -= 1
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            node_idx:32 = mem32[q + TravItem.node_idx]
+            rx:32 = mem32[q + TravItem.rect + abi.Rect.x]
+            ry:32 = mem32[q + TravItem.rect + abi.Rect.y]
+            rw:32 = mem32[q + TravItem.rect + abi.Rect.w]
+            rh:32 = mem32[q + TravItem.rect + abi.Rect.h]
 
-        // Split node: check axis
-        movzx eax, byte [r11 + SplitNode.axis]
-        cmp eax, abi.SPLIT_LEFT_RIGHT
-        je .split_lr
-        cmp eax, abi.SPLIT_TOP_BOTTOM
-        jne .loop
+            if node_idx:32 >=u abi.MAX_NODES_PER_TAB then
+                goto .loop
+            end
+            node_ptr = node_idx
+            node_ptr <<= 4
+            node_ptr += TabState.nodes
+            node_ptr += tab
+            q:32 = mem8[node_ptr + SplitNode.used]
+            if q:32 == NODE_LEAF then
+                goto .emit_leaf
+            end
+            if q:32 ~= NODE_SPLIT then
+                goto .loop
+            end
 
-        // SPLIT_TOP_BOTTOM:
-        // avail = max(0, h - DIVIDER_PX)
-        mov eax, r10d
-        sub eax, abi.DIVIDER_PX
-        jns .tb_avail_ok
-        xor eax, eax
-    .tb_avail_ok:
-        movzx ecx, word [r11 + SplitNode.ratio]
-        imul eax, ecx
-        xor edx, edx
-        mov ecx, 1000
-        div ecx                         // eax = top_h
-        mov r8d, eax                    // r8d = top_h
+            // Split node: check axis
+            q:32 = mem8[node_ptr + SplitNode.axis]
+            if q:32 == abi.SPLIT_LEFT_RIGHT then
+                goto .split_lr
+            end
+            if q:32 ~= abi.SPLIT_TOP_BOTTOM then
+                goto .loop
+            end
 
-        // Push bottom child (right) first
-        cmp r15d, TRAV_STACK_CAP
-        jae .loop
-        mov ecx, r15d
-        imul rcx, rcx, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rcx]
-        movsx edx, byte [r11 + SplitNode.right]
-        mov [rcx + TravItem.node_idx], edx
-        mov [rcx + TravItem.rect + abi.Rect.x], edi
-        lea eax, [esi + r8d + abi.DIVIDER_PX]
-        mov [rcx + TravItem.rect + abi.Rect.y], eax
-        mov [rcx + TravItem.rect + abi.Rect.w], r9d
-        mov eax, r10d
-        sub eax, r8d
-        sub eax, abi.DIVIDER_PX
-        jns .tb_bh_ok
-        xor eax, eax
-    .tb_bh_ok:
-        mov [rcx + TravItem.rect + abi.Rect.h], eax
-        add r15d, 1
+            // SPLIT_TOP_BOTTOM: avail = max(0, h - DIVIDER_PX)
+            q:32 = rh:32
+            q:32 -= abi.DIVIDER_PX
+            if q:32 <s 0 then
+                q:32 = 0
+            end
+            d:32 = mem16[node_ptr + SplitNode.ratio]
+            q:32 *= d:32
+            node_idx:32 = 1000
+            if_arch x86
+                xor edx, edx
+                div @node_idx:32
+            elseif_arch aarch64
+                udiv @q:32, @q:32, @node_idx:32
+            end
+            node_idx:32 = q:32              // node_idx = top_h
 
-        // Push top child (left) second
-        cmp r15d, TRAV_STACK_CAP
-        jae .loop
-        mov ecx, r15d
-        imul rcx, rcx, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rcx]
-        movsx edx, byte [r11 + SplitNode.left]
-        mov [rcx + TravItem.node_idx], edx
-        mov [rcx + TravItem.rect + abi.Rect.x], edi
-        mov [rcx + TravItem.rect + abi.Rect.y], esi
-        mov [rcx + TravItem.rect + abi.Rect.w], r9d
-        mov [rcx + TravItem.rect + abi.Rect.h], r8d
-        add r15d, 1
-        jmp .loop
+            // Push bottom child (right) first
+            if sp_idx:32 >=u TRAV_STACK_CAP then
+                goto .loop
+            end
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            d = smem8[node_ptr + SplitNode.right]
+            mem32[q + TravItem.node_idx] = d:32
+            mem32[q + TravItem.rect + abi.Rect.x] = rx:32
+            d:32 = ry:32
+            d:32 += node_idx:32
+            d:32 += abi.DIVIDER_PX
+            mem32[q + TravItem.rect + abi.Rect.y] = d:32
+            mem32[q + TravItem.rect + abi.Rect.w] = rw:32
+            d:32 = rh:32
+            d:32 -= node_idx:32
+            d:32 -= abi.DIVIDER_PX
+            if d:32 <s 0 then
+                d:32 = 0
+            end
+            mem32[q + TravItem.rect + abi.Rect.h] = d:32
+            sp_idx:32 += 1
 
-    .split_lr:
-        // SPLIT_LEFT_RIGHT:
-        // avail = max(0, w - DIVIDER_PX)
-        mov eax, r9d
-        sub eax, abi.DIVIDER_PX
-        jns .lr_avail_ok
-        xor eax, eax
-    .lr_avail_ok:
-        movzx ecx, word [r11 + SplitNode.ratio]
-        imul eax, ecx
-        xor edx, edx
-        mov ecx, 1000
-        div ecx                         // eax = left_w
-        mov r8d, eax                    // r8d = left_w
+            // Push top child (left) second
+            if sp_idx:32 >=u TRAV_STACK_CAP then
+                goto .loop
+            end
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            d = smem8[node_ptr + SplitNode.left]
+            mem32[q + TravItem.node_idx] = d:32
+            mem32[q + TravItem.rect + abi.Rect.x] = rx:32
+            mem32[q + TravItem.rect + abi.Rect.y] = ry:32
+            mem32[q + TravItem.rect + abi.Rect.w] = rw:32
+            mem32[q + TravItem.rect + abi.Rect.h] = node_idx:32
+            sp_idx:32 += 1
+            goto .loop
 
-        // Push right child first
-        cmp r15d, TRAV_STACK_CAP
-        jae .loop
-        mov ecx, r15d
-        imul rcx, rcx, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rcx]
-        movsx edx, byte [r11 + SplitNode.right]
-        mov [rcx + TravItem.node_idx], edx
-        lea eax, [edi + r8d + abi.DIVIDER_PX]
-        mov [rcx + TravItem.rect + abi.Rect.x], eax
-        mov [rcx + TravItem.rect + abi.Rect.y], esi
-        mov eax, r9d
-        sub eax, r8d
-        sub eax, abi.DIVIDER_PX
-        jns .lr_rw_ok
-        xor eax, eax
-    .lr_rw_ok:
-        mov [rcx + TravItem.rect + abi.Rect.w], eax
-        mov [rcx + TravItem.rect + abi.Rect.h], r10d
-        add r15d, 1
+        .split_lr:
+            // SPLIT_LEFT_RIGHT: avail = max(0, w - DIVIDER_PX)
+            q:32 = rw:32
+            q:32 -= abi.DIVIDER_PX
+            if q:32 <s 0 then
+                q:32 = 0
+            end
+            d:32 = mem16[node_ptr + SplitNode.ratio]
+            q:32 *= d:32
+            node_idx:32 = 1000
+            if_arch x86
+                xor edx, edx
+                div @node_idx:32
+            elseif_arch aarch64
+                udiv @q:32, @q:32, @node_idx:32
+            end
+            node_idx:32 = q:32              // node_idx = left_w
 
-        // Push left child second
-        cmp r15d, TRAV_STACK_CAP
-        jae .loop
-        mov ecx, r15d
-        imul rcx, rcx, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rcx]
-        movsx edx, byte [r11 + SplitNode.left]
-        mov [rcx + TravItem.node_idx], edx
-        mov [rcx + TravItem.rect + abi.Rect.x], edi
-        mov [rcx + TravItem.rect + abi.Rect.y], esi
-        mov [rcx + TravItem.rect + abi.Rect.w], r8d
-        mov [rcx + TravItem.rect + abi.Rect.h], r10d
-        add r15d, 1
-        jmp .loop
+            // Push right child first
+            if sp_idx:32 >=u TRAV_STACK_CAP then
+                goto .loop
+            end
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            d = smem8[node_ptr + SplitNode.right]
+            mem32[q + TravItem.node_idx] = d:32
+            d:32 = rx:32
+            d:32 += node_idx:32
+            d:32 += abi.DIVIDER_PX
+            mem32[q + TravItem.rect + abi.Rect.x] = d:32
+            mem32[q + TravItem.rect + abi.Rect.y] = ry:32
+            d:32 = rw:32
+            d:32 -= node_idx:32
+            d:32 -= abi.DIVIDER_PX
+            if d:32 <s 0 then
+                d:32 = 0
+            end
+            mem32[q + TravItem.rect + abi.Rect.w] = d:32
+            mem32[q + TravItem.rect + abi.Rect.h] = rh:32
+            sp_idx:32 += 1
 
-    .emit_leaf:
-        mov eax, r14d
-        imul rax, rax, abi.PanePlacement.SIZE
-        lea rcx, [r12 + rax]
-        mov eax, [r11 + SplitNode.pane_id]
-        mov [rcx + abi.PanePlacement.pane_id], eax
-        xor edx, edx
-        cmp r8d, [rbx + TabState.active_node]
-        sete dl
-        mov [rcx + abi.PanePlacement.is_active], edx
-        mov [rcx + abi.PanePlacement.rect + abi.Rect.x], edi
-        mov [rcx + abi.PanePlacement.rect + abi.Rect.y], esi
-        mov [rcx + abi.PanePlacement.rect + abi.Rect.w], r9d
-        mov [rcx + abi.PanePlacement.rect + abi.Rect.h], r10d
-        add r14d, 1
-        jmp .loop
+            // Push left child second
+            if sp_idx:32 >=u TRAV_STACK_CAP then
+                goto .loop
+            end
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            d = smem8[node_ptr + SplitNode.left]
+            mem32[q + TravItem.node_idx] = d:32
+            mem32[q + TravItem.rect + abi.Rect.x] = rx:32
+            mem32[q + TravItem.rect + abi.Rect.y] = ry:32
+            mem32[q + TravItem.rect + abi.Rect.w] = node_idx:32
+            mem32[q + TravItem.rect + abi.Rect.h] = rh:32
+            sp_idx:32 += 1
+            goto .loop
 
-    .ret_count:
-        mov eax, r14d
-    .done:
+        .emit_leaf:
+            q = emitted
+            d = abi.PanePlacement.SIZE
+            q *= d
+            q += out
+            d:32 = mem32[node_ptr + SplitNode.pane_id]
+            mem32[q + abi.PanePlacement.pane_id] = d:32
+            d:32 = mem32[tab + TabState.active_node]
+            if node_idx:32 == d:32 then
+                d:32 = 1
+            else
+                d:32 = 0
+            end
+            mem32[q + abi.PanePlacement.is_active] = d:32
+            mem32[q + abi.PanePlacement.rect + abi.Rect.x] = rx:32
+            mem32[q + abi.PanePlacement.rect + abi.Rect.y] = ry:32
+            mem32[q + abi.PanePlacement.rect + abi.Rect.w] = rw:32
+            mem32[q + abi.PanePlacement.rect + abi.Rect.h] = rh:32
+            emitted:32 += 1
+            goto .loop
+
+        .ret_count:
+            q:32 = emitted:32
+            goto .done
+        .ret_zero:
+            q:32 = 0
+        .done:
+        end
+        ret
     end
-    ret
 
-// 13. layout_compute_dividers(rdi=LayoutState*, rsi=abi.Rect*, rdx=abi.Rect* out, ecx=max_out) -> eax=count
+// 13. layout_compute_dividers(arg0=LayoutState*, arg1=abi.Rect*, arg2=abi.Rect* out, arg3=max_out) -> ret0=count
 layout_compute_dividers:
-    frame save rbx, r12, r13, r14, r15, locals(stack: TravItem[TRAV_STACK_CAP]), align 16
-        xor eax, eax
-        test rdi, rdi
-        jz .done
-        test rsi, rsi
-        jz .done
-        test rdx, rdx
-        jz .done
-        test ecx, ecx
-        jle .done
+    do
+        let state @ abi.arg0, crect @ abi.arg1, out_in @ abi.arg2, max_in @ abi.arg3
+        let tab @ abi.s0, out @ abi.s1, max_out @ abi.s2, emitted @ abi.s3, sp_idx @ abi.s4
+        let rx @ abi.arg1, ry @ abi.arg3, rw @ abi.arg4, rh @ abi.arg5
+        let node_ptr @ abi.t0, node_idx @ abi.t1
+        let q @ abi.ret0, d @ abi.arg2
 
-        mov r8d, [rdi + LayoutState.tab_count]
-        test r8d, r8d
-        jz .done
-        mov r9d, [rdi + LayoutState.active_tab]
-        cmp r9d, r8d
-        jae .done
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(trav: TravItem[TRAV_STACK_CAP]), align 16
+            if state == 0 then
+                goto .ret_zero
+            end
+            if crect == 0 then
+                goto .ret_zero
+            end
+            if out_in == 0 then
+                goto .ret_zero
+            end
+            if max_in:32 <=s 0 then
+                goto .ret_zero
+            end
 
-        imul r9, r9, TabState.SIZE
-        lea rbx, [rdi + LayoutState.tabs + r9]
+            rw:32 = mem32[state + LayoutState.tab_count]
+            if rw:32 == 0 then
+                goto .ret_zero
+            end
+            rh:32 = mem32[state + LayoutState.active_tab]
+            if rh:32 >=u rw:32 then
+                goto .ret_zero
+            end
 
-        // 0 dividers if zoomed
-        cmp dword [rbx + TabState.zoomed], 1
-        je .done
+            node_ptr = TabState.SIZE
+            tab = rh
+            tab *= node_ptr
+            tab += LayoutState.tabs
+            tab += state
 
-        mov r12, rdx
-        mov r13d, ecx
-        xor r14d, r14d
+            // 0 dividers if zoomed
+            rw:32 = mem32[tab + TabState.zoomed]
+            if rw:32 == 1 then
+                goto .ret_zero
+            end
 
-        mov r8d, [rbx + TabState.root_node]
-        cmp r8d, abi.MAX_NODES_PER_TAB
-        jae .done
-        lea r15, [rsp + frame.stack]
-        mov [r15 + TravItem.node_idx], r8d
-        mov eax, [rsi + abi.Rect.x]
-        mov [r15 + TravItem.rect + abi.Rect.x], eax
-        mov eax, [rsi + abi.Rect.y]
-        mov [r15 + TravItem.rect + abi.Rect.y], eax
-        mov eax, [rsi + abi.Rect.w]
-        mov [r15 + TravItem.rect + abi.Rect.w], eax
-        mov eax, [rsi + abi.Rect.h]
-        mov [r15 + TravItem.rect + abi.Rect.h], eax
-        mov r15d, 1
+            out = out_in
+            max_out:32 = max_in:32
+            emitted:32 = 0
 
-    .loop:
-        test r15d, r15d
-        jz .ret_count
-        cmp r14d, r13d
-        jae .ret_count
+            rw:32 = mem32[tab + TabState.root_node]
+            if rw:32 >=u abi.MAX_NODES_PER_TAB then
+                goto .ret_zero
+            end
+            addr_stack @node_ptr, frame.trav
+            mem32[node_ptr + TravItem.node_idx] = rw:32
+            rh:32 = mem32[crect + abi.Rect.x]
+            mem32[node_ptr + TravItem.rect + abi.Rect.x] = rh:32
+            rh:32 = mem32[crect + abi.Rect.y]
+            mem32[node_ptr + TravItem.rect + abi.Rect.y] = rh:32
+            rh:32 = mem32[crect + abi.Rect.w]
+            mem32[node_ptr + TravItem.rect + abi.Rect.w] = rh:32
+            rh:32 = mem32[crect + abi.Rect.h]
+            mem32[node_ptr + TravItem.rect + abi.Rect.h] = rh:32
+            sp_idx:32 = 1
 
-        sub r15d, 1
-        mov eax, r15d
-        imul rax, rax, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rax]
-        mov r8d,  [rcx + TravItem.node_idx]
-        mov edi,  [rcx + TravItem.rect + abi.Rect.x]
-        mov esi,  [rcx + TravItem.rect + abi.Rect.y]
-        mov r9d,  [rcx + TravItem.rect + abi.Rect.w]
-        mov r10d, [rcx + TravItem.rect + abi.Rect.h]
+        .loop:
+            if sp_idx:32 == 0 then
+                goto .ret_count
+            end
+            if emitted:32 >=u max_out:32 then
+                goto .ret_count
+            end
 
-        cmp r8d, abi.MAX_NODES_PER_TAB
-        jae .loop
-        mov eax, r8d
-        shl eax, 4
-        lea r11, [rbx + TabState.nodes + rax]
-        cmp byte [r11 + SplitNode.used], NODE_SPLIT
-        jne .loop
+            sp_idx:32 -= 1
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            node_idx:32 = mem32[q + TravItem.node_idx]
+            rx:32 = mem32[q + TravItem.rect + abi.Rect.x]
+            ry:32 = mem32[q + TravItem.rect + abi.Rect.y]
+            rw:32 = mem32[q + TravItem.rect + abi.Rect.w]
+            rh:32 = mem32[q + TravItem.rect + abi.Rect.h]
 
-        movzx eax, byte [r11 + SplitNode.axis]
-        cmp eax, abi.SPLIT_LEFT_RIGHT
-        je .div_lr
-        cmp eax, abi.SPLIT_TOP_BOTTOM
-        jne .loop
+            if node_idx:32 >=u abi.MAX_NODES_PER_TAB then
+                goto .loop
+            end
+            node_ptr = node_idx
+            node_ptr <<= 4
+            node_ptr += TabState.nodes
+            node_ptr += tab
+            q:32 = mem8[node_ptr + SplitNode.used]
+            if q:32 ~= NODE_SPLIT then
+                goto .loop
+            end
 
-        // SPLIT_TOP_BOTTOM
-        mov eax, r10d
-        sub eax, abi.DIVIDER_PX
-        jns .tb_avail_ok
-        xor eax, eax
-    .tb_avail_ok:
-        movzx ecx, word [r11 + SplitNode.ratio]
-        imul eax, ecx
-        xor edx, edx
-        mov ecx, 1000
-        div ecx
-        mov r8d, eax                    // r8d = top_h
+            q:32 = mem8[node_ptr + SplitNode.axis]
+            if q:32 == abi.SPLIT_LEFT_RIGHT then
+                goto .div_lr
+            end
+            if q:32 ~= abi.SPLIT_TOP_BOTTOM then
+                goto .loop
+            end
 
-        // Emit horizontal divider rect (x, y + top_h, w, DIVIDER_PX)
-        mov eax, r14d
-        shl eax, 4
-        lea rcx, [r12 + rax]
-        mov [rcx + abi.Rect.x], edi
-        lea eax, [esi + r8d]
-        mov [rcx + abi.Rect.y], eax
-        mov [rcx + abi.Rect.w], r9d
-        mov dword [rcx + abi.Rect.h], abi.DIVIDER_PX
-        add r14d, 1
+            // SPLIT_TOP_BOTTOM
+            q:32 = rh:32
+            q:32 -= abi.DIVIDER_PX
+            if q:32 <s 0 then
+                q:32 = 0
+            end
+            d:32 = mem16[node_ptr + SplitNode.ratio]
+            q:32 *= d:32
+            node_idx:32 = 1000
+            if_arch x86
+                xor edx, edx
+                div @node_idx:32
+            elseif_arch aarch64
+                udiv @q:32, @q:32, @node_idx:32
+            end
+            node_idx:32 = q:32              // node_idx = top_h
 
-        // Push bottom child
-        cmp r15d, TRAV_STACK_CAP
-        jae .loop
-        mov ecx, r15d
-        imul rcx, rcx, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rcx]
-        movsx edx, byte [r11 + SplitNode.right]
-        mov [rcx + TravItem.node_idx], edx
-        mov [rcx + TravItem.rect + abi.Rect.x], edi
-        lea eax, [esi + r8d + abi.DIVIDER_PX]
-        mov [rcx + TravItem.rect + abi.Rect.y], eax
-        mov [rcx + TravItem.rect + abi.Rect.w], r9d
-        mov eax, r10d
-        sub eax, r8d
-        sub eax, abi.DIVIDER_PX
-        jns .tb_bh_ok
-        xor eax, eax
-    .tb_bh_ok:
-        mov [rcx + TravItem.rect + abi.Rect.h], eax
-        add r15d, 1
+            // Emit horizontal divider rect (x, y + top_h, w, DIVIDER_PX)
+            q = emitted
+            q <<= 4
+            q += out
+            mem32[q + abi.Rect.x] = rx:32
+            d:32 = ry:32
+            d:32 += node_idx:32
+            mem32[q + abi.Rect.y] = d:32
+            mem32[q + abi.Rect.w] = rw:32
+            d:32 = abi.DIVIDER_PX
+            mem32[q + abi.Rect.h] = d:32
+            emitted:32 += 1
 
-        // Push top child
-        cmp r15d, TRAV_STACK_CAP
-        jae .loop
-        mov ecx, r15d
-        imul rcx, rcx, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rcx]
-        movsx edx, byte [r11 + SplitNode.left]
-        mov [rcx + TravItem.node_idx], edx
-        mov [rcx + TravItem.rect + abi.Rect.x], edi
-        mov [rcx + TravItem.rect + abi.Rect.y], esi
-        mov [rcx + TravItem.rect + abi.Rect.w], r9d
-        mov [rcx + TravItem.rect + abi.Rect.h], r8d
-        add r15d, 1
-        jmp .loop
+            // Push bottom child
+            if sp_idx:32 >=u TRAV_STACK_CAP then
+                goto .loop
+            end
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            d = smem8[node_ptr + SplitNode.right]
+            mem32[q + TravItem.node_idx] = d:32
+            mem32[q + TravItem.rect + abi.Rect.x] = rx:32
+            d:32 = ry:32
+            d:32 += node_idx:32
+            d:32 += abi.DIVIDER_PX
+            mem32[q + TravItem.rect + abi.Rect.y] = d:32
+            mem32[q + TravItem.rect + abi.Rect.w] = rw:32
+            d:32 = rh:32
+            d:32 -= node_idx:32
+            d:32 -= abi.DIVIDER_PX
+            if d:32 <s 0 then
+                d:32 = 0
+            end
+            mem32[q + TravItem.rect + abi.Rect.h] = d:32
+            sp_idx:32 += 1
 
-    .div_lr:
-        // SPLIT_LEFT_RIGHT
-        mov eax, r9d
-        sub eax, abi.DIVIDER_PX
-        jns .lr_avail_ok
-        xor eax, eax
-    .lr_avail_ok:
-        movzx ecx, word [r11 + SplitNode.ratio]
-        imul eax, ecx
-        xor edx, edx
-        mov ecx, 1000
-        div ecx
-        mov r8d, eax                    // r8d = left_w
+            // Push top child
+            if sp_idx:32 >=u TRAV_STACK_CAP then
+                goto .loop
+            end
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            d = smem8[node_ptr + SplitNode.left]
+            mem32[q + TravItem.node_idx] = d:32
+            mem32[q + TravItem.rect + abi.Rect.x] = rx:32
+            mem32[q + TravItem.rect + abi.Rect.y] = ry:32
+            mem32[q + TravItem.rect + abi.Rect.w] = rw:32
+            mem32[q + TravItem.rect + abi.Rect.h] = node_idx:32
+            sp_idx:32 += 1
+            goto .loop
 
-        // Emit vertical divider rect (x + left_w, y, DIVIDER_PX, h)
-        mov eax, r14d
-        shl eax, 4
-        lea rcx, [r12 + rax]
-        lea eax, [edi + r8d]
-        mov [rcx + abi.Rect.x], eax
-        mov [rcx + abi.Rect.y], esi
-        mov dword [rcx + abi.Rect.w], abi.DIVIDER_PX
-        mov [rcx + abi.Rect.h], r10d
-        add r14d, 1
+        .div_lr:
+            // SPLIT_LEFT_RIGHT
+            q:32 = rw:32
+            q:32 -= abi.DIVIDER_PX
+            if q:32 <s 0 then
+                q:32 = 0
+            end
+            d:32 = mem16[node_ptr + SplitNode.ratio]
+            q:32 *= d:32
+            node_idx:32 = 1000
+            if_arch x86
+                xor edx, edx
+                div @node_idx:32
+            elseif_arch aarch64
+                udiv @q:32, @q:32, @node_idx:32
+            end
+            node_idx:32 = q:32              // node_idx = left_w
 
-        // Push right child
-        cmp r15d, TRAV_STACK_CAP
-        jae .loop
-        mov ecx, r15d
-        imul rcx, rcx, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rcx]
-        movsx edx, byte [r11 + SplitNode.right]
-        mov [rcx + TravItem.node_idx], edx
-        lea eax, [edi + r8d + abi.DIVIDER_PX]
-        mov [rcx + TravItem.rect + abi.Rect.x], eax
-        mov [rcx + TravItem.rect + abi.Rect.y], esi
-        mov eax, r9d
-        sub eax, r8d
-        sub eax, abi.DIVIDER_PX
-        jns .lr_rw_ok
-        xor eax, eax
-    .lr_rw_ok:
-        mov [rcx + TravItem.rect + abi.Rect.w], eax
-        mov [rcx + TravItem.rect + abi.Rect.h], r10d
-        add r15d, 1
+            // Emit vertical divider rect (x + left_w, y, DIVIDER_PX, h)
+            q = emitted
+            q <<= 4
+            q += out
+            d:32 = rx:32
+            d:32 += node_idx:32
+            mem32[q + abi.Rect.x] = d:32
+            mem32[q + abi.Rect.y] = ry:32
+            d:32 = abi.DIVIDER_PX
+            mem32[q + abi.Rect.w] = d:32
+            mem32[q + abi.Rect.h] = rh:32
+            emitted:32 += 1
 
-        // Push left child
-        cmp r15d, TRAV_STACK_CAP
-        jae .loop
-        mov ecx, r15d
-        imul rcx, rcx, TravItem.SIZE
-        lea rcx, [rsp + frame.stack + rcx]
-        movsx edx, byte [r11 + SplitNode.left]
-        mov [rcx + TravItem.node_idx], edx
-        mov [rcx + TravItem.rect + abi.Rect.x], edi
-        mov [rcx + TravItem.rect + abi.Rect.y], esi
-        mov [rcx + TravItem.rect + abi.Rect.w], r8d
-        mov [rcx + TravItem.rect + abi.Rect.h], r10d
-        add r15d, 1
-        jmp .loop
+            // Push right child
+            if sp_idx:32 >=u TRAV_STACK_CAP then
+                goto .loop
+            end
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            d = smem8[node_ptr + SplitNode.right]
+            mem32[q + TravItem.node_idx] = d:32
+            d:32 = rx:32
+            d:32 += node_idx:32
+            d:32 += abi.DIVIDER_PX
+            mem32[q + TravItem.rect + abi.Rect.x] = d:32
+            mem32[q + TravItem.rect + abi.Rect.y] = ry:32
+            d:32 = rw:32
+            d:32 -= node_idx:32
+            d:32 -= abi.DIVIDER_PX
+            if d:32 <s 0 then
+                d:32 = 0
+            end
+            mem32[q + TravItem.rect + abi.Rect.w] = d:32
+            mem32[q + TravItem.rect + abi.Rect.h] = rh:32
+            sp_idx:32 += 1
 
-    .ret_count:
-        mov eax, r14d
-    .done:
+            // Push left child
+            if sp_idx:32 >=u TRAV_STACK_CAP then
+                goto .loop
+            end
+            d = sp_idx
+            q = TravItem.SIZE
+            d *= q
+            addr_stack @q, frame.trav
+            q += d
+            d = smem8[node_ptr + SplitNode.left]
+            mem32[q + TravItem.node_idx] = d:32
+            mem32[q + TravItem.rect + abi.Rect.x] = rx:32
+            mem32[q + TravItem.rect + abi.Rect.y] = ry:32
+            mem32[q + TravItem.rect + abi.Rect.w] = node_idx:32
+            mem32[q + TravItem.rect + abi.Rect.h] = rh:32
+            sp_idx:32 += 1
+            goto .loop
+
+        .ret_count:
+            q:32 = emitted:32
+            goto .done
+        .ret_zero:
+            q:32 = 0
+        .done:
+        end
+        ret
     end
-    ret
 
-// 14. layout_focus_dir(rdi=LayoutState*, esi=dir_u32, rdx=abi.Rect* content_rect) -> eax=new_active_pane_id
+// 14. layout_focus_dir(arg0=LayoutState*, arg1=dir_u32, arg2=abi.Rect* content_rect) -> ret0=new_active_pane_id
 layout_focus_dir:
-    frame save rbx, r12, r13, r14, r15, locals(panes: abi.PanePlacement[abi.MAX_LEAVES_TAB], ax0: i32, ay0: i32, ax1: i32, ay1: i32, acx2: i32, acy2: i32, best_id: i32, best_score: i64), align 16
-        mov rbx, rdi                    // rbx = LayoutState*
-        mov r12d, esi                   // r12d = dir
-        mov r13, rdx                    // r13 = content_rect
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let state @ abi.s0, dir @ abi.s1, pcount @ abi.s2, act_idx @ abi.s3, cand_i @ abi.s4
 
-        test rbx, rbx
-        jz .ret_err
-        test r13, r13
-        jz .ret_err
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(panes: abi.PanePlacement[abi.MAX_LEAVES_TAB], best_score: i64, ax0: i32, ay0: i32, ax1: i32, ay1: i32, acx2: i32, acy2: i32, best_id: i32), align 16
+            state = a0
+            dir:32 = a1:32
+            t0 = a2                     // content_rect
 
-        // Compute all active tab leaf placements
-        mov rdi, rbx
-        mov rsi, r13
-        lea rdx, [rsp + frame.panes]
-        mov ecx, abi.MAX_LEAVES_TAB
-        call layout_compute_panes
-        mov r14d, eax                   // r14d = pane count
-        test r14d, r14d
-        jz .ret_err
+            if state == 0 then
+                goto .ret_err
+            end
+            if t0 == 0 then
+                goto .ret_err
+            end
 
-        // Find active placement
-        xor ecx, ecx
-        mov r15d, -1
-    .find_act:
-        cmp ecx, r14d
-        jae .check_act
-        mov eax, ecx
-        imul rax, rax, abi.PanePlacement.SIZE
-        cmp dword [rsp + frame.panes + rax + abi.PanePlacement.is_active], 1
-        je .got_act
-        add ecx, 1
-        jmp .find_act
-    .got_act:
-        mov r15d, ecx
-    .check_act:
-        cmp r15d, -1
-        je .ret_err
+            // Compute all active tab leaf placements
+            a0 = state
+            a1 = t0
+            addr_stack @a2, frame.panes
+            a3:32 = abi.MAX_LEAVES_TAB
+            invoke layout_compute_panes
+            pcount:32 = res:32
+            if pcount:32 == 0 then
+                goto .ret_err
+            end
 
-        // Load active pane geometry
-        mov eax, r15d
-        imul rax, rax, abi.PanePlacement.SIZE
-        lea r8, [rsp + frame.panes + rax]
-        mov edi, [r8 + abi.PanePlacement.pane_id]
-        mov [rsp + frame.best_id], edi
-        mov rax, 0x7FFFFFFFFFFFFFFF
-        mov [rsp + frame.best_score], rax
+            // Find active placement
+            act_idx:32 = -1
+            t0:32 = 0
+            while t0:32 <u pcount:32 do
+                t1 = t0
+                a4 = abi.PanePlacement.SIZE
+                t1 *= a4
+                addr_stack @a4, frame.panes
+                a4 += t1
+                a5:32 = mem32[a4 + abi.PanePlacement.is_active]
+                if a5:32 == 1 then
+                    act_idx:32 = t0:32
+                    goto .got_act
+                end
+                t0:32 += 1
+            end
+        .got_act:
+            if act_idx:32 <s 0 then
+                goto .ret_err
+            end
 
-        // If only 1 pane (or zoomed), return current active pane_id
-        cmp r14d, 1
-        jbe .done_ret_best
+            // Load active pane geometry into locals
+            t1 = act_idx
+            a4 = abi.PanePlacement.SIZE
+            t1 *= a4
+            addr_stack @a4, frame.panes
+            a4 += t1
 
-        mov eax, [r8 + abi.PanePlacement.rect + abi.Rect.x]
-        mov ecx, [r8 + abi.PanePlacement.rect + abi.Rect.w]
-        mov [rsp + frame.ax0], eax
-        lea edx, [eax + ecx]
-        mov [rsp + frame.ax1], edx
-        lea edx, [eax + eax]
-        add edx, ecx
-        mov [rsp + frame.acx2], edx
+            t0:32 = mem32[a4 + abi.PanePlacement.pane_id]
+            mem32[stack + frame.best_id] = t0:32
+            movi @t0, 0x7FFFFFFFFFFFFFFF
+            mem64[stack + frame.best_score] = t0
 
-        mov eax, [r8 + abi.PanePlacement.rect + abi.Rect.y]
-        mov ecx, [r8 + abi.PanePlacement.rect + abi.Rect.h]
-        mov [rsp + frame.ay0], eax
-        lea edx, [eax + ecx]
-        mov [rsp + frame.ay1], edx
-        lea edx, [eax + eax]
-        add edx, ecx
-        mov [rsp + frame.acy2], edx
+            // If only 1 pane (or zoomed), return current active pane_id
+            if pcount:32 <=u 1 then
+                goto .done_ret_best
+            end
 
-        // Evaluate every other leaf
-        xor r13d, r13d                  // r13d = i
-    .cand_lp:
-        cmp r13d, r14d
-        jae .apply_best
-        cmp r13d, r15d
-        je .cand_next
+            t0:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.x]
+            t1:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.w]
+            mem32[stack + frame.ax0] = t0:32
+            a5:32 = t0:32
+            a5:32 += t1:32
+            mem32[stack + frame.ax1] = a5:32
+            a5:32 = t0:32
+            a5:32 += t0:32
+            a5:32 += t1:32
+            mem32[stack + frame.acx2] = a5:32
 
-        mov eax, r13d
-        imul rax, rax, abi.PanePlacement.SIZE
-        lea r8, [rsp + frame.panes + rax]
+            t0:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.y]
+            t1:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.h]
+            mem32[stack + frame.ay0] = t0:32
+            a5:32 = t0:32
+            a5:32 += t1:32
+            mem32[stack + frame.ay1] = a5:32
+            a5:32 = t0:32
+            a5:32 += t0:32
+            a5:32 += t1:32
+            mem32[stack + frame.acy2] = a5:32
 
-        // Candidate bounds and doubled center:
-        // edi = cx0, esi = cy0, r9d = cx1, r10d = cy1
-        mov edi, [r8 + abi.PanePlacement.rect + abi.Rect.x]
-        mov eax, [r8 + abi.PanePlacement.rect + abi.Rect.w]
-        lea r9d, [edi + eax]
-        lea ecx, [edi + edi]
-        add ecx, eax                    // ecx = ccx2
+            // Evaluate every other leaf
+            cand_i:32 = 0
+            while cand_i:32 <u pcount:32 do
+                if cand_i:32 == act_idx:32 then
+                    goto .cand_next
+                end
 
-        mov esi, [r8 + abi.PanePlacement.rect + abi.Rect.y]
-        mov eax, [r8 + abi.PanePlacement.rect + abi.Rect.h]
-        lea r10d, [esi + eax]
-        lea edx, [esi + esi]
-        add edx, eax                    // edx = ccy2
+                // a4 = &panes[cand_i]
+                t1 = cand_i
+                a4 = abi.PanePlacement.SIZE
+                t1 *= a4
+                addr_stack @a4, frame.panes
+                a4 += t1
 
-        // Direction dispatch (DIR_LEFT == 0)
-        test r12d, r12d
-        jz .dir_left
-        cmp r12d, abi.DIR_RIGHT
-        je .dir_right
-        cmp r12d, abi.DIR_UP
-        je .dir_up
-        cmp r12d, abi.DIR_DOWN
-        je .dir_down
-        jmp .cand_next
+                // Candidate bounds and doubled center:
+                // a1 = cx0, a2 = cy0, a3 = cx1, a5 = cy1, t0 = ccx2, t1 = ccy2
+                a1:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.x]
+                t0:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.w]
+                a3:32 = a1:32
+                a3:32 += t0:32
+                t0:32 += a1:32
+                t0:32 += a1:32              // t0 = ccx2
 
-    .dir_left:
-        // Require ccx2 < acx2
-        mov eax, [rsp + frame.acx2]
-        sub eax, ecx
-        jle .cand_next
-        // secondary = |ccy2 - acy2|
-        mov r11d, edx
-        sub r11d, [rsp + frame.acy2]
-        jns .lr_abs
-        neg r11d
-    .lr_abs:
-        add eax, r11d                   // Manhattan distance
-        movsxd rax, eax
-        // Check Y overlap: cy0 < ay1 && ay0 < cy1
-        cmp esi, [rsp + frame.ay1]
-        jge .no_ov
-        cmp [rsp + frame.ay0], r10d
-        jge .no_ov
-        jmp .cmp_best
+                a2:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.y]
+                t1:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.h]
+                a5:32 = a2:32
+                a5:32 += t1:32
+                t1:32 += a2:32
+                t1:32 += a2:32              // t1 = ccy2
 
-    .dir_right:
-        // Require ccx2 > acx2
-        mov eax, ecx
-        sub eax, [rsp + frame.acx2]
-        jle .cand_next
-        mov r11d, edx
-        sub r11d, [rsp + frame.acy2]
-        jns .lr_abs
-        neg r11d
-        jmp .lr_abs
+                if dir:32 == abi.DIR_LEFT then
+                    // Require ccx2 < acx2
+                    res:32 = mem32[stack + frame.acx2]
+                    res:32 -= t0:32
+                    if res:32 <=s 0 then
+                        goto .cand_next
+                    end
+                    // secondary = |ccy2 - acy2|
+                    t0:32 = mem32[stack + frame.acy2]
+                    t1:32 -= t0:32
+                    if t1:32 <s 0 then
+                        t1:32 = -t1:32
+                    end
+                    res:32 += t1:32
+                    res = sext32(res)
+                    // Check Y overlap: cy0 < ay1 && ay0 < cy1
+                    t0:32 = mem32[stack + frame.ay1]
+                    if a2:32 >=s t0:32 then
+                        goto .no_ov
+                    end
+                    t0:32 = mem32[stack + frame.ay0]
+                    if t0:32 >=s a5:32 then
+                        goto .no_ov
+                    end
+                    goto .cmp_best
+                elseif dir:32 == abi.DIR_RIGHT then
+                    // Require ccx2 > acx2
+                    res:32 = t0:32
+                    t0:32 = mem32[stack + frame.acx2]
+                    res:32 -= t0:32
+                    if res:32 <=s 0 then
+                        goto .cand_next
+                    end
+                    t0:32 = mem32[stack + frame.acy2]
+                    t1:32 -= t0:32
+                    if t1:32 <s 0 then
+                        t1:32 = -t1:32
+                    end
+                    res:32 += t1:32
+                    res = sext32(res)
+                    t0:32 = mem32[stack + frame.ay1]
+                    if a2:32 >=s t0:32 then
+                        goto .no_ov
+                    end
+                    t0:32 = mem32[stack + frame.ay0]
+                    if t0:32 >=s a5:32 then
+                        goto .no_ov
+                    end
+                    goto .cmp_best
+                elseif dir:32 == abi.DIR_UP then
+                    // Require ccy2 < acy2
+                    res:32 = mem32[stack + frame.acy2]
+                    res:32 -= t1:32
+                    if res:32 <=s 0 then
+                        goto .cand_next
+                    end
+                    // secondary = |ccx2 - acx2|
+                    t1:32 = mem32[stack + frame.acx2]
+                    t0:32 -= t1:32
+                    if t0:32 <s 0 then
+                        t0:32 = -t0:32
+                    end
+                    res:32 += t0:32
+                    res = sext32(res)
+                    // Check X overlap: cx0 < ax1 && ax0 < cx1
+                    t0:32 = mem32[stack + frame.ax1]
+                    if a1:32 >=s t0:32 then
+                        goto .no_ov
+                    end
+                    t0:32 = mem32[stack + frame.ax0]
+                    if t0:32 >=s a3:32 then
+                        goto .no_ov
+                    end
+                    goto .cmp_best
+                elseif dir:32 == abi.DIR_DOWN then
+                    // Require ccy2 > acy2
+                    res:32 = t1:32
+                    t1:32 = mem32[stack + frame.acy2]
+                    res:32 -= t1:32
+                    if res:32 <=s 0 then
+                        goto .cand_next
+                    end
+                    t1:32 = mem32[stack + frame.acx2]
+                    t0:32 -= t1:32
+                    if t0:32 <s 0 then
+                        t0:32 = -t0:32
+                    end
+                    res:32 += t0:32
+                    res = sext32(res)
+                    t0:32 = mem32[stack + frame.ax1]
+                    if a1:32 >=s t0:32 then
+                        goto .no_ov
+                    end
+                    t0:32 = mem32[stack + frame.ax0]
+                    if t0:32 >=s a3:32 then
+                        goto .no_ov
+                    end
+                    goto .cmp_best
+                else
+                    goto .cand_next
+                end
 
-    .dir_up:
-        // Require ccy2 < acy2
-        mov eax, [rsp + frame.acy2]
-        sub eax, edx
-        jle .cand_next
-        // secondary = |ccx2 - acx2|
-        mov r11d, ecx
-        sub r11d, [rsp + frame.acx2]
-        jns .ud_abs
-        neg r11d
-    .ud_abs:
-        add eax, r11d
-        movsxd rax, eax
-        // Check X overlap: cx0 < ax1 && ax0 < cx1
-        cmp edi, [rsp + frame.ax1]
-        jge .no_ov
-        cmp [rsp + frame.ax0], r9d
-        jge .no_ov
-        jmp .cmp_best
+            .no_ov:
+                movi @t0, 0x40000000
+                res += t0
+            .cmp_best:
+                t0 = mem64[stack + frame.best_score]
+                if res <s t0 then
+                    mem64[stack + frame.best_score] = res
+                    t1:32 = mem32[a4 + abi.PanePlacement.pane_id]
+                    mem32[stack + frame.best_id] = t1:32
+                end
 
-    .dir_down:
-        // Require ccy2 > acy2
-        mov eax, edx
-        sub eax, [rsp + frame.acy2]
-        jle .cand_next
-        mov r11d, ecx
-        sub r11d, [rsp + frame.acx2]
-        jns .ud_abs
-        neg r11d
-        jmp .ud_abs
+            .cand_next:
+                cand_i:32 += 1
+            end
 
-    .no_ov:
-        add rax, 0x40000000
-    .cmp_best:
-        cmp rax, [rsp + frame.best_score]
-        jge .cand_next
-        mov [rsp + frame.best_score], rax
-        mov ecx, [r8 + abi.PanePlacement.pane_id]
-        mov [rsp + frame.best_id], ecx
+            // Apply best
+            a0 = state
+            a1:32 = mem32[stack + frame.best_id]
+            invoke layout_set_active_pane
+        .done_ret_best:
+            res:32 = mem32[stack + frame.best_id]
+            goto .done
 
-    .cand_next:
-        add r13d, 1
-        jmp .cand_lp
-
-    .apply_best:
-        mov rdi, rbx
-        mov esi, [rsp + frame.best_id]
-        call layout_set_active_pane
-    .done_ret_best:
-        mov eax, [rsp + frame.best_id]
-        jmp .done
-
-    .ret_err:
-        mov eax, -1
-    .done:
+        .ret_err:
+            res:32 = -1
+        .done:
+        end
+        ret
     end
-    ret
 
-// 15. layout_resize_active(rdi=LayoutState*, esi=dir_u32, edx=delta_permille_i32)
+// 15. layout_resize_active(arg0=LayoutState*, arg1=dir_u32, arg2=delta_permille_i32)
 layout_resize_active:
-    test rdi, rdi
-    jz .done
-    mov eax, [rdi + LayoutState.tab_count]
-    test eax, eax
-    jz .done
-    mov ecx, [rdi + LayoutState.active_tab]
-    cmp ecx, eax
-    jae .done
+    do
+        let state @ abi.arg0, dir @ abi.arg1, delta @ abi.arg2
+        let target_axis @ abi.arg3, tab @ abi.arg4, cur @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
 
-    // Determine target_axis (r8d) and signed delta (r9d)
-    cmp esi, abi.DIR_LEFT
-    je .left
-    cmp esi, abi.DIR_RIGHT
-    je .right
-    cmp esi, abi.DIR_UP
-    je .up
-    cmp esi, abi.DIR_DOWN
-    je .down
-    ret
-.left:
-    mov r8d, abi.SPLIT_LEFT_RIGHT
-    mov r9d, edx
-    neg r9d
-    jmp .walk_prep
-.right:
-    mov r8d, abi.SPLIT_LEFT_RIGHT
-    mov r9d, edx
-    jmp .walk_prep
-.up:
-    mov r8d, abi.SPLIT_TOP_BOTTOM
-    mov r9d, edx
-    neg r9d
-    jmp .walk_prep
-.down:
-    mov r8d, abi.SPLIT_TOP_BOTTOM
-    mov r9d, edx
+        if state == 0 then
+            ret
+        end
+        t0:32 = mem32[state + LayoutState.tab_count]
+        if t0:32 == 0 then
+            ret
+        end
+        t1:32 = mem32[state + LayoutState.active_tab]
+        if t1:32 >=u t0:32 then
+            ret
+        end
 
-.walk_prep:
-    imul rcx, rcx, TabState.SIZE
-    lea r10, [rdi + LayoutState.tabs + rcx]
-    mov eax, [r10 + TabState.active_node]
-    cmp eax, abi.MAX_NODES_PER_TAB
-    jae .done
+        if dir:32 == abi.DIR_LEFT then
+            target_axis:32 = abi.SPLIT_LEFT_RIGHT
+            delta:32 = -delta:32
+        elseif dir:32 == abi.DIR_RIGHT then
+            target_axis:32 = abi.SPLIT_LEFT_RIGHT
+        elseif dir:32 == abi.DIR_UP then
+            target_axis:32 = abi.SPLIT_TOP_BOTTOM
+            delta:32 = -delta:32
+        elseif dir:32 == abi.DIR_DOWN then
+            target_axis:32 = abi.SPLIT_TOP_BOTTOM
+        else
+            ret
+        end
 
-.walk:
-    mov ecx, eax
-    shl ecx, 4
-    movsx eax, byte [r10 + TabState.nodes + rcx + SplitNode.parent]
-    test eax, eax
-    js .done
-    cmp eax, abi.MAX_NODES_PER_TAB
-    jae .done
-    mov ecx, eax
-    shl ecx, 4
-    cmp byte [r10 + TabState.nodes + rcx + SplitNode.used], NODE_SPLIT
-    jne .walk
-    movzx edx, byte [r10 + TabState.nodes + rcx + SplitNode.axis]
-    cmp edx, r8d
-    jne .walk
+        t0 = TabState.SIZE
+        tab = t1
+        tab *= t0
+        tab += LayoutState.tabs
+        tab += state
 
-    // Adjust ratio and clamp to [RATIO_MIN, RATIO_MAX]
-    movzx edx, word [r10 + TabState.nodes + rcx + SplitNode.ratio]
-    add edx, r9d
-    cmp edx, RATIO_MIN
-    jge .chk_max
-    mov edx, RATIO_MIN
-.chk_max:
-    cmp edx, RATIO_MAX
-    jle .store
-    mov edx, RATIO_MAX
-.store:
-    mov word [r10 + TabState.nodes + rcx + SplitNode.ratio], dx
-.done:
-    ret
+        cur:32 = mem32[tab + TabState.active_node]
+        if cur:32 >=u abi.MAX_NODES_PER_TAB then
+            ret
+        end
 
-// 16. layout_compute_tabs(rdi=LayoutState*, esi=win_w_u32, rdx=abi.TabPlacement* out, ecx=max_out) -> eax=count
-layout_compute_tabs:
-    xor eax, eax
-    test rdi, rdi
-    jz .done
-    test rdx, rdx
-    jz .done
-    test ecx, ecx
-    jle .done
-
-    mov r8d, [rdi + LayoutState.tab_count]
-    test r8d, r8d
-    jz .done
-
-    mov r11, rdx                    // save out ptr across div
-    mov eax, [rdi + LayoutState.ui_style]
-    cmp eax, abi.STYLE_CLASSIC
-    je .style_classic
-    cmp eax, abi.STYLE_MINIMAL
-    je .style_minimal
-
-    // STYLE_TAHOE (0): progressive disclosure (<= 1 tab -> 0)
-    cmp r8d, 1
-    jbe .ret_zero
-    cmp esi, abi.TRAFFIC_LIGHT_W + 6 + TAB_RIGHT_W
-    jbe .ret_zero
-    mov eax, esi
-    sub eax, abi.TRAFFIC_LIGHT_W + 6 + TAB_RIGHT_W  // avail = win_w - 84 - 44
-
-    // If avail < tab_count * 40, clamp avail cleanly
-    imul r9d, r8d, 40
-    cmp eax, r9d
-    jae .tahoe_avail_ok
-    mov eax, r9d
-.tahoe_avail_ok:
-    // tab_w = (avail - (tab_count - 1) * 4) / tab_count
-    lea r9d, [r8d - 1]
-    shl r9d, 2
-    sub eax, r9d
-    xor edx, edx
-    div r8d                         // eax = tab_w
-    mov r9d, eax                    // r9d = tab_w
-    mov esi, abi.TRAFFIC_LIGHT_W + 6 // cur_x = 84
-    mov r10, (28 << 32) | 6         // y = 6, h = 28
-    lea eax, [r9d + 4]              // step = tab_w + 4
-    jmp .emit_prep
-
-.style_classic:
-    cmp esi, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
-    jbe .ret_zero
-    mov eax, esi
-    sub eax, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W      // avail = win_w - 78 - 44
-    xor edx, edx
-    div r8d                         // eax = avail / tab_count
-    cmp eax, 110
-    jge .cl_chk_max
-    mov eax, 110
-.cl_chk_max:
-    cmp eax, 220
-    jle .cl_w_ok
-    mov eax, 220
-.cl_w_ok:
-    mov r9d, eax                    // r9d = tab_w
-    mov esi, abi.TRAFFIC_LIGHT_W    // cur_x = 78
-    mov r10, ((abi.TABBAR_H - 8) << 32) | 8         // y = 8, h = 32
-    mov eax, r9d                    // step = tab_w + 0
-    jmp .emit_prep
-
-.style_minimal:
-    cmp esi, abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
-    jbe .ret_zero
-    mov eax, esi
-    sub eax, abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W  // avail = win_w - 82 - 44
-    xor edx, edx
-    div r8d                         // eax = avail / tab_count
-    cmp eax, 100
-    jge .min_chk_max
-    mov eax, 100
-.min_chk_max:
-    cmp eax, 190
-    jle .min_w_ok
-    mov eax, 190
-.min_w_ok:
-    mov r9d, eax                    // r9d = tab_w
-    mov esi, abi.TRAFFIC_LIGHT_W + 4 // cur_x = 82
-    mov r10, ((abi.TABBAR_H - 6) << 32) | 6         // y = 6, h = 34
-    lea eax, [r9d + 4]              // step = tab_w + 4
-
-.emit_prep:
-    mov rdx, r11                    // restore out ptr
-    mov r11d, eax                   // r11d = step
-
-    // limit = min(tab_count, max_out)
-    cmp r8d, ecx
-    jbe .lim_ok
-    mov r8d, ecx
-.lim_ok:
-    xor ecx, ecx                    // ecx = i
-.lp:
-    cmp ecx, r8d
-    jae .ret_n
-    mov [rdx + abi.TabPlacement.tab_idx], ecx
-    xor eax, eax
-    cmp ecx, [rdi + LayoutState.active_tab]
-    sete al
-    mov [rdx + abi.TabPlacement.is_active], eax
-    mov [rdx + abi.TabPlacement.rect + abi.Rect.x], esi
-    mov [rdx + abi.TabPlacement.rect + abi.Rect.y], r10d
-    mov [rdx + abi.TabPlacement.rect + abi.Rect.w], r9d
-    mov rax, r10
-    shr rax, 32
-    mov [rdx + abi.TabPlacement.rect + abi.Rect.h], eax
-
-    add esi, r11d
-    add rdx, abi.TabPlacement.SIZE
-    add ecx, 1
-    jmp .lp
-
-.ret_n:
-    mov eax, r8d
-    ret
-.ret_zero:
-    xor eax, eax
-.done:
-    ret
-
-// 16b. layout_new_tab_btn_rect(rdi=LayoutState*, esi=win_w_u32, rdx=abi.Rect* out)
-layout_new_tab_btn_rect:
-    mov r9, rdx
-    test r9, r9
-    jz .done
-
-    test rdi, rdi
-    jz .style_tahoe
-    mov eax, [rdi + LayoutState.ui_style]
-    cmp eax, abi.STYLE_CLASSIC
-    je .style_classic
-    cmp eax, abi.STYLE_MINIMAL
-    je .style_minimal
-
-.style_tahoe:
-    // Trailing right edge: { x = max(0, win_w - 38), y = 6, w = 28, h = 28 }
-    mov eax, esi
-    sub eax, 38
-    jns .tahoe_x_ok
-    xor eax, eax
-.tahoe_x_ok:
-    mov dword [r9 + abi.Rect.x], eax
-    mov dword [r9 + abi.Rect.y], 6
-    mov dword [r9 + abi.Rect.w], 28
-    mov dword [r9 + abi.Rect.h], 28
-    ret
-
-.style_classic:
-    mov r8d, abi.TRAFFIC_LIGHT_W
-    mov ecx, [rdi + LayoutState.tab_count]
-    test ecx, ecx
-    jz .cl_have_edge
-    cmp esi, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
-    jbe .cl_have_edge
-
-    mov eax, esi
-    sub eax, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
-    xor edx, edx
-    div ecx                         // eax = avail / tab_count
-    cmp eax, 110
-    jge .cl_chk_max
-    mov eax, 110
-.cl_chk_max:
-    cmp eax, 220
-    jle .cl_w_ok
-    mov eax, 220
-.cl_w_ok:
-    imul eax, ecx
-    lea r8d, [eax + abi.TRAFFIC_LIGHT_W]
-.cl_have_edge:
-    add r8d, TAB_NEW_GAP            // btn_x = last_tab_right + 6
-    mov edx, 9                      // btn_y = 9
-    jmp .clamp_and_store
-
-.style_minimal:
-    mov r8d, abi.TRAFFIC_LIGHT_W + 4
-    mov ecx, [rdi + LayoutState.tab_count]
-    test ecx, ecx
-    jz .min_have_edge
-    cmp esi, abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
-    jbe .min_have_edge
-
-    mov eax, esi
-    sub eax, abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
-    xor edx, edx
-    div ecx                         // eax = avail / tab_count
-    cmp eax, 100
-    jge .min_chk_max
-    mov eax, 100
-.min_chk_max:
-    cmp eax, 190
-    jle .min_w_ok
-    mov eax, 190
-.min_w_ok:
-    imul eax, ecx
-    lea edx, [ecx - 1]
-    shl edx, 2                      // (tab_count - 1) * 4
-    add eax, edx
-    lea r8d, [eax + abi.TRAFFIC_LIGHT_W + 4]
-.min_have_edge:
-    add r8d, TAB_NEW_GAP            // btn_x = last_tab_right + 6
-    mov edx, 7                      // btn_y = 7
-
-.clamp_and_store:
-    // Clamp x + 26 <= win_w - 8  =>  x <= max(0, win_w - 34)
-    mov eax, esi
-    sub eax, 34
-    jns .max_ok
-    xor eax, eax
-.max_ok:
-    cmp r8d, eax
-    jle .store
-    mov r8d, eax
-.store:
-    mov dword [r9 + abi.Rect.x], r8d
-    mov dword [r9 + abi.Rect.y], edx
-    mov dword [r9 + abi.Rect.w], TAB_NEW_W
-    mov dword [r9 + abi.Rect.h], TAB_NEW_H
-.done:
-    ret
-
-// 17. layout_hit_test(rdi=LayoutState*, esi=px_i32, edx=py_i32, rcx=abi.Rect* content_rect, r8=out_id_u32*) -> eax=abi.HIT_*
-layout_hit_test:
-    frame save rbx, r12, r13, r14, r15, locals(buf: abi.PanePlacement[abi.MAX_LEAVES_TAB]), align 16
-        mov rbx, rdi                    // LayoutState*
-        mov r12d, esi                   // px
-        mov r13d, edx                   // py
-        mov r14, rcx                    // content_rect*
-        mov r15, r8                     // out_id*
-
-        test r15, r15
-        jz .no_init_out
-        mov dword [r15], 0
-    .no_init_out:
-
-        test rbx, rbx
-        jz .hit_none
-        test r14, r14
-        jz .hit_none
-        test r13d, r13d
-        js .hit_none
-
-        cmp r13d, abi.TABBAR_H
-        jge .test_panes
-
-        // In top unified header bar: win_w = content_rect.x + content_rect.w
-        mov esi, [r14 + abi.Rect.x]
-        add esi, [r14 + abi.Rect.w]     // esi = win_w
-        test r12d, r12d
-        js .hit_none
-        cmp r12d, esi
-        jge .hit_none
-
-        // 1. Check traffic lights (py in [12, 28]; discs at x=22, 42, 62, y=20)
-        cmp r13d, 12
-        jl .check_tab_pills
-        cmp r13d, 28
-        jg .check_tab_pills
-        cmp r12d, 14
-        jl .check_tab_pills
-        cmp r12d, 30
-        jle .ret_win_close
-        cmp r12d, 34
-        jl .check_tab_pills
-        cmp r12d, 50
-        jle .ret_win_min
-        cmp r12d, 54
-        jl .check_tab_pills
-        cmp r12d, 70
-        jle .ret_win_max
-        jmp .check_tab_pills
-
-    .ret_win_close:
-        mov eax, abi.HIT_WIN_CLOSE
-        jmp .done
-    .ret_win_min:
-        mov eax, abi.HIT_WIN_MIN
-        jmp .done
-    .ret_win_max:
-        mov eax, abi.HIT_WIN_MAX
-        jmp .done
-
-    .check_tab_pills:
-        // 2. Check tab rects from layout_compute_tabs
-        mov rdi, rbx
-        // esi already = win_w
-        lea rdx, [rsp + frame.buf]
-        mov ecx, abi.MAX_TABS
-        call layout_compute_tabs
-        mov ecx, eax                    // count
-        xor edx, edx                    // i = 0
-    .tab_lp:
-        cmp edx, ecx
-        jae .check_tab_new
-        mov eax, edx
-        imul rax, rax, abi.TabPlacement.SIZE
-        lea r8, [rsp + frame.buf + rax]
-
-        mov r9d,  [r8 + abi.TabPlacement.rect + abi.Rect.x]
-        mov r10d, [r8 + abi.TabPlacement.rect + abi.Rect.w]
-        cmp r12d, r9d
-        jl .tab_next
-        lea r11d, [r9d + r10d]
-        cmp r12d, r11d
-        jge .tab_next
-
-        mov r9d,  [r8 + abi.TabPlacement.rect + abi.Rect.y]
-        mov r10d, [r8 + abi.TabPlacement.rect + abi.Rect.h]
-        cmp r13d, r9d
-        jl .tab_next
-        add r9d, r10d
-        cmp r13d, r9d
-        jge .tab_next
-
-        // Hit tab! Write tab_idx to *out_id
-        mov eax, [r8 + abi.TabPlacement.tab_idx]
-        test r15, r15
-        jz .chk_close
-        mov [r15], eax
-    .chk_close:
-        // Rightmost TAB_CLOSE_W (22) pixels -> HIT_TAB_CLOSE
-        sub r11d, TAB_CLOSE_W
-        cmp r12d, r11d
-        jl .ret_tab_item
-        mov eax, abi.HIT_TAB_CLOSE
-        jmp .done
-    .ret_tab_item:
-        mov eax, abi.HIT_TAB_ITEM
-        jmp .done
-
-    .tab_next:
-        add edx, 1
-        jmp .tab_lp
-
-    .check_tab_new:
-        // 3. Check '+' button rect from layout_new_tab_btn_rect
-        mov rdi, rbx
-        mov esi, [r14 + abi.Rect.x]
-        add esi, [r14 + abi.Rect.w]     // win_w
-        lea rdx, [rsp + frame.buf]
-        call layout_new_tab_btn_rect
-
-        mov r9d,  [rsp + frame.buf + abi.Rect.x]
-        mov r10d, [rsp + frame.buf + abi.Rect.w]
-        cmp r12d, r9d
-        jl .ret_title_drag
-        add r9d, r10d
-        cmp r12d, r9d
-        jge .ret_title_drag
-
-        mov r9d,  [rsp + frame.buf + abi.Rect.y]
-        mov r10d, [rsp + frame.buf + abi.Rect.h]
-        cmp r13d, r9d
-        jl .ret_title_drag
-        add r9d, r10d
-        cmp r13d, r9d
-        jge .ret_title_drag
-
-        mov eax, abi.HIT_TAB_NEW
-        jmp .done
-
-    .ret_title_drag:
-        // 4. Open header space -> HIT_TITLE_DRAG
-        mov eax, abi.HIT_TITLE_DRAG
-        jmp .done
-
-    .test_panes:
-        mov rdi, rbx
-        mov rsi, r14
-        lea rdx, [rsp + frame.buf]
-        mov ecx, abi.MAX_LEAVES_TAB
-        call layout_compute_panes
-        mov ecx, eax
-        xor edx, edx
-    .pane_lp:
-        cmp edx, ecx
-        jae .hit_none
-        mov eax, edx
-        imul rax, rax, abi.PanePlacement.SIZE
-        lea r8, [rsp + frame.buf + rax]
-
-        mov r9d,  [r8 + abi.PanePlacement.rect + abi.Rect.x]
-        mov r10d, [r8 + abi.PanePlacement.rect + abi.Rect.w]
-        cmp r12d, r9d
-        jl .pane_next
-        add r9d, r10d
-        cmp r12d, r9d
-        jge .pane_next
-
-        mov r9d,  [r8 + abi.PanePlacement.rect + abi.Rect.y]
-        mov r10d, [r8 + abi.PanePlacement.rect + abi.Rect.h]
-        cmp r13d, r9d
-        jl .pane_next
-        add r9d, r10d
-        cmp r13d, r9d
-        jge .pane_next
-
-        mov eax, [r8 + abi.PanePlacement.pane_id]
-        test r15, r15
-        jz .ret_pane
-        mov [r15], eax
-    .ret_pane:
-        mov eax, abi.HIT_PANE
-        jmp .done
-
-    .pane_next:
-        add edx, 1
-        jmp .pane_lp
-
-    .hit_none:
-        xor eax, eax                    // abi.HIT_NONE == 0
-    .done:
+    .walk:
+        t0 = cur
+        t0 <<= 4
+        t0 += TabState.nodes
+        t0 += tab
+        cur = smem8[t0 + SplitNode.parent]
+        if cur:32 <s 0 then
+            ret
+        end
+        if cur:32 >=u abi.MAX_NODES_PER_TAB then
+            ret
+        end
+        t0 = cur
+        t0 <<= 4
+        t0 += TabState.nodes
+        t0 += tab
+        t1:32 = mem8[t0 + SplitNode.used]
+        if t1:32 ~= NODE_SPLIT then
+            goto .walk
+        end
+        t1:32 = mem8[t0 + SplitNode.axis]
+        if t1:32 ~= target_axis:32 then
+            goto .walk
+        end
+        t1:32 = mem16[t0 + SplitNode.ratio]
+        t1:32 += delta:32
+        if t1:32 <s RATIO_MIN then
+            t1:32 = RATIO_MIN
+        end
+        if t1:32 >s RATIO_MAX then
+            t1:32 = RATIO_MAX
+        end
+        mem16[t0 + SplitNode.ratio] = t1:32
+        ret
     end
-    ret
 
-// 18. layout_hit_resize_edge(edi=px_i32, esi=py_i32, edx=win_w_i32, ecx=win_h_i32, r8d=win_state_u32) -> eax=abi.EDGE_*
+// 16. layout_compute_tabs(arg0=LayoutState*, arg1=win_w_u32, arg2=abi.TabPlacement* out, arg3=max_out) -> ret0=count
+layout_compute_tabs:
+    do
+        let state @ abi.arg0, win_w @ abi.arg1, out_in @ abi.arg2, max_out @ abi.arg3
+        let tab_count @ abi.arg4, step @ abi.arg5, tab_y @ abi.t0, tab_h @ abi.t1
+        let q @ abi.ret0
+        let out @ abi.s0, active_tab @ abi.s1
+        // Loop aliases (arg1=cur_x, arg2=i, arg3=limit, arg4=tab_w)
+        let cur_x @ abi.arg1, i @ abi.arg2, limit @ abi.arg3, tab_w @ abi.arg4
+
+        frame save abi.s0, abi.s1, align 16
+            if state == 0 then
+                goto .ret_zero
+            end
+            if out_in == 0 then
+                goto .ret_zero
+            end
+            if max_out:32 <=s 0 then
+                goto .ret_zero
+            end
+
+            tab_count:32 = mem32[state + LayoutState.tab_count]
+            if tab_count:32 == 0 then
+                goto .ret_zero
+            end
+
+            out = out_in
+            active_tab:32 = mem32[state + LayoutState.active_tab]
+            // limit = min(tab_count, max_out)
+            if tab_count:32 <u max_out:32 then
+                limit:32 = tab_count:32
+            end
+
+            q:32 = mem32[state + LayoutState.ui_style]
+            if q:32 == abi.STYLE_CLASSIC then
+                goto .style_classic
+            end
+            if q:32 == abi.STYLE_MINIMAL then
+                goto .style_minimal
+            end
+
+            // STYLE_TAHOE (0): progressive disclosure (<= 1 tab -> 0)
+            if tab_count:32 <=u 1 then
+                goto .ret_zero
+            end
+            if win_w:32 <=u abi.TRAFFIC_LIGHT_W + 6 + TAB_RIGHT_W then
+                goto .ret_zero
+            end
+            q:32 = win_w:32
+            q:32 -= abi.TRAFFIC_LIGHT_W + 6 + TAB_RIGHT_W
+
+            // If avail < tab_count * 40, clamp avail cleanly
+            tab_y:32 = tab_count:32
+            tab_h:32 = 40
+            tab_y:32 *= tab_h:32
+            if q:32 <u tab_y:32 then
+                q:32 = tab_y:32
+            end
+
+            // tab_w = (avail - (tab_count - 1) * 4) / tab_count
+            tab_y:32 = tab_count:32
+            tab_y:32 -= 1
+            tab_y:32 <<= 2
+            q:32 -= tab_y:32
+            if_arch x86
+                xor edx, edx
+                div @tab_count:32
+            elseif_arch aarch64
+                udiv @q:32, @q:32, @tab_count:32
+            end
+            tab_w:32 = q:32
+            cur_x:32 = abi.TRAFFIC_LIGHT_W + 6
+            tab_y:32 = 6
+            tab_h:32 = 28
+            step:32 = tab_w:32
+            step:32 += 4
+            goto .emit_loop
+
+        .style_classic:
+            if win_w:32 <=u abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W then
+                goto .ret_zero
+            end
+            q:32 = win_w:32
+            q:32 -= abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
+            if_arch x86
+                xor edx, edx
+                div @tab_count:32
+            elseif_arch aarch64
+                udiv @q:32, @q:32, @tab_count:32
+            end
+            if q:32 <s 110 then
+                q:32 = 110
+            end
+            if q:32 >s 220 then
+                q:32 = 220
+            end
+            tab_w:32 = q:32
+            cur_x:32 = abi.TRAFFIC_LIGHT_W
+            tab_y:32 = 8
+            tab_h:32 = abi.TABBAR_H - 8
+            step:32 = tab_w:32
+            goto .emit_loop
+
+        .style_minimal:
+            if win_w:32 <=u abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W then
+                goto .ret_zero
+            end
+            q:32 = win_w:32
+            q:32 -= abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
+            if_arch x86
+                xor edx, edx
+                div @tab_count:32
+            elseif_arch aarch64
+                udiv @q:32, @q:32, @tab_count:32
+            end
+            if q:32 <s 100 then
+                q:32 = 100
+            end
+            if q:32 >s 190 then
+                q:32 = 190
+            end
+            tab_w:32 = q:32
+            cur_x:32 = abi.TRAFFIC_LIGHT_W + 4
+            tab_y:32 = 6
+            tab_h:32 = abi.TABBAR_H - 6
+            step:32 = tab_w:32
+            step:32 += 4
+
+        .emit_loop:
+            i:32 = 0
+            while i:32 <u limit:32 do
+                mem32[out + abi.TabPlacement.tab_idx] = i:32
+                if i:32 == active_tab:32 then
+                    q:32 = 1
+                else
+                    q:32 = 0
+                end
+                mem32[out + abi.TabPlacement.is_active] = q:32
+                mem32[out + abi.TabPlacement.rect + abi.Rect.x] = cur_x:32
+                mem32[out + abi.TabPlacement.rect + abi.Rect.y] = tab_y:32
+                mem32[out + abi.TabPlacement.rect + abi.Rect.w] = tab_w:32
+                mem32[out + abi.TabPlacement.rect + abi.Rect.h] = tab_h:32
+
+                cur_x:32 += step:32
+                out += abi.TabPlacement.SIZE
+                i:32 += 1
+            end
+            q:32 = limit:32
+            goto .done
+
+        .ret_zero:
+            q:32 = 0
+        .done:
+        end
+        ret
+    end
+
+// 16b. layout_new_tab_btn_rect(arg0=LayoutState*, arg1=win_w_u32, arg2=abi.Rect* out)
+layout_new_tab_btn_rect:
+    do
+        let state @ abi.arg0, win_w @ abi.arg1, out_in @ abi.arg2
+        let tab_count @ abi.arg3, btn_x @ abi.arg4, out @ abi.arg5
+        let btn_y @ abi.t0, tmp @ abi.t1, q @ abi.ret0
+
+        out = out_in
+        if out == 0 then
+            ret
+        end
+
+        if state == 0 then
+            goto .style_tahoe
+        end
+        tab_count:32 = mem32[state + LayoutState.tab_count]
+        q:32 = mem32[state + LayoutState.ui_style]
+        if q:32 == abi.STYLE_CLASSIC then
+            goto .style_classic
+        end
+        if q:32 == abi.STYLE_MINIMAL then
+            goto .style_minimal
+        end
+
+    .style_tahoe:
+        // Trailing right edge: { x = max(0, win_w - 38), y = 6, w = 28, h = 28 }
+        q:32 = win_w:32
+        q:32 -= 38
+        if q:32 <s 0 then
+            q:32 = 0
+        end
+        mem32[out + abi.Rect.x] = q:32
+        q:32 = 6
+        mem32[out + abi.Rect.y] = q:32
+        q:32 = 28
+        mem32[out + abi.Rect.w] = q:32
+        mem32[out + abi.Rect.h] = q:32
+        ret
+
+    .style_classic:
+        btn_x:32 = abi.TRAFFIC_LIGHT_W
+        if tab_count:32 ~= 0 then
+            if win_w:32 >u abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W then
+                q:32 = win_w:32
+                q:32 -= abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
+                if_arch x86
+                    xor edx, edx
+                    div @tab_count:32
+                elseif_arch aarch64
+                    udiv @q:32, @q:32, @tab_count:32
+                end
+                if q:32 <s 110 then
+                    q:32 = 110
+                end
+                if q:32 >s 220 then
+                    q:32 = 220
+                end
+                q:32 *= tab_count:32
+                btn_x:32 = q:32
+                btn_x:32 += abi.TRAFFIC_LIGHT_W
+            end
+        end
+        btn_x:32 += TAB_NEW_GAP
+        btn_y:32 = 9
+        goto .clamp_and_store
+
+    .style_minimal:
+        btn_x:32 = abi.TRAFFIC_LIGHT_W + 4
+        if tab_count:32 ~= 0 then
+            if win_w:32 >u abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W then
+                q:32 = win_w:32
+                q:32 -= abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
+                if_arch x86
+                    xor edx, edx
+                    div @tab_count:32
+                elseif_arch aarch64
+                    udiv @q:32, @q:32, @tab_count:32
+                end
+                if q:32 <s 100 then
+                    q:32 = 100
+                end
+                if q:32 >s 190 then
+                    q:32 = 190
+                end
+                q:32 *= tab_count:32
+                tmp:32 = tab_count:32
+                tmp:32 -= 1
+                tmp:32 <<= 2
+                q:32 += tmp:32
+                btn_x:32 = q:32
+                btn_x:32 += abi.TRAFFIC_LIGHT_W + 4
+            end
+        end
+        btn_x:32 += TAB_NEW_GAP
+        btn_y:32 = 7
+
+    .clamp_and_store:
+        // Clamp x + 26 <= win_w - 8  =>  x <= max(0, win_w - 34)
+        q:32 = win_w:32
+        q:32 -= 34
+        if q:32 <s 0 then
+            q:32 = 0
+        end
+        if btn_x:32 >s q:32 then
+            btn_x:32 = q:32
+        end
+        mem32[out + abi.Rect.x] = btn_x:32
+        mem32[out + abi.Rect.y] = btn_y:32
+        q:32 = TAB_NEW_W
+        mem32[out + abi.Rect.w] = q:32
+        q:32 = TAB_NEW_H
+        mem32[out + abi.Rect.h] = q:32
+        ret
+    end
+
+// 17. layout_hit_test(arg0=LayoutState*, arg1=px_i32, arg2=py_i32, arg3=abi.Rect* content_rect, arg4=out_id_u32*) -> ret0=abi.HIT_*
+layout_hit_test:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let state @ abi.s0, px @ abi.s1, py @ abi.s2, crect @ abi.s3, out_id @ abi.s4
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: abi.PanePlacement[abi.MAX_LEAVES_TAB]), align 16
+            state = a0
+            px:32 = a1:32
+            py:32 = a2:32
+            crect = a3
+            out_id = a4
+
+            if out_id ~= 0 then
+                t0:32 = 0
+                mem32[out_id] = t0:32
+            end
+
+            if state == 0 then
+                goto .hit_none
+            end
+            if crect == 0 then
+                goto .hit_none
+            end
+            if py:32 <s 0 then
+                goto .hit_none
+            end
+
+            if py:32 >=s abi.TABBAR_H then
+                goto .test_panes
+            end
+
+            // In top unified header bar: win_w = content_rect.x + content_rect.w
+            a1:32 = mem32[crect + abi.Rect.x]
+            t0:32 = mem32[crect + abi.Rect.w]
+            a1:32 += t0:32                  // a1 = win_w
+            if px:32 <s 0 then
+                goto .hit_none
+            end
+            if px:32 >=s a1:32 then
+                goto .hit_none
+            end
+
+            // 1. Check traffic lights (py in [12, 28]; discs at x=22, 42, 62, y=20)
+            if py:32 >=s 12 then
+                if py:32 <=s 28 then
+                    if px:32 >=s 14 then
+                        if px:32 <=s 30 then
+                            res:32 = abi.HIT_WIN_CLOSE
+                            goto .done
+                        end
+                    end
+                    if px:32 >=s 34 then
+                        if px:32 <=s 50 then
+                            res:32 = abi.HIT_WIN_MIN
+                            goto .done
+                        end
+                    end
+                    if px:32 >=s 54 then
+                        if px:32 <=s 70 then
+                            res:32 = abi.HIT_WIN_MAX
+                            goto .done
+                        end
+                    end
+                end
+            end
+
+            // 2. Check tab rects from layout_compute_tabs
+            a0 = state
+            // a1 already = win_w
+            addr_stack @a2, frame.buf
+            a3:32 = abi.MAX_TABS
+            invoke layout_compute_tabs
+            a3:32 = res:32                  // count
+            a2:32 = 0                       // i = 0
+            while a2:32 <u a3:32 do
+                a4 = a2
+                t0 = abi.TabPlacement.SIZE
+                a4 *= t0
+                addr_stack @t0, frame.buf
+                a4 += t0
+
+                a5:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.x]
+                t0:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.w]
+                if px:32 >=s a5:32 then
+                    t1:32 = a5:32
+                    t1:32 += t0:32          // t1 = right edge
+                    if px:32 <s t1:32 then
+                        a5:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.y]
+                        t0:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.h]
+                        if py:32 >=s a5:32 then
+                            a5:32 += t0:32
+                            if py:32 <s a5:32 then
+                                // Hit tab! Write tab_idx to *out_id
+                                t0:32 = mem32[a4 + abi.TabPlacement.tab_idx]
+                                if out_id ~= 0 then
+                                    mem32[out_id] = t0:32
+                                end
+                                // Rightmost TAB_CLOSE_W (22) pixels -> HIT_TAB_CLOSE
+                                t1:32 -= TAB_CLOSE_W
+                                if px:32 <s t1:32 then
+                                    res:32 = abi.HIT_TAB_ITEM
+                                else
+                                    res:32 = abi.HIT_TAB_CLOSE
+                                end
+                                goto .done
+                            end
+                        end
+                    end
+                end
+                a2:32 += 1
+            end
+
+            // 3. Check '+' button rect from layout_new_tab_btn_rect
+            a0 = state
+            a1:32 = mem32[crect + abi.Rect.x]
+            t0:32 = mem32[crect + abi.Rect.w]
+            a1:32 += t0:32
+            addr_stack @a2, frame.buf
+            invoke layout_new_tab_btn_rect
+
+            addr_stack @a4, frame.buf
+            a5:32 = mem32[a4 + abi.Rect.x]
+            t0:32 = mem32[a4 + abi.Rect.w]
+            if px:32 >=s a5:32 then
+                a5:32 += t0:32
+                if px:32 <s a5:32 then
+                    a5:32 = mem32[a4 + abi.Rect.y]
+                    t0:32 = mem32[a4 + abi.Rect.h]
+                    if py:32 >=s a5:32 then
+                        a5:32 += t0:32
+                        if py:32 <s a5:32 then
+                            res:32 = abi.HIT_TAB_NEW
+                            goto .done
+                        end
+                    end
+                end
+            end
+
+            // 4. Open header space -> HIT_TITLE_DRAG
+            res:32 = abi.HIT_TITLE_DRAG
+            goto .done
+
+        .test_panes:
+            a0 = state
+            a1 = crect
+            addr_stack @a2, frame.buf
+            a3:32 = abi.MAX_LEAVES_TAB
+            invoke layout_compute_panes
+            a3:32 = res:32                  // count
+            a2:32 = 0                       // i = 0
+            while a2:32 <u a3:32 do
+                a4 = a2
+                t0 = abi.PanePlacement.SIZE
+                a4 *= t0
+                addr_stack @t0, frame.buf
+                a4 += t0
+
+                a5:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.x]
+                t0:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.w]
+                if px:32 >=s a5:32 then
+                    a5:32 += t0:32
+                    if px:32 <s a5:32 then
+                        a5:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.y]
+                        t0:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.h]
+                        if py:32 >=s a5:32 then
+                            a5:32 += t0:32
+                            if py:32 <s a5:32 then
+                                t0:32 = mem32[a4 + abi.PanePlacement.pane_id]
+                                if out_id ~= 0 then
+                                    mem32[out_id] = t0:32
+                                end
+                                res:32 = abi.HIT_PANE
+                                goto .done
+                            end
+                        end
+                    end
+                end
+                a2:32 += 1
+            end
+
+        .hit_none:
+            res:32 = 0                      // abi.HIT_NONE == 0
+        .done:
+        end
+        ret
+    end
+
+// 18. layout_hit_resize_edge(arg0=px_i32, arg1=py_i32, arg2=win_w_i32, arg3=win_h_i32, arg4=win_state_u32) -> ret0=abi.EDGE_*
 layout_hit_resize_edge:
-    xor eax, eax
-    test r8d, abi.WIN_STATE_TILED | abi.WIN_STATE_MAXIMIZED | abi.WIN_STATE_FULLSCREEN
-    jnz .done
-    test r8d, abi.WIN_STATE_CSD
-    jz .done
+    do
+        let px @ abi.arg0, py @ abi.arg1, win_w @ abi.arg2, win_h @ abi.arg3
+        let win_state @ abi.arg4, edge @ abi.arg5, tmp @ abi.t0, res @ abi.ret0
 
-    test edi, edi
-    js .done
-    test esi, esi
-    js .done
-    cmp edi, edx
-    jge .done
-    cmp esi, ecx
-    jge .done
+        edge:32 = 0
+        tmp:32 = win_state:32
+        tmp:32 &= abi.WIN_STATE_TILED | abi.WIN_STATE_MAXIMIZED | abi.WIN_STATE_FULLSCREEN
+        if tmp:32 ~= 0 then
+            res:32 = 0
+            ret
+        end
+        tmp:32 = win_state:32
+        tmp:32 &= abi.WIN_STATE_CSD
+        if tmp:32 == 0 then
+            res:32 = 0
+            ret
+        end
 
-    cmp esi, abi.RESIZE_BORDER
-    jge .chk_bottom
-    or eax, abi.EDGE_TOP
-.chk_bottom:
-    sub ecx, abi.RESIZE_BORDER
-    cmp esi, ecx
-    jl .chk_left
-    or eax, abi.EDGE_BOTTOM
-.chk_left:
-    cmp edi, abi.RESIZE_BORDER
-    jge .chk_right
-    or eax, abi.EDGE_LEFT
-.chk_right:
-    sub edx, abi.RESIZE_BORDER
-    cmp edi, edx
-    jl .done
-    or eax, abi.EDGE_RIGHT
-.done:
-    ret
+        if px:32 <s 0 then
+            res:32 = 0
+            ret
+        end
+        if py:32 <s 0 then
+            res:32 = 0
+            ret
+        end
+        if px:32 >=s win_w:32 then
+            res:32 = 0
+            ret
+        end
+        if py:32 >=s win_h:32 then
+            res:32 = 0
+            ret
+        end
+
+        if py:32 <s abi.RESIZE_BORDER then
+            edge:32 |= abi.EDGE_TOP
+        end
+        win_h:32 -= abi.RESIZE_BORDER
+        if py:32 >=s win_h:32 then
+            edge:32 |= abi.EDGE_BOTTOM
+        end
+        if px:32 <s abi.RESIZE_BORDER then
+            edge:32 |= abi.EDGE_LEFT
+        end
+        win_w:32 -= abi.RESIZE_BORDER
+        if px:32 >=s win_w:32 then
+            edge:32 |= abi.EDGE_RIGHT
+        end
+
+        res:32 = edge:32
+        ret
+    end
 
 end

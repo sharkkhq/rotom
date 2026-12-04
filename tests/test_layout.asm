@@ -1,5 +1,7 @@
-// tests/test_layout.asm — Unit Tests for src/layout.asm
-bits 64
+// tests/test_layout.asm — Unit Tests for src/layout.asm (Dual-Arch Portable)
+if_arch x86
+    bits 64
+end
 org 0x400000
 
 import "abi.asm" as abi
@@ -12,1156 +14,1487 @@ ehdr:
 contract _start
     inputs    none
     outputs   none
-    clobbers  rax, rbx, rcx, rdx, rsi, rdi, r8..r15, flags
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, abi.lr, abi.syscall_clobbers, flags
     stack_max 1536
     noreturn
 end
 
 align 16
 _start:
-    // ========================================================================
-    // 1. Init, Add Tabs, Navigation & Titles
-    // ========================================================================
-    lea rdi, [state]
-    call layout.layout_init
-
-    cmp dword [state + layout.LayoutState.tab_count], 0
-    jne .fail1
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, -1
-    jne .fail1
-    lea rdi, [state]
-    xor esi, esi
-    call layout.layout_tab_title
-    test rax, rax
-    jnz .fail1
-
-    // Add 3 tabs with pane_ids 10, 20, 30
-    lea rdi, [state]
-    mov esi, 10
-    call layout.layout_add_tab
-    cmp eax, 0
-    jne .fail1
-
-    lea rdi, [state]
-    mov esi, 20
-    call layout.layout_add_tab
-    cmp eax, 1
-    jne .fail1
-
-    lea rdi, [state]
-    mov esi, 30
-    call layout.layout_add_tab
-    cmp eax, 2
-    jne .fail1
-
-    cmp dword [state + layout.LayoutState.tab_count], 3
-    jne .fail1
-    cmp dword [state + layout.LayoutState.active_tab], 2
-    jne .fail1
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, 30
-    jne .fail1
-
-    // Default title is "rotom"
-    lea rdi, [state]
-    xor esi, esi
-    call layout.layout_tab_title
-    mov rdi, rax
-    lea rsi, [str_rotom]
-    call linux.cstr_eq
-    cmp rax, 1
-    jne .fail1
-
-    // Set tab 1 title to "editor"
-    lea rdi, [state]
-    mov esi, 1
-    lea rdx, [str_editor]
-    mov ecx, 6
-    call layout.layout_set_tab_title
-
-    lea rdi, [state]
-    mov esi, 1
-    call layout.layout_tab_title
-    mov rdi, rax
-    lea rsi, [str_editor]
-    call linux.cstr_eq
-    cmp rax, 1
-    jne .fail1
-
-    // Next/prev tab wrapping: currently 2 -> next -> 0 -> prev -> 2 -> prev -> 1
-    lea rdi, [state]
-    call layout.layout_next_tab
-    cmp dword [state + layout.LayoutState.active_tab], 0
-    jne .fail1
-
-    lea rdi, [state]
-    call layout.layout_prev_tab
-    cmp dword [state + layout.LayoutState.active_tab], 2
-    jne .fail1
-
-    lea rdi, [state]
-    call layout.layout_prev_tab
-    cmp dword [state + layout.LayoutState.active_tab], 1
-    jne .fail1
-
-    // Set active tab valid & invalid
-    lea rdi, [state]
-    mov esi, 99
-    call layout.layout_set_active_tab
-    cmp eax, -1
-    jne .fail1
-
-    lea rdi, [state]
-    xor esi, esi
-    call layout.layout_set_active_tab
-    test eax, eax
-    jnz .fail1
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, 10
-    jne .fail1
-
-    // Set active pane across tabs
-    lea rdi, [state]
-    mov esi, 20
-    call layout.layout_set_active_pane
-    test eax, eax
-    jnz .fail1
-    cmp dword [state + layout.LayoutState.active_tab], 1
-    jne .fail1
-
-    lea rdi, [state]
-    mov esi, 999
-    call layout.layout_set_active_pane
-    cmp eax, -1
-    jne .fail1
-
-    // Switch back to tab 0 (pane 10)
-    lea rdi, [state]
-    mov esi, 10
-    call layout.layout_set_active_pane
-    test eax, eax
-    jnz .fail1
-
-    // ========================================================================
-    // 2. Split Right + Split Down, Verify Exact Geometry & Dividers (1080x648)
-    // ========================================================================
-    mov dword [content_rect + abi.Rect.x], 0
-    mov dword [content_rect + abi.Rect.y], abi.TABBAR_H
-    mov dword [content_rect + abi.Rect.w], 1080
-    mov dword [content_rect + abi.Rect.h], 648
-
-    // Split right -> left=10, right=11 (active=11)
-    lea rdi, [state]
-    mov esi, abi.SPLIT_LEFT_RIGHT
-    mov edx, 11
-    call layout.layout_split_active
-    test eax, eax
-    jnz .fail2
-
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, 11
-    jne .fail2
-
-    // Split down on right pane -> top=11, bottom=12 (active=12)
-    lea rdi, [state]
-    mov esi, abi.SPLIT_TOP_BOTTOM
-    mov edx, 12
-    call layout.layout_split_active
-    test eax, eax
-    jnz .fail2
-
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, 12
-    jne .fail2
-
-    // Compute panes: expect 3 panes
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [panes_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_panes
-    cmp eax, 3
-    jne .fail2
-
-    // Pane 0: id=10, active=0, rect=(0, 36, 539, 648)
-    cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.pane_id], 10
-    jne .fail2
-    cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.is_active], 0
-    jne .fail2
-    cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.x], 0
-    jne .fail2
-    cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], abi.TABBAR_H
-    jne .fail2
-    cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w], 539
-    jne .fail2
-    cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h], 648
-    jne .fail2
-
-    // Pane 1: id=11, active=0, rect=(540, 36, 540, 323)
-    cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.pane_id], 11
-    jne .fail2
-    cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.is_active], 0
-    jne .fail2
-    cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.x], 540
-    jne .fail2
-    cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], abi.TABBAR_H
-    jne .fail2
-    cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w], 540
-    jne .fail2
-    cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h], 323
-    jne .fail2
-
-    // Pane 2: id=12, active=1, rect=(540, 360, 540, 324)
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.pane_id], 12
-    jne .fail2
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.is_active], 1
-    jne .fail2
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.x], 540
-    jne .fail2
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], abi.TABBAR_H + 324
-    jne .fail2
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w], 540
-    jne .fail2
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h], 324
-    jne .fail2
-
-    // Compute dividers: expect 2 dividers
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [divs_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_dividers
-    cmp eax, 2
-    jne .fail2
-
-    // Div 0: vertical (539, 36, 1, 648)
-    cmp dword [divs_out + 0 * abi.Rect.SIZE + abi.Rect.x], 539
-    jne .fail2
-    cmp dword [divs_out + 0 * abi.Rect.SIZE + abi.Rect.y], abi.TABBAR_H
-    jne .fail2
-    cmp dword [divs_out + 0 * abi.Rect.SIZE + abi.Rect.w], 1
-    jne .fail2
-    cmp dword [divs_out + 0 * abi.Rect.SIZE + abi.Rect.h], 648
-    jne .fail2
-
-    // Div 1: horizontal (540, 359, 540, 1)
-    cmp dword [divs_out + 1 * abi.Rect.SIZE + abi.Rect.x], 540
-    jne .fail2
-    cmp dword [divs_out + 1 * abi.Rect.SIZE + abi.Rect.y], abi.TABBAR_H + 323
-    jne .fail2
-    cmp dword [divs_out + 1 * abi.Rect.SIZE + abi.Rect.w], 540
-    jne .fail2
-    cmp dword [divs_out + 1 * abi.Rect.SIZE + abi.Rect.h], 1
-    jne .fail2
-
-    // ========================================================================
-    // 3. Directional Focus across 3-Pane Split Layout
-    // ========================================================================
-    // Currently active = 12 (bottom-right)
-    lea rdi, [state]
-    mov esi, abi.DIR_UP
-    lea rdx, [content_rect]
-    call layout.layout_focus_dir
-    cmp eax, 11
-    jne .fail3
-
-    // From 11 (top-right) -> DIR_LEFT -> 10 (left)
-    lea rdi, [state]
-    mov esi, abi.DIR_LEFT
-    lea rdx, [content_rect]
-    call layout.layout_focus_dir
-    cmp eax, 10
-    jne .fail3
-
-    // From 10 (left) -> DIR_RIGHT -> 12 (closest center in right half-plane)
-    lea rdi, [state]
-    mov esi, abi.DIR_RIGHT
-    lea rdx, [content_rect]
-    call layout.layout_focus_dir
-    cmp eax, 12
-    jne .fail3
-
-    // From 12 -> DIR_UP -> 11 -> DIR_DOWN -> 12
-    lea rdi, [state]
-    mov esi, abi.DIR_UP
-    lea rdx, [content_rect]
-    call layout.layout_focus_dir
-    cmp eax, 11
-    jne .fail3
-
-    lea rdi, [state]
-    mov esi, abi.DIR_DOWN
-    lea rdx, [content_rect]
-    call layout.layout_focus_dir
-    cmp eax, 12
-    jne .fail3
-
-    // ========================================================================
-    // 4. Resize Active Split Ancestors & Clamping
-    // ========================================================================
-    lea rdi, [state]
-    mov esi, abi.DIR_DOWN
-    mov edx, 100
-    call layout.layout_resize_active
-
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [panes_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_panes
-    cmp eax, 3
-    jne .fail4
-    // top_h = 647 * 600 / 1000 = 388; bot_y = 36 + 388 + 1 = 425; bot_h = 259
-    cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h], 388
-    jne .fail4
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], abi.TABBAR_H + 389
-    jne .fail4
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h], 259
-    jne .fail4
-
-    // Resize left by 500 -> clamps to RATIO_MIN (150): left_w = 1079 * 150 / 1000 = 161
-    lea rdi, [state]
-    mov esi, abi.DIR_LEFT
-    mov edx, 500
-    call layout.layout_resize_active
-
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [panes_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_panes
-    cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w], 161
-    jne .fail4
-
-    // ========================================================================
-    // 5. Zoom Toggle & Unzoom
-    // ========================================================================
-    lea rdi, [state]
-    call layout.layout_toggle_zoom
-
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [panes_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_panes
-    cmp eax, 1
-    jne .fail5
-    cmp dword [panes_out + abi.PanePlacement.pane_id], 12
-    jne .fail5
-    cmp dword [panes_out + abi.PanePlacement.is_active], 1
-    jne .fail5
-    cmp dword [panes_out + abi.PanePlacement.rect + abi.Rect.w], 1080
-    jne .fail5
-    cmp dword [panes_out + abi.PanePlacement.rect + abi.Rect.h], 648
-    jne .fail5
-
-    // 0 dividers when zoomed
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [divs_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_dividers
-    test eax, eax
-    jnz .fail5
-
-    // Unzoom
-    lea rdi, [state]
-    call layout.layout_toggle_zoom
-
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [panes_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_panes
-    cmp eax, 3
-    jne .fail5
-
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [divs_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_dividers
-    cmp eax, 2
-    jne .fail5
-
-    // ========================================================================
-    // 6. Close Middle Leaf -> Sibling Promotes, Zero Leaked Slots
-    // ========================================================================
-    // Set active to 11, close 11 -> sibling 12 promotes, active becomes 12
-    lea rdi, [state]
-    mov esi, 11
-    call layout.layout_set_active_pane
-    test eax, eax
-    jnz .fail6
-
-    lea rdi, [state]
-    mov esi, 11
-    call layout.layout_close_pane
-    cmp eax, 3
-    jne .fail6
-
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, 12
-    jne .fail6
-
-    // Verify 2 panes and 1 divider
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [panes_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_panes
-    cmp eax, 2
-    jne .fail6
-
-    lea rdi, [state]
-    lea rsi, [content_rect]
-    lea rdx, [divs_out]
-    mov ecx, abi.MAX_LEAVES_TAB
-    call layout.layout_compute_dividers
-    cmp eax, 1
-    jne .fail6
-
-    // Verify exact non-free node count in tab 0 == 3 (zero leaked slots!)
-    xor ecx, ecx
-    xor edx, edx
-    lea rbx, [state + layout.LayoutState.tabs + layout.TabState.nodes]
-.cnt_nodes:
-    cmp ecx, abi.MAX_NODES_PER_TAB
-    jae .chk_nodes
-    mov eax, ecx
-    shl eax, 4
-    cmp byte [rbx + rax + layout.SplitNode.used], layout.NODE_FREE
-    je .cnt_next
-    add edx, 1
-.cnt_next:
-    add ecx, 1
-    jmp .cnt_nodes
-.chk_nodes:
-    cmp edx, 3
-    jne .fail6
-
-    // Close pane 12 -> only pane 10 remains in tab 0, leaf_count == 1
-    lea rdi, [state]
-    mov esi, 12
-    call layout.layout_close_pane
-    cmp eax, 3
-    jne .fail6
-
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, 10
-    jne .fail6
-
-    // Also test closing a leaf whose sibling is a SPLIT subtree:
-    // Split right (10 | 13), then split right pane down (10 | (13 / 14)),
-    // focus 10, close 10 -> split (13 / 14) promotes to root and active descends to 13!
-    lea rdi, [state]
-    mov esi, abi.SPLIT_LEFT_RIGHT
-    mov edx, 13
-    call layout.layout_split_active
-    test eax, eax
-    jnz .fail6
-
-    lea rdi, [state]
-    mov esi, abi.SPLIT_TOP_BOTTOM
-    mov edx, 14
-    call layout.layout_split_active
-    test eax, eax
-    jnz .fail6
-
-    lea rdi, [state]
-    mov esi, 10
-    call layout.layout_set_active_pane
-    test eax, eax
-    jnz .fail6
-
-    lea rdi, [state]
-    mov esi, 10
-    call layout.layout_close_pane
-    cmp eax, 3
-    jne .fail6
-
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, 13
-    jne .fail6
-
-    // Clean up 13 and 14, leaving a single pane 10-equivalent (14) so section 7 removes tab 0
-    lea rdi, [state]
-    mov esi, 13
-    call layout.layout_close_pane
-    cmp eax, 3
-    jne .fail6
-
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, 14
-    jne .fail6
-
-    // Zoom on single-leaf tab stays 0
-    lea rdi, [state]
-    call layout.layout_toggle_zoom
-    cmp dword [state + layout.LayoutState.tabs + layout.TabState.zoomed], 0
-    jne .fail6
-
-    // ========================================================================
-    // 7. Close Last Leaf of Tab -> Tab Removed & Remaining Tabs Shift Cleanly
-    // ========================================================================
-    lea rdi, [state]
-    mov esi, 14
-    call layout.layout_close_pane
-    cmp eax, 2
-    jne .fail7
-
-    cmp dword [state + layout.LayoutState.tab_count], 2
-    jne .fail7
-    cmp dword [state + layout.LayoutState.active_tab], 0
-    jne .fail7
-
-    // Tab 0 is now former tab 1 (pane 20, title "editor")
-    lea rdi, [state]
-    call layout.layout_active_pane
-    cmp eax, 20
-    jne .fail7
-
-    lea rdi, [state]
-    xor esi, esi
-    call layout.layout_tab_title
-    mov rdi, rax
-    lea rsi, [str_editor]
-    call linux.cstr_eq
-    cmp rax, 1
-    jne .fail7
-
-    // Closing nonexistent pane returns -1
-    lea rdi, [state]
-    mov esi, 999
-    call layout.layout_close_pane
-    cmp eax, -1
-    jne .fail7
-
-    // ========================================================================
-    // 8. Unified CSD Header Bar Layout & Hit Testing (Tahoe, Classic, Minimal)
-    // ========================================================================
-    // Split tab 0 right -> left=20, right=21
-    lea rdi, [state]
-    mov esi, abi.SPLIT_LEFT_RIGHT
-    mov edx, 21
-    call layout.layout_split_active
-    test eax, eax
-    jnz .fail8
-
-    // Test layout_set_style clamping (out-of-range -> STYLE_TAHOE)
-    lea rdi, [state]
-    mov esi, 99
-    call layout.layout_set_style
-    cmp dword [state + layout.LayoutState.ui_style], abi.STYLE_TAHOE
-    jne .fail8
-
-    // --- 8a. STYLE_TAHOE (0) with 2 tabs ---
-    // Narrow window guard: win_w <= TRAFFIC_LIGHT_W + 6 + 44 (128) -> returns 0
-    lea rdi, [state]
-    mov esi, abi.TRAFFIC_LIGHT_W + 6 + 44
-    lea rdx, [tabs_out]
-    mov ecx, abi.MAX_TABS
-    call layout.layout_compute_tabs
-    test eax, eax
-    jnz .fail8
-
-    // Narrow clamp: win_w = 160 (avail = 32 < 2*40 = 80) -> clamped avail = 80, tab_w = (80-4)/2 = 38
-    lea rdi, [state]
-    mov esi, 160
-    lea rdx, [tabs_out]
-    mov ecx, abi.MAX_TABS
-    call layout.layout_compute_tabs
-    cmp eax, 2
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 38
-    jne .fail8
-
-    // Full-width Tahoe 2-tab at win_w = 1080: spans [84..1036), avail = 952, tab_w = (952-4)/2 = 474
-    lea rdi, [state]
-    mov esi, 1080
-    lea rdx, [tabs_out]
-    mov ecx, abi.MAX_TABS
-    call layout.layout_compute_tabs
-    cmp eax, 2
-    jne .fail8
-
-    // Tahoe Tab 0: x=84, y=6, w=474, h=28, active=1
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 0
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 1
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 84
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 474
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 28
-    jne .fail8
-
-    // Tahoe Tab 1: x=562 (84 + 474 + 4), y=6, w=474, h=28, active=0 (right edge = 1036 = 1080 - 44)
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 1
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 0
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 562
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 474
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 28
-    jne .fail8
-
-    // Tahoe '+' button: trailing right edge { x = 1080 - 38 = 1042, y = 6, w = 28, h = 28 }
-    lea rdi, [state]
-    mov esi, 1080
-    lea rdx, [btn_rect]
-    call layout.layout_new_tab_btn_rect
-    cmp dword [btn_rect + abi.Rect.x], 1042
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.y], 6
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.w], 28
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.h], 28
-    jne .fail8
-
-    // Updated traffic lights (centered at x=22, 42, 62, y=20; py in [12, 28])
-    lea rdi, [state]
-    mov esi, 22
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_WIN_CLOSE
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 42
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_WIN_MIN
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 62
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_WIN_MAX
-    jne .fail8
-
-    // Gap between traffic lights (px=32, py=20) -> HIT_TITLE_DRAG
-    lea rdi, [state]
-    mov esi, 32
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TITLE_DRAG
-    jne .fail8
-
-    // Tahoe hit tests: tab 0 body (200, 20), tab 0 close (550, 20), tab 1 body (700, 20), '+' (1050, 20)
-    lea rdi, [state]
-    mov esi, 200
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_ITEM
-    jne .fail8
-    cmp dword [hit_id], 0
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 550
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_CLOSE
-    jne .fail8
-    cmp dword [hit_id], 0
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 700
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_ITEM
-    jne .fail8
-    cmp dword [hit_id], 1
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 1050
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_NEW
-    jne .fail8
-
-    // --- 8b. STYLE_CLASSIC (1) with 2 tabs ---
-    lea rdi, [state]
-    mov esi, abi.STYLE_CLASSIC
-    call layout.layout_set_style
-    cmp dword [state + layout.LayoutState.ui_style], abi.STYLE_CLASSIC
-    jne .fail8
-
-    // Narrow guard: win_w <= TRAFFIC_LIGHT_W + 44 (122) -> returns 0
-    lea rdi, [state]
-    mov esi, abi.TRAFFIC_LIGHT_W + 44
-    lea rdx, [tabs_out]
-    mov ecx, abi.MAX_TABS
-    call layout.layout_compute_tabs
-    test eax, eax
-    jnz .fail8
-
-    // Classic 2-tab at win_w = 1080: x=78, y=8, w=220, h=32, gap=0
-    lea rdi, [state]
-    mov esi, 1080
-    lea rdx, [tabs_out]
-    mov ecx, abi.MAX_TABS
-    call layout.layout_compute_tabs
-    cmp eax, 2
-    jne .fail8
-
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 0
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 1
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], abi.TRAFFIC_LIGHT_W
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 8
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 220
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 32
-    jne .fail8
-
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 1
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 0
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 298
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 8
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 220
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 32
-    jne .fail8
-
-    // Classic '+' button: x = 78 + 2*220 + 6 = 524, y = 9, w = 26, h = 26
-    lea rdi, [state]
-    mov esi, 1080
-    lea rdx, [btn_rect]
-    call layout.layout_new_tab_btn_rect
-    cmp dword [btn_rect + abi.Rect.x], 524
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.y], 9
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.w], 26
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.h], 26
-    jne .fail8
-
-    // Classic hit tests: tab 0 body (120, 39), tab 0 close (288, 20), tab 1 (350, 20), '+' (530, 20), drag (700, 20)
-    lea rdi, [state]
-    mov esi, 120
-    mov edx, 39
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_ITEM
-    jne .fail8
-    cmp dword [hit_id], 0
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 288
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_CLOSE
-    jne .fail8
-    cmp dword [hit_id], 0
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 350
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_ITEM
-    jne .fail8
-    cmp dword [hit_id], 1
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 530
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_NEW
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 700
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TITLE_DRAG
-    jne .fail8
-
-    // --- 8c. STYLE_MINIMAL (2) with 2 tabs ---
-    lea rdi, [state]
-    mov esi, abi.STYLE_MINIMAL
-    call layout.layout_set_style
-    cmp dword [state + layout.LayoutState.ui_style], abi.STYLE_MINIMAL
-    jne .fail8
-
-    // Minimal 2-tab at win_w = 1080: x0=82, y=6, w=190, h=34, gap=4
-    lea rdi, [state]
-    mov esi, 1080
-    lea rdx, [tabs_out]
-    mov ecx, abi.MAX_TABS
-    call layout.layout_compute_tabs
-    cmp eax, 2
-    jne .fail8
-
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 82
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 190
-    jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 34
-    jne .fail8
-
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 276
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 190
-    jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 34
-    jne .fail8
-
-    // Minimal '+' button: last_tab_right = 276 + 190 = 466, x = 472, y = 7, w = 26, h = 26
-    lea rdi, [state]
-    mov esi, 1080
-    lea rdx, [btn_rect]
-    call layout.layout_new_tab_btn_rect
-    cmp dword [btn_rect + abi.Rect.x], 472
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.y], 7
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.w], 26
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.h], 26
-    jne .fail8
-
-    // Minimal hit tests: gap between tabs (274, 20) -> HIT_TITLE_DRAG, '+' (480, 20) -> HIT_TAB_NEW
-    lea rdi, [state]
-    mov esi, 274
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TITLE_DRAG
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 480
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_NEW
-    jne .fail8
-
-    // --- 8d. Pane hit tests (left pane 20, right pane 21, divider gap) ---
-    lea rdi, [state]
-    mov esi, 100
-    mov edx, 100
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_PANE
-    jne .fail8
-    cmp dword [hit_id], 20
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 800
-    mov edx, 100
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_PANE
-    jne .fail8
-    cmp dword [hit_id], 21
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 539
-    mov edx, 100
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_NONE
-    jne .fail8
-
-    // --- 8e. STYLE_TAHOE (0) single-tab progressive disclosure ---
-    // Close tab 1 (pane 30) so tab_count == 1
-    lea rdi, [state]
-    mov esi, 30
-    call layout.layout_close_pane
-    cmp eax, 1
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, abi.STYLE_TAHOE
-    call layout.layout_set_style
-
-    // Tahoe 1-tab returns 0 tabs!
-    lea rdi, [state]
-    mov esi, 1080
-    lea rdx, [tabs_out]
-    mov ecx, abi.MAX_TABS
-    call layout.layout_compute_tabs
-    test eax, eax
-    jnz .fail8
-
-    // Tahoe 1-tab '+' still sits at trailing right edge {1042, 6, 28, 28}
-    lea rdi, [state]
-    mov esi, 1080
-    lea rdx, [btn_rect]
-    call layout.layout_new_tab_btn_rect
-    cmp dword [btn_rect + abi.Rect.x], 1042
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.y], 6
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.w], 28
-    jne .fail8
-    cmp dword [btn_rect + abi.Rect.h], 28
-    jne .fail8
-
-    // Center header on 1-tab Tahoe is draggable title area, trailing '+' is HIT_TAB_NEW
-    lea rdi, [state]
-    mov esi, 500
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TITLE_DRAG
-    jne .fail8
-
-    lea rdi, [state]
-    mov esi, 1050
-    mov edx, 20
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_NEW
-    jne .fail8
-
-    // ========================================================================
-    // 9. Outer Resize Edge Detection (layout_hit_resize_edge)
-    // ========================================================================
-    // Top-left corner (0, 0) -> EDGE_TOP_LEFT
-    xor edi, edi
-    xor esi, esi
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_TOP_LEFT
-    jne .fail9
-
-    // Bottom-right corner (1079, 679) -> EDGE_BOTTOM_RIGHT
-    mov edi, 1079
-    mov esi, 679
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_BOTTOM_RIGHT
-    jne .fail9
-
-    // Left edge (2, 300) -> EDGE_LEFT
-    mov edi, 2
-    mov esi, 300
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_LEFT
-    jne .fail9
-
-    // Right edge (1076, 300) -> EDGE_RIGHT
-    mov edi, 1076
-    mov esi, 300
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_RIGHT
-    jne .fail9
-
-    // Top edge (500, 2) -> EDGE_TOP
-    mov edi, 500
-    mov esi, 2
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_TOP
-    jne .fail9
-
-    // Bottom edge (500, 676) -> EDGE_BOTTOM
-    mov edi, 500
-    mov esi, 676
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_BOTTOM
-    jne .fail9
-
-    // Interior (500, 300) -> EDGE_NONE
-    mov edi, 500
-    mov esi, 300
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_NONE
-    jne .fail9
-
-    // Just inside border (6, 6) -> EDGE_NONE
-    mov edi, abi.RESIZE_BORDER
-    mov esi, abi.RESIZE_BORDER
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_NONE
-    jne .fail9
-
-    // Disabled when WIN_STATE_TILED -> EDGE_NONE
-    xor edi, edi
-    xor esi, esi
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD | abi.WIN_STATE_TILED
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_NONE
-    jne .fail9
-
-    // Disabled when WIN_STATE_MAXIMIZED -> EDGE_NONE
-    xor edi, edi
-    xor esi, esi
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD | abi.WIN_STATE_MAXIMIZED
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_NONE
-    jne .fail9
-
-    // Disabled when WIN_STATE_FULLSCREEN -> EDGE_NONE
-    xor edi, edi
-    xor esi, esi
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD | abi.WIN_STATE_FULLSCREEN
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_NONE
-    jne .fail9
-
-    // Disabled when !WIN_STATE_CSD -> EDGE_NONE
-    xor edi, edi
-    xor esi, esi
-    mov edx, 1080
-    mov ecx, 680
-    xor r8d, r8d
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_NONE
-    jne .fail9
-
-    // Out-of-bounds (-1, 0) -> EDGE_NONE
-    mov edi, -1
-    xor esi, esi
-    mov edx, 1080
-    mov ecx, 680
-    mov r8d, abi.WIN_STATE_CSD
-    call layout.layout_hit_resize_edge
-    cmp eax, abi.EDGE_NONE
-    jne .fail9
-
-    // All tests passed!
-    mov edi, abi.STDOUT
-    lea rsi, [msg_pass]
-    mov rdx, msg_pass_end - msg_pass
-    call linux.sys_write_all
-    xor edi, edi
-    call linux.sys_exit_group
-
-.fail1:
-    mov ebx, 1
-    jmp .fail_exit
-.fail2:
-    mov ebx, 2
-    jmp .fail_exit
-.fail3:
-    mov ebx, 3
-    jmp .fail_exit
-.fail4:
-    mov ebx, 4
-    jmp .fail_exit
-.fail5:
-    mov ebx, 5
-    jmp .fail_exit
-.fail6:
-    mov ebx, 6
-    jmp .fail_exit
-.fail7:
-    mov ebx, 7
-    jmp .fail_exit
-.fail8:
-    mov ebx, 8
-    jmp .fail_exit
-.fail9:
-    mov ebx, 9
-.fail_exit:
-    mov edi, abi.STDERR
-    lea rsi, [msg_fail]
-    mov rdx, msg_fail_end - msg_fail
-    call linux.sys_write_all
-    mov edi, ebx
-    call linux.sys_exit_group
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let p_state @ abi.s0, p_crect @ abi.s1, p_panes @ abi.s2
+        let p_divs @ abi.s3, p_tabs @ abi.s4, p_btn @ abi.s5
+
+        addr.near @p_state, state
+        addr.near @p_crect, content_rect
+        addr.near @p_panes, panes_out
+        addr.near @p_divs, divs_out
+        addr.near @p_tabs, tabs_out
+        addr.near @p_btn, btn_rect
+
+        // ====================================================================
+        // 1. Init, Add Tabs, Navigation & Titles
+        // ====================================================================
+        a0 = p_state
+        invoke layout.layout_init
+
+        t0:32 = mem32[p_state + layout.LayoutState.tab_count]
+        if t0:32 ~= 0 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        invoke layout.layout_active_pane
+        t0:32 = -1
+        if res:32 ~= t0:32 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        a1:32 = 0
+        invoke layout.layout_tab_title
+        if res ~= 0 then
+            goto .fail1
+        end
+
+        // Add 3 tabs with pane_ids 10, 20, 30
+        a0 = p_state
+        a1:32 = 10
+        invoke layout.layout_add_tab
+        if res:32 ~= 0 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        a1:32 = 20
+        invoke layout.layout_add_tab
+        if res:32 ~= 1 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        a1:32 = 30
+        invoke layout.layout_add_tab
+        if res:32 ~= 2 then
+            goto .fail1
+        end
+
+        t0:32 = mem32[p_state + layout.LayoutState.tab_count]
+        if t0:32 ~= 3 then
+            goto .fail1
+        end
+        t0:32 = mem32[p_state + layout.LayoutState.active_tab]
+        if t0:32 ~= 2 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        invoke layout.layout_active_pane
+        if res:32 ~= 30 then
+            goto .fail1
+        end
+
+        // Default title is "rotom"
+        a0 = p_state
+        a1:32 = 0
+        invoke layout.layout_tab_title
+        a0 := res
+        addr.near @a1, str_rotom
+        invoke linux.cstr_eq
+        if res ~= 1 then
+            goto .fail1
+        end
+
+        // Set tab 1 title to "editor"
+        a0 = p_state
+        a1:32 = 1
+        addr.near @a2, str_editor
+        a3:32 = 6
+        invoke layout.layout_set_tab_title
+
+        a0 = p_state
+        a1:32 = 1
+        invoke layout.layout_tab_title
+        a0 := res
+        addr.near @a1, str_editor
+        invoke linux.cstr_eq
+        if res ~= 1 then
+            goto .fail1
+        end
+
+        // Next/prev tab wrapping: currently 2 -> next -> 0 -> prev -> 2 -> prev -> 1
+        a0 = p_state
+        invoke layout.layout_next_tab
+        t0:32 = mem32[p_state + layout.LayoutState.active_tab]
+        if t0:32 ~= 0 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        invoke layout.layout_prev_tab
+        t0:32 = mem32[p_state + layout.LayoutState.active_tab]
+        if t0:32 ~= 2 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        invoke layout.layout_prev_tab
+        t0:32 = mem32[p_state + layout.LayoutState.active_tab]
+        if t0:32 ~= 1 then
+            goto .fail1
+        end
+
+        // Set active tab valid & invalid
+        a0 = p_state
+        a1:32 = 99
+        invoke layout.layout_set_active_tab
+        t0:32 = -1
+        if res:32 ~= t0:32 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        a1:32 = 0
+        invoke layout.layout_set_active_tab
+        if res:32 ~= 0 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        invoke layout.layout_active_pane
+        if res:32 ~= 10 then
+            goto .fail1
+        end
+
+        // Set active pane across tabs
+        a0 = p_state
+        a1:32 = 20
+        invoke layout.layout_set_active_pane
+        if res:32 ~= 0 then
+            goto .fail1
+        end
+        t0:32 = mem32[p_state + layout.LayoutState.active_tab]
+        if t0:32 ~= 1 then
+            goto .fail1
+        end
+
+        a0 = p_state
+        a1:32 = 999
+        invoke layout.layout_set_active_pane
+        t0:32 = -1
+        if res:32 ~= t0:32 then
+            goto .fail1
+        end
+
+        // Switch back to tab 0 (pane 10)
+        a0 = p_state
+        a1:32 = 10
+        invoke layout.layout_set_active_pane
+        if res:32 ~= 0 then
+            goto .fail1
+        end
+
+        // ====================================================================
+        // 2. Split Right + Split Down, Verify Exact Geometry & Dividers (1080x648)
+        // ====================================================================
+        t0:32 = 0
+        mem32[p_crect + abi.Rect.x] = t0:32
+        t0:32 = abi.TABBAR_H
+        mem32[p_crect + abi.Rect.y] = t0:32
+        t0:32 = 1080
+        mem32[p_crect + abi.Rect.w] = t0:32
+        t0:32 = 648
+        mem32[p_crect + abi.Rect.h] = t0:32
+
+        // Split right -> left=10, right=11 (active=11)
+        a0 = p_state
+        a1:32 = abi.SPLIT_LEFT_RIGHT
+        a2:32 = 11
+        invoke layout.layout_split_active
+        if res:32 ~= 0 then
+            goto .fail2
+        end
+
+        a0 = p_state
+        invoke layout.layout_active_pane
+        if res:32 ~= 11 then
+            goto .fail2
+        end
+
+        // Split down on right pane -> top=11, bottom=12 (active=12)
+        a0 = p_state
+        a1:32 = abi.SPLIT_TOP_BOTTOM
+        a2:32 = 12
+        invoke layout.layout_split_active
+        if res:32 ~= 0 then
+            goto .fail2
+        end
+
+        a0 = p_state
+        invoke layout.layout_active_pane
+        if res:32 ~= 12 then
+            goto .fail2
+        end
+
+        // Compute panes: expect 3 panes
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_panes
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_panes
+        if res:32 ~= 3 then
+            goto .fail2
+        end
+
+        // Pane 0: id=10, active=0, rect=(0, TABBAR_H, 539, 648)
+        t0:32 = mem32[p_panes + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.pane_id]
+        if t0:32 ~= 10 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.is_active]
+        if t0:32 ~= 0 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.x]
+        if t0:32 ~= 0 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y]
+        if t0:32 ~= abi.TABBAR_H then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w]
+        if t0:32 ~= 539 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h]
+        if t0:32 ~= 648 then
+            goto .fail2
+        end
+
+        // Pane 1: id=11, active=0, rect=(540, TABBAR_H, 540, 323)
+        t0:32 = mem32[p_panes + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.pane_id]
+        if t0:32 ~= 11 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.is_active]
+        if t0:32 ~= 0 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.x]
+        if t0:32 ~= 540 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y]
+        if t0:32 ~= abi.TABBAR_H then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w]
+        if t0:32 ~= 540 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h]
+        if t0:32 ~= 323 then
+            goto .fail2
+        end
+
+        // Pane 2: id=12, active=1, rect=(540, TABBAR_H + 324, 540, 324)
+        t0:32 = mem32[p_panes + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.pane_id]
+        if t0:32 ~= 12 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.is_active]
+        if t0:32 ~= 1 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.x]
+        if t0:32 ~= 540 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y]
+        if t0:32 ~= abi.TABBAR_H + 324 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w]
+        if t0:32 ~= 540 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_panes + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h]
+        if t0:32 ~= 324 then
+            goto .fail2
+        end
+
+        // Compute dividers: expect 2 dividers
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_divs
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_dividers
+        if res:32 ~= 2 then
+            goto .fail2
+        end
+
+        // Div 0: vertical (539, TABBAR_H, 1, 648)
+        t0:32 = mem32[p_divs + 0 * abi.Rect.SIZE + abi.Rect.x]
+        if t0:32 ~= 539 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_divs + 0 * abi.Rect.SIZE + abi.Rect.y]
+        if t0:32 ~= abi.TABBAR_H then
+            goto .fail2
+        end
+        t0:32 = mem32[p_divs + 0 * abi.Rect.SIZE + abi.Rect.w]
+        if t0:32 ~= 1 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_divs + 0 * abi.Rect.SIZE + abi.Rect.h]
+        if t0:32 ~= 648 then
+            goto .fail2
+        end
+
+        // Div 1: horizontal (540, TABBAR_H + 323, 540, 1)
+        t0:32 = mem32[p_divs + 1 * abi.Rect.SIZE + abi.Rect.x]
+        if t0:32 ~= 540 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_divs + 1 * abi.Rect.SIZE + abi.Rect.y]
+        if t0:32 ~= abi.TABBAR_H + 323 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_divs + 1 * abi.Rect.SIZE + abi.Rect.w]
+        if t0:32 ~= 540 then
+            goto .fail2
+        end
+        t0:32 = mem32[p_divs + 1 * abi.Rect.SIZE + abi.Rect.h]
+        if t0:32 ~= 1 then
+            goto .fail2
+        end
+
+        // ====================================================================
+        // 3. Directional Focus across 3-Pane Split Layout
+        // ====================================================================
+        // Currently active = 12 (bottom-right)
+        a0 = p_state
+        a1:32 = abi.DIR_UP
+        a2 = p_crect
+        invoke layout.layout_focus_dir
+        if res:32 ~= 11 then
+            goto .fail3
+        end
+
+        // From 11 (top-right) -> DIR_LEFT -> 10 (left)
+        a0 = p_state
+        a1:32 = abi.DIR_LEFT
+        a2 = p_crect
+        invoke layout.layout_focus_dir
+        if res:32 ~= 10 then
+            goto .fail3
+        end
+
+        // From 10 (left) -> DIR_RIGHT -> 12
+        a0 = p_state
+        a1:32 = abi.DIR_RIGHT
+        a2 = p_crect
+        invoke layout.layout_focus_dir
+        if res:32 ~= 12 then
+            goto .fail3
+        end
+
+        // From 12 -> DIR_UP -> 11 -> DIR_DOWN -> 12
+        a0 = p_state
+        a1:32 = abi.DIR_UP
+        a2 = p_crect
+        invoke layout.layout_focus_dir
+        if res:32 ~= 11 then
+            goto .fail3
+        end
+
+        a0 = p_state
+        a1:32 = abi.DIR_DOWN
+        a2 = p_crect
+        invoke layout.layout_focus_dir
+        if res:32 ~= 12 then
+            goto .fail3
+        end
+
+        // ====================================================================
+        // 4. Resize Active Split Ancestors & Clamping
+        // ====================================================================
+        a0 = p_state
+        a1:32 = abi.DIR_DOWN
+        a2:32 = 100
+        invoke layout.layout_resize_active
+
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_panes
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_panes
+        if res:32 ~= 3 then
+            goto .fail4
+        end
+        // top_h = 647 * 600 / 1000 = 388; bot_y = TABBAR_H + 389; bot_h = 259
+        t0:32 = mem32[p_panes + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h]
+        if t0:32 ~= 388 then
+            goto .fail4
+        end
+        t0:32 = mem32[p_panes + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y]
+        if t0:32 ~= abi.TABBAR_H + 389 then
+            goto .fail4
+        end
+        t0:32 = mem32[p_panes + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h]
+        if t0:32 ~= 259 then
+            goto .fail4
+        end
+
+        // Resize left by 500 -> clamps to RATIO_MIN (150): left_w = 1079 * 150 / 1000 = 161
+        a0 = p_state
+        a1:32 = abi.DIR_LEFT
+        a2:32 = 500
+        invoke layout.layout_resize_active
+
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_panes
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_panes
+        t0:32 = mem32[p_panes + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w]
+        if t0:32 ~= 161 then
+            goto .fail4
+        end
+
+        // ====================================================================
+        // 5. Zoom Toggle & Unzoom
+        // ====================================================================
+        a0 = p_state
+        invoke layout.layout_toggle_zoom
+
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_panes
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_panes
+        if res:32 ~= 1 then
+            goto .fail5
+        end
+        t0:32 = mem32[p_panes + abi.PanePlacement.pane_id]
+        if t0:32 ~= 12 then
+            goto .fail5
+        end
+        t0:32 = mem32[p_panes + abi.PanePlacement.is_active]
+        if t0:32 ~= 1 then
+            goto .fail5
+        end
+        t0:32 = mem32[p_panes + abi.PanePlacement.rect + abi.Rect.w]
+        if t0:32 ~= 1080 then
+            goto .fail5
+        end
+        t0:32 = mem32[p_panes + abi.PanePlacement.rect + abi.Rect.h]
+        if t0:32 ~= 648 then
+            goto .fail5
+        end
+
+        // 0 dividers when zoomed
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_divs
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_dividers
+        if res:32 ~= 0 then
+            goto .fail5
+        end
+
+        // Unzoom
+        a0 = p_state
+        invoke layout.layout_toggle_zoom
+
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_panes
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_panes
+        if res:32 ~= 3 then
+            goto .fail5
+        end
+
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_divs
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_dividers
+        if res:32 ~= 2 then
+            goto .fail5
+        end
+
+        // ====================================================================
+        // 6. Close Middle Leaf -> Sibling Promotes, Zero Leaked Slots
+        // ====================================================================
+        a0 = p_state
+        a1:32 = 11
+        invoke layout.layout_set_active_pane
+        if res:32 ~= 0 then
+            goto .fail6
+        end
+
+        a0 = p_state
+        a1:32 = 11
+        invoke layout.layout_close_pane
+        if res:32 ~= 3 then
+            goto .fail6
+        end
+
+        a0 = p_state
+        invoke layout.layout_active_pane
+        if res:32 ~= 12 then
+            goto .fail6
+        end
+
+        // Verify 2 panes and 1 divider
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_panes
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_panes
+        if res:32 ~= 2 then
+            goto .fail6
+        end
+
+        a0 = p_state
+        a1 = p_crect
+        a2 = p_divs
+        a3:32 = abi.MAX_LEAVES_TAB
+        invoke layout.layout_compute_dividers
+        if res:32 ~= 1 then
+            goto .fail6
+        end
+
+        // Verify exact non-free node count in tab 0 == 3 (zero leaked slots!)
+        a2 = p_state
+        a2 += layout.LayoutState.tabs + layout.TabState.nodes
+        a0:32 = 0
+        a1:32 = 0
+        while a0:32 <u abi.MAX_NODES_PER_TAB do
+            t0 = a0
+            t0 <<= 4
+            t0 += a2
+            t1:32 = mem8[t0 + layout.SplitNode.used]
+            if t1:32 ~= layout.NODE_FREE then
+                a1:32 += 1
+            end
+            a0:32 += 1
+        end
+        if a1:32 ~= 3 then
+            goto .fail6
+        end
+
+        // Close pane 12 -> only pane 10 remains in tab 0, leaf_count == 1
+        a0 = p_state
+        a1:32 = 12
+        invoke layout.layout_close_pane
+        if res:32 ~= 3 then
+            goto .fail6
+        end
+
+        a0 = p_state
+        invoke layout.layout_active_pane
+        if res:32 ~= 10 then
+            goto .fail6
+        end
+
+        // Test closing a leaf whose sibling is a SPLIT subtree:
+        // Split right (10 | 13), split right pane down (10 | (13 / 14)),
+        // focus 10, close 10 -> split (13 / 14) promotes to root and active descends to 13!
+        a0 = p_state
+        a1:32 = abi.SPLIT_LEFT_RIGHT
+        a2:32 = 13
+        invoke layout.layout_split_active
+        if res:32 ~= 0 then
+            goto .fail6
+        end
+
+        a0 = p_state
+        a1:32 = abi.SPLIT_TOP_BOTTOM
+        a2:32 = 14
+        invoke layout.layout_split_active
+        if res:32 ~= 0 then
+            goto .fail6
+        end
+
+        a0 = p_state
+        a1:32 = 10
+        invoke layout.layout_set_active_pane
+        if res:32 ~= 0 then
+            goto .fail6
+        end
+
+        a0 = p_state
+        a1:32 = 10
+        invoke layout.layout_close_pane
+        if res:32 ~= 3 then
+            goto .fail6
+        end
+
+        a0 = p_state
+        invoke layout.layout_active_pane
+        if res:32 ~= 13 then
+            goto .fail6
+        end
+
+        // Clean up 13, leaving single pane 14 in tab 0
+        a0 = p_state
+        a1:32 = 13
+        invoke layout.layout_close_pane
+        if res:32 ~= 3 then
+            goto .fail6
+        end
+
+        a0 = p_state
+        invoke layout.layout_active_pane
+        if res:32 ~= 14 then
+            goto .fail6
+        end
+
+        // Zoom on single-leaf tab stays 0
+        a0 = p_state
+        invoke layout.layout_toggle_zoom
+        t0:32 = mem32[p_state + layout.LayoutState.tabs + layout.TabState.zoomed]
+        if t0:32 ~= 0 then
+            goto .fail6
+        end
+
+        // ====================================================================
+        // 7. Close Last Leaf of Tab -> Tab Removed & Remaining Tabs Shift Cleanly
+        // ====================================================================
+        a0 = p_state
+        a1:32 = 14
+        invoke layout.layout_close_pane
+        if res:32 ~= 2 then
+            goto .fail7
+        end
+
+        t0:32 = mem32[p_state + layout.LayoutState.tab_count]
+        if t0:32 ~= 2 then
+            goto .fail7
+        end
+        t0:32 = mem32[p_state + layout.LayoutState.active_tab]
+        if t0:32 ~= 0 then
+            goto .fail7
+        end
+
+        // Tab 0 is now former tab 1 (pane 20, title "editor")
+        a0 = p_state
+        invoke layout.layout_active_pane
+        if res:32 ~= 20 then
+            goto .fail7
+        end
+
+        a0 = p_state
+        a1:32 = 0
+        invoke layout.layout_tab_title
+        a0 := res
+        addr.near @a1, str_editor
+        invoke linux.cstr_eq
+        if res ~= 1 then
+            goto .fail7
+        end
+
+        // Closing nonexistent pane returns -1
+        a0 = p_state
+        a1:32 = 999
+        invoke layout.layout_close_pane
+        t0:32 = -1
+        if res:32 ~= t0:32 then
+            goto .fail7
+        end
+
+        // ====================================================================
+        // 8. Unified CSD Header Bar Layout & Hit Testing (Tahoe, Classic, Minimal)
+        // ====================================================================
+        // Split tab 0 right -> left=20, right=21
+        a0 = p_state
+        a1:32 = abi.SPLIT_LEFT_RIGHT
+        a2:32 = 21
+        invoke layout.layout_split_active
+        if res:32 ~= 0 then
+            goto .fail8
+        end
+
+        // Test layout_set_style clamping (out-of-range -> STYLE_TAHOE)
+        a0 = p_state
+        a1:32 = 99
+        invoke layout.layout_set_style
+        t0:32 = mem32[p_state + layout.LayoutState.ui_style]
+        if t0:32 ~= abi.STYLE_TAHOE then
+            goto .fail8
+        end
+
+        // --- 8a. STYLE_TAHOE (0) with 2 tabs ---
+        // Narrow window guard: win_w <= TRAFFIC_LIGHT_W + 6 + 44 (128) -> returns 0
+        a0 = p_state
+        a1:32 = abi.TRAFFIC_LIGHT_W + 6 + 44
+        a2 = p_tabs
+        a3:32 = abi.MAX_TABS
+        invoke layout.layout_compute_tabs
+        if res:32 ~= 0 then
+            goto .fail8
+        end
+
+        // Narrow clamp: win_w = 160 -> tab_w = 38
+        a0 = p_state
+        a1:32 = 160
+        a2 = p_tabs
+        a3:32 = abi.MAX_TABS
+        invoke layout.layout_compute_tabs
+        if res:32 ~= 2 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
+        if t0:32 ~= 38 then
+            goto .fail8
+        end
+
+        // Full-width Tahoe 2-tab at win_w = 1080: tab_w = 474
+        a0 = p_state
+        a1:32 = 1080
+        a2 = p_tabs
+        a3:32 = abi.MAX_TABS
+        invoke layout.layout_compute_tabs
+        if res:32 ~= 2 then
+            goto .fail8
+        end
+
+        // Tahoe Tab 0: x=84, y=6, w=474, h=28, active=1
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx]
+        if t0:32 ~= 0 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active]
+        if t0:32 ~= 1 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
+        if t0:32 ~= 84 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
+        if t0:32 ~= 6 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
+        if t0:32 ~= 474 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
+        if t0:32 ~= 28 then
+            goto .fail8
+        end
+
+        // Tahoe Tab 1: x=562, y=6, w=474, h=28, active=0
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx]
+        if t0:32 ~= 1 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active]
+        if t0:32 ~= 0 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
+        if t0:32 ~= 562 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
+        if t0:32 ~= 6 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
+        if t0:32 ~= 474 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
+        if t0:32 ~= 28 then
+            goto .fail8
+        end
+
+        // Tahoe '+' button: {1042, 6, 28, 28}
+        a0 = p_state
+        a1:32 = 1080
+        a2 = p_btn
+        invoke layout.layout_new_tab_btn_rect
+        t0:32 = mem32[p_btn + abi.Rect.x]
+        if t0:32 ~= 1042 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.y]
+        if t0:32 ~= 6 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.w]
+        if t0:32 ~= 28 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.h]
+        if t0:32 ~= 28 then
+            goto .fail8
+        end
+
+        // Traffic lights (x=22, 42, 62, y=20)
+        a0 = p_state
+        a1:32 = 22
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_WIN_CLOSE then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 42
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_WIN_MIN then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 62
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_WIN_MAX then
+            goto .fail8
+        end
+
+        // Gap between traffic lights (32, 20) -> HIT_TITLE_DRAG
+        a0 = p_state
+        a1:32 = 32
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TITLE_DRAG then
+            goto .fail8
+        end
+
+        // Tahoe hit tests: tab 0 body (200, 20), tab 0 close (550, 20), tab 1 body (700, 20), '+' (1050, 20)
+        a0 = p_state
+        a1:32 = 200
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_ITEM then
+            goto .fail8
+        end
+        addr.near @t1, hit_id
+        t0:32 = mem32[t1]
+        if t0:32 ~= 0 then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 550
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_CLOSE then
+            goto .fail8
+        end
+        addr.near @t1, hit_id
+        t0:32 = mem32[t1]
+        if t0:32 ~= 0 then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 700
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_ITEM then
+            goto .fail8
+        end
+        addr.near @t1, hit_id
+        t0:32 = mem32[t1]
+        if t0:32 ~= 1 then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 1050
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_NEW then
+            goto .fail8
+        end
+
+        // --- 8b. STYLE_CLASSIC (1) with 2 tabs ---
+        a0 = p_state
+        a1:32 = abi.STYLE_CLASSIC
+        invoke layout.layout_set_style
+        t0:32 = mem32[p_state + layout.LayoutState.ui_style]
+        if t0:32 ~= abi.STYLE_CLASSIC then
+            goto .fail8
+        end
+
+        // Narrow guard: win_w <= TRAFFIC_LIGHT_W + 44 (122) -> 0
+        a0 = p_state
+        a1:32 = abi.TRAFFIC_LIGHT_W + 44
+        a2 = p_tabs
+        a3:32 = abi.MAX_TABS
+        invoke layout.layout_compute_tabs
+        if res:32 ~= 0 then
+            goto .fail8
+        end
+
+        // Classic 2-tab at win_w = 1080: x=78, y=8, w=220, h=32, gap=0
+        a0 = p_state
+        a1:32 = 1080
+        a2 = p_tabs
+        a3:32 = abi.MAX_TABS
+        invoke layout.layout_compute_tabs
+        if res:32 ~= 2 then
+            goto .fail8
+        end
+
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx]
+        if t0:32 ~= 0 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active]
+        if t0:32 ~= 1 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
+        if t0:32 ~= abi.TRAFFIC_LIGHT_W then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
+        if t0:32 ~= 8 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
+        if t0:32 ~= 220 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
+        if t0:32 ~= 32 then
+            goto .fail8
+        end
+
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx]
+        if t0:32 ~= 1 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active]
+        if t0:32 ~= 0 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
+        if t0:32 ~= 298 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
+        if t0:32 ~= 8 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
+        if t0:32 ~= 220 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
+        if t0:32 ~= 32 then
+            goto .fail8
+        end
+
+        // Classic '+' button: {524, 9, 26, 26}
+        a0 = p_state
+        a1:32 = 1080
+        a2 = p_btn
+        invoke layout.layout_new_tab_btn_rect
+        t0:32 = mem32[p_btn + abi.Rect.x]
+        if t0:32 ~= 524 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.y]
+        if t0:32 ~= 9 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.w]
+        if t0:32 ~= 26 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.h]
+        if t0:32 ~= 26 then
+            goto .fail8
+        end
+
+        // Classic hit tests
+        a0 = p_state
+        a1:32 = 120
+        a2:32 = 39
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_ITEM then
+            goto .fail8
+        end
+        addr.near @t1, hit_id
+        t0:32 = mem32[t1]
+        if t0:32 ~= 0 then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 288
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_CLOSE then
+            goto .fail8
+        end
+        addr.near @t1, hit_id
+        t0:32 = mem32[t1]
+        if t0:32 ~= 0 then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 350
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_ITEM then
+            goto .fail8
+        end
+        addr.near @t1, hit_id
+        t0:32 = mem32[t1]
+        if t0:32 ~= 1 then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 530
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_NEW then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 700
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TITLE_DRAG then
+            goto .fail8
+        end
+
+        // --- 8c. STYLE_MINIMAL (2) with 2 tabs ---
+        a0 = p_state
+        a1:32 = abi.STYLE_MINIMAL
+        invoke layout.layout_set_style
+        t0:32 = mem32[p_state + layout.LayoutState.ui_style]
+        if t0:32 ~= abi.STYLE_MINIMAL then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 1080
+        a2 = p_tabs
+        a3:32 = abi.MAX_TABS
+        invoke layout.layout_compute_tabs
+        if res:32 ~= 2 then
+            goto .fail8
+        end
+
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
+        if t0:32 ~= 82 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
+        if t0:32 ~= 6 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
+        if t0:32 ~= 190 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
+        if t0:32 ~= 34 then
+            goto .fail8
+        end
+
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
+        if t0:32 ~= 276 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
+        if t0:32 ~= 6 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
+        if t0:32 ~= 190 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
+        if t0:32 ~= 34 then
+            goto .fail8
+        end
+
+        // Minimal '+' button: {472, 7, 26, 26}
+        a0 = p_state
+        a1:32 = 1080
+        a2 = p_btn
+        invoke layout.layout_new_tab_btn_rect
+        t0:32 = mem32[p_btn + abi.Rect.x]
+        if t0:32 ~= 472 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.y]
+        if t0:32 ~= 7 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.w]
+        if t0:32 ~= 26 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.h]
+        if t0:32 ~= 26 then
+            goto .fail8
+        end
+
+        // Minimal hit tests
+        a0 = p_state
+        a1:32 = 274
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TITLE_DRAG then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 480
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_NEW then
+            goto .fail8
+        end
+
+        // --- 8d. Pane hit tests (left pane 20, right pane 21, divider gap) ---
+        a0 = p_state
+        a1:32 = 100
+        a2:32 = 100
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_PANE then
+            goto .fail8
+        end
+        addr.near @t1, hit_id
+        t0:32 = mem32[t1]
+        if t0:32 ~= 20 then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 800
+        a2:32 = 100
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_PANE then
+            goto .fail8
+        end
+        addr.near @t1, hit_id
+        t0:32 = mem32[t1]
+        if t0:32 ~= 21 then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 539
+        a2:32 = 100
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_NONE then
+            goto .fail8
+        end
+
+        // --- 8e. STYLE_TAHOE (0) single-tab progressive disclosure ---
+        a0 = p_state
+        a1:32 = 30
+        invoke layout.layout_close_pane
+        if res:32 ~= 1 then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = abi.STYLE_TAHOE
+        invoke layout.layout_set_style
+
+        // Tahoe 1-tab returns 0 tabs!
+        a0 = p_state
+        a1:32 = 1080
+        a2 = p_tabs
+        a3:32 = abi.MAX_TABS
+        invoke layout.layout_compute_tabs
+        if res:32 ~= 0 then
+            goto .fail8
+        end
+
+        // Tahoe 1-tab '+' still sits at trailing right edge {1042, 6, 28, 28}
+        a0 = p_state
+        a1:32 = 1080
+        a2 = p_btn
+        invoke layout.layout_new_tab_btn_rect
+        t0:32 = mem32[p_btn + abi.Rect.x]
+        if t0:32 ~= 1042 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.y]
+        if t0:32 ~= 6 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.w]
+        if t0:32 ~= 28 then
+            goto .fail8
+        end
+        t0:32 = mem32[p_btn + abi.Rect.h]
+        if t0:32 ~= 28 then
+            goto .fail8
+        end
+
+        // Center header on 1-tab Tahoe is draggable title area, trailing '+' is HIT_TAB_NEW
+        a0 = p_state
+        a1:32 = 500
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TITLE_DRAG then
+            goto .fail8
+        end
+
+        a0 = p_state
+        a1:32 = 1050
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_TAB_NEW then
+            goto .fail8
+        end
+
+        // ====================================================================
+        // 9. Outer Resize Edge Detection (layout_hit_resize_edge)
+        // ====================================================================
+        // Top-left corner (0, 0) -> EDGE_TOP_LEFT
+        a0:32 = 0
+        a1:32 = 0
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_TOP_LEFT then
+            goto .fail9
+        end
+
+        // Bottom-right corner (1079, 679) -> EDGE_BOTTOM_RIGHT
+        a0:32 = 1079
+        a1:32 = 679
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_BOTTOM_RIGHT then
+            goto .fail9
+        end
+
+        // Left edge (2, 300) -> EDGE_LEFT
+        a0:32 = 2
+        a1:32 = 300
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_LEFT then
+            goto .fail9
+        end
+
+        // Right edge (1076, 300) -> EDGE_RIGHT
+        a0:32 = 1076
+        a1:32 = 300
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_RIGHT then
+            goto .fail9
+        end
+
+        // Top edge (500, 2) -> EDGE_TOP
+        a0:32 = 500
+        a1:32 = 2
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_TOP then
+            goto .fail9
+        end
+
+        // Bottom edge (500, 676) -> EDGE_BOTTOM
+        a0:32 = 500
+        a1:32 = 676
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_BOTTOM then
+            goto .fail9
+        end
+
+        // Interior (500, 300) -> EDGE_NONE
+        a0:32 = 500
+        a1:32 = 300
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_NONE then
+            goto .fail9
+        end
+
+        // Just inside border (6, 6) -> EDGE_NONE
+        a0:32 = abi.RESIZE_BORDER
+        a1:32 = abi.RESIZE_BORDER
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_NONE then
+            goto .fail9
+        end
+
+        // Disabled when WIN_STATE_TILED -> EDGE_NONE
+        a0:32 = 0
+        a1:32 = 0
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD | abi.WIN_STATE_TILED
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_NONE then
+            goto .fail9
+        end
+
+        // Disabled when WIN_STATE_MAXIMIZED -> EDGE_NONE
+        a0:32 = 0
+        a1:32 = 0
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD | abi.WIN_STATE_MAXIMIZED
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_NONE then
+            goto .fail9
+        end
+
+        // Disabled when WIN_STATE_FULLSCREEN -> EDGE_NONE
+        a0:32 = 0
+        a1:32 = 0
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD | abi.WIN_STATE_FULLSCREEN
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_NONE then
+            goto .fail9
+        end
+
+        // Disabled when !WIN_STATE_CSD -> EDGE_NONE
+        a0:32 = 0
+        a1:32 = 0
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = 0
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_NONE then
+            goto .fail9
+        end
+
+        // Out-of-bounds (-1, 0) -> EDGE_NONE
+        a0:32 = -1
+        a1:32 = 0
+        a2:32 = 1080
+        a3:32 = 680
+        a4:32 = abi.WIN_STATE_CSD
+        invoke layout.layout_hit_resize_edge
+        if res:32 ~= abi.EDGE_NONE then
+            goto .fail9
+        end
+
+        // All tests passed!
+        a0:32 = abi.STDOUT
+        addr.near @a1, msg_pass
+        addr.near @a2, msg_pass_end
+        a2 -= a1
+        invoke linux.sys_write_all
+        a0:32 = 0
+        invoke linux.sys_exit_group
+
+    .fail1:
+        p_state:32 = 1
+        goto .fail_exit
+    .fail2:
+        p_state:32 = 2
+        goto .fail_exit
+    .fail3:
+        p_state:32 = 3
+        goto .fail_exit
+    .fail4:
+        p_state:32 = 4
+        goto .fail_exit
+    .fail5:
+        p_state:32 = 5
+        goto .fail_exit
+    .fail6:
+        p_state:32 = 6
+        goto .fail_exit
+    .fail7:
+        p_state:32 = 7
+        goto .fail_exit
+    .fail8:
+        p_state:32 = 8
+        goto .fail_exit
+    .fail9:
+        p_state:32 = 9
+    .fail_exit:
+        a0:32 = abi.STDERR
+        addr.near @a1, msg_fail
+        addr.near @a2, msg_fail_end
+        a2 -= a1
+        invoke linux.sys_write_all
+        a0:32 = p_state:32
+        invoke linux.sys_exit_group
+    end
 
 emit linux.text
 emit layout.text
