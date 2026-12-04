@@ -290,7 +290,10 @@ GLYPH_W          = 9
 GLYPH_H          = 18
 CELL_W           = 9
 CELL_H           = 20           // 1px top + 18px glyph + 1px bottom breathing room
-TABBAR_H         = 32           // sleek macOS-style translucent top tab bar
+TABBAR_H         = 36           // sleek unified macOS-style CSD header + tab bar
+TRAFFIC_LIGHT_W  = 76           // left zone for Close/Min/Max window controls (x=20,40,60)
+CORNER_RADIUS    = 10           // anti-aliased rounded corners when floating + ARGB alpha
+RESIZE_BORDER    = 6            // outer pixel band for native edge/corner drag-to-resize
 PANE_PAD_X       = 10
 PANE_PAD_Y       = 8
 DIVIDER_PX       = 1
@@ -311,10 +314,48 @@ MAX_ROWS          = 256
 HISTORY_LINES     = 2048
 TITLE_CAP         = 128
 
-// Display backend modes
-DISP_AUTO    = 0
-DISP_WAYLAND = 1
-DISP_X11     = 2
+// Display backend modes (low 8 bits = backend selector; bit 8 = opt-out of CSD)
+DISP_AUTO         = 0
+DISP_WAYLAND      = 1
+DISP_X11          = 2
+DISP_WIN32        = 3           // prepared for future Windows Win32/DWM CSD backend
+DISP_MACOS        = 4           // prepared for future macOS Cocoa/NSWindow CSD backend
+DISP_BACKEND_MASK = 0xFF
+DISP_OPT_SSD      = 1 << 8      // request server-side decorations instead of unified CSD
+
+// Platform-neutral window state bitmask (Wayland xdg_toplevel, X11 EWMH, Win32, macOS)
+WIN_STATE_MAXIMIZED  = 1 << 0
+WIN_STATE_FULLSCREEN = 1 << 1
+WIN_STATE_TILED      = 1 << 2
+WIN_STATE_FOCUSED    = 1 << 3
+WIN_STATE_CSD        = 1 << 4   // 1 when client owns unified decorations
+
+// Platform-neutral resize edge bitmask (matches Wayland xdg_toplevel_resize_edge 1:1)
+EDGE_NONE         = 0
+EDGE_TOP          = 1
+EDGE_BOTTOM       = 2
+EDGE_LEFT         = 4
+EDGE_TOP_LEFT     = 5
+EDGE_BOTTOM_LEFT  = 6
+EDGE_RIGHT        = 8
+EDGE_TOP_RIGHT    = 9
+EDGE_BOTTOM_RIGHT = 10
+
+// Platform-neutral cursor shapes (maps 1:1 to Wayland wp_cursor_shape_v1, X11, Win32, macOS)
+CURSOR_SHAPE_DEFAULT = 0
+CURSOR_SHAPE_TEXT    = 1
+CURSOR_SHAPE_POINTER = 2
+CURSOR_SHAPE_EW      = 3
+CURSOR_SHAPE_NS      = 4
+CURSOR_SHAPE_NWSE    = 5
+CURSOR_SHAPE_NESW    = 6
+
+// Platform-neutral window operations for disp_window_op(disp, op, arg)
+WIN_OP_START_MOVE   = 1         // native compositor/OS drag-move
+WIN_OP_START_RESIZE = 2         // arg = EDGE_*
+WIN_OP_MINIMIZE     = 3
+WIN_OP_TOGGLE_MAX   = 4
+WIN_OP_SET_CURSOR   = 5         // arg = CURSOR_SHAPE_*
 
 // Tagged 32-bit cell colors (alpha belongs to paint, never stored in Cell!)
 //   0x00RRGGBB -> 24-bit truecolor RGB
@@ -358,6 +399,7 @@ EV_RESIZE         = 5
 EV_FOCUS          = 6
 EV_CLOSE          = 7
 EV_EXPOSE         = 8
+EV_STATE          = 9           // flags = WIN_STATE_* bitmask
 
 // Input Event Flags (u32)
 EVF_PRESS   = 1
@@ -406,13 +448,18 @@ ACT_RESIZE_UP       = 21
 ACT_RESIZE_DOWN     = 22
 ACT_TAB_SELECT_BASE = 32        // 32..40 -> select tab 0..8
 
-// Tab bar hit-test results
-HIT_NONE      = 0
-HIT_TAB_ITEM  = 1
-HIT_TAB_CLOSE = 2
-HIT_TAB_NEW   = 3
-HIT_PANE      = 4
-HIT_DIVIDER   = 5
+// Unified header & viewport hit-test results
+HIT_NONE        = 0
+HIT_TAB_ITEM    = 1
+HIT_TAB_CLOSE   = 2
+HIT_TAB_NEW     = 3
+HIT_PANE        = 4
+HIT_DIVIDER     = 5
+HIT_WIN_CLOSE   = 6             // red traffic-light close button
+HIT_WIN_MIN     = 7             // amber traffic-light minimize button
+HIT_WIN_MAX     = 8             // green traffic-light maximize/restore button
+HIT_TITLE_DRAG  = 9             // empty header space (drag to move, dbl-click to maximize)
+HIT_RESIZE_EDGE = 10            // outer resize band (out_id = EDGE_*)
 
 // ============================================================================
 // Frozen Cross-Module Struct Contracts

@@ -20,10 +20,11 @@ RATIO_MIN      = 150
 RATIO_MAX      = 850
 
 TAB_NEW_W      = 36
+TAB_RIGHT_W    = 40
 TAB_MIN_W      = 90
 TAB_MAX_W      = 220
 TAB_GAP        = 4
-TAB_PAD_Y      = 4
+TAB_PAD_Y      = 5
 TAB_CLOSE_W    = 20
 
 TRAV_STACK_CAP = 32
@@ -240,6 +241,14 @@ contract layout_hit_test
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
     stack_max 1344
+    stack_net 0
+end
+
+contract layout_hit_resize_edge
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  rcx, rdx, flags
+    stack_max 0
     stack_net 0
 end
 
@@ -1485,11 +1494,11 @@ layout_compute_tabs:
     test r8d, r8d
     jz .done
 
-    // avail_w = win_w - TAB_NEW_W
-    cmp esi, TAB_NEW_W
+    // Guard against narrow windows without underflow (left traffic lights + right '+' reserve + margin)
+    cmp esi, abi.TRAFFIC_LIGHT_W + 44
     jbe .done
     mov eax, esi
-    sub eax, TAB_NEW_W              // eax = avail_w
+    sub eax, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W  // eax = avail_w inside [TRAFFIC_LIGHT_W, win_w - 40)
 
     // pill_w = (avail_w - TAB_GAP * tab_count) / tab_count, clamped to [TAB_MIN_W, TAB_MAX_W]
     mov r9d, r8d
@@ -1518,7 +1527,7 @@ layout_compute_tabs:
 .lim_ok:
     mov r10d, [rdi + LayoutState.active_tab]
     xor ecx, ecx                    // ecx = i
-    mov esi, TAB_GAP                // esi = cur_x = 4
+    mov esi, abi.TRAFFIC_LIGHT_W    // esi = cur_x = 76
 .lp:
     cmp ecx, r8d
     jae .ret_n
@@ -1569,15 +1578,48 @@ layout_hit_test:
         cmp r13d, abi.TABBAR_H
         jge .test_panes
 
-        // In top tab bar: win_w = content_rect.x + content_rect.w
+        // In top unified header bar: win_w = content_rect.x + content_rect.w
         mov esi, [r14 + abi.Rect.x]
         add esi, [r14 + abi.Rect.w]     // esi = win_w
+        test r12d, r12d
+        js .hit_none
+        cmp r12d, esi
+        jge .hit_none
+
+        // Check traffic lights (py in [10, 26])
+        cmp r13d, 10
+        jl .check_tab_new
+        cmp r13d, 26
+        jg .check_tab_new
+        cmp r12d, 12
+        jl .check_tab_new
+        cmp r12d, 28
+        jle .ret_win_close
+        cmp r12d, 32
+        jl .check_tab_new
+        cmp r12d, 48
+        jle .ret_win_min
+        cmp r12d, 52
+        jl .check_tab_new
+        cmp r12d, 68
+        jle .ret_win_max
+        jmp .check_tab_new
+
+    .ret_win_close:
+        mov eax, abi.HIT_WIN_CLOSE
+        jmp .done
+    .ret_win_min:
+        mov eax, abi.HIT_WIN_MIN
+        jmp .done
+    .ret_win_max:
+        mov eax, abi.HIT_WIN_MAX
+        jmp .done
+
+    .check_tab_new:
         mov eax, esi
         sub eax, TAB_NEW_W
         cmp r12d, eax
         jl .check_tab_pills
-        cmp r12d, esi
-        jge .hit_none
         mov eax, abi.HIT_TAB_NEW
         jmp .done
 
@@ -1591,7 +1633,7 @@ layout_hit_test:
         xor edx, edx                    // i = 0
     .tab_lp:
         cmp edx, ecx
-        jae .hit_none
+        jae .ret_title_drag
         mov eax, edx
         imul rax, rax, abi.TabPlacement.SIZE
         lea r8, [rsp + frame.buf + rax]
@@ -1631,6 +1673,10 @@ layout_hit_test:
     .tab_next:
         add edx, 1
         jmp .tab_lp
+
+    .ret_title_drag:
+        mov eax, abi.HIT_TITLE_DRAG
+        jmp .done
 
     .test_panes:
         mov rdi, rbx
@@ -1679,6 +1725,43 @@ layout_hit_test:
         xor eax, eax                    // abi.HIT_NONE == 0
     .done:
     end
+    ret
+
+// 18. layout_hit_resize_edge(edi=px_i32, esi=py_i32, edx=win_w_i32, ecx=win_h_i32, r8d=win_state_u32) -> eax=abi.EDGE_*
+layout_hit_resize_edge:
+    xor eax, eax
+    test r8d, abi.WIN_STATE_TILED | abi.WIN_STATE_MAXIMIZED | abi.WIN_STATE_FULLSCREEN
+    jnz .done
+    test r8d, abi.WIN_STATE_CSD
+    jz .done
+
+    test edi, edi
+    js .done
+    test esi, esi
+    js .done
+    cmp edi, edx
+    jge .done
+    cmp esi, ecx
+    jge .done
+
+    cmp esi, abi.RESIZE_BORDER
+    jge .chk_bottom
+    or eax, abi.EDGE_TOP
+.chk_bottom:
+    sub ecx, abi.RESIZE_BORDER
+    cmp esi, ecx
+    jl .chk_left
+    or eax, abi.EDGE_BOTTOM
+.chk_left:
+    cmp edi, abi.RESIZE_BORDER
+    jge .chk_right
+    or eax, abi.EDGE_LEFT
+.chk_right:
+    sub edx, abi.RESIZE_BORDER
+    cmp edi, edx
+    jl .done
+    or eax, abi.EDGE_RIGHT
+.done:
     ret
 
 end

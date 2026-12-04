@@ -561,6 +561,149 @@ _start:
     test r12d, r12d
     jz .fail5
 
+    // ========================================================================
+    // 5. paint_header_bar: focused+hover (traffic lights + 5x5 glyphs) & unfocused
+    // ========================================================================
+    lea rdi, [surf]
+    lea rsi, [lstate]
+    mov edx, abi.DEFAULT_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_TL
+    call paint.paint_header_bar
+
+    // Bottom hairline at (100, TABBAR_H - 1) == 0xFF262B3B
+    mov eax, dword [fb + ((abi.TABBAR_H - 1) * SURF_W + 100) * 4]
+    cmp eax, 0xFF262B3B
+    jne .fail6
+
+    // Traffic lights focused + hover:
+    // Close: center (20,18) has 'x' glyph 0xFF3B0B0A; core (20,16) has red 0xFFFF5F56
+    mov eax, dword [fb + (18 * SURF_W + 20) * 4]
+    cmp eax, 0xFF3B0B0A
+    jne .fail6
+    mov eax, dword [fb + (16 * SURF_W + 20) * 4]
+    cmp eax, 0xFFFF5F56
+    jne .fail6
+
+    // Minimize: center (40,18) has '-' glyph 0xFF5A3D04; core (40,16) has amber 0xFFFFBD2E
+    mov eax, dword [fb + (18 * SURF_W + 40) * 4]
+    cmp eax, 0xFF5A3D04
+    jne .fail6
+    mov eax, dword [fb + (16 * SURF_W + 40) * 4]
+    cmp eax, 0xFFFFBD2E
+    jne .fail6
+
+    // Maximize: center (60,18) has '+' glyph 0xFF0B4314; core (58,16) has green 0xFF27C93F
+    mov eax, dword [fb + (18 * SURF_W + 60) * 4]
+    cmp eax, 0xFF0B4314
+    jne .fail6
+    mov eax, dword [fb + (16 * SURF_W + 58) * 4]
+    cmp eax, 0xFF27C93F
+    jne .fail6
+
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
+    jne .fail6
+
+    // Unfocused CSD header (no hover): all 3 traffic lights muted #3D4254
+    lea rdi, [surf]
+    lea rsi, [lstate]
+    mov edx, abi.DEFAULT_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_CSD
+    call paint.paint_header_bar
+
+    mov eax, dword [fb + (18 * SURF_W + 20) * 4]
+    cmp eax, 0xFF3D4254
+    jne .fail6
+    mov eax, dword [fb + (18 * SURF_W + 40) * 4]
+    cmp eax, 0xFF3D4254
+    jne .fail6
+    mov eax, dword [fb + (18 * SURF_W + 60) * 4]
+    cmp eax, 0xFF3D4254
+    jne .fail6
+
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
+    jne .fail6
+
+    // ========================================================================
+    // 6. paint_window_frame: floating CSD+ARGB rounded corners & specular rim
+    // ========================================================================
+    // Refill surface with translucent glass test card so interior has DEFAULT_BG_ALPHA
+    lea rdi, [surf]
+    mov esi, abi.DEFAULT_BG_ALPHA
+    call paint.paint_test_card
+
+    lea rdi, [surf]
+    mov esi, abi.DEFAULT_BG_ALPHA
+    mov edx, abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
+    mov ecx, 1                          // has_alpha = 1
+    call paint.paint_window_frame
+
+    // All 4 outer corners must be 0x00000000 (100% transparent)
+    cmp dword [fb + (0 * SURF_W + 0) * 4], 0
+    jne .fail7
+    cmp dword [fb + (0 * SURF_W + (SURF_W - 1)) * 4], 0
+    jne .fail7
+    cmp dword [fb + ((SURF_H - 1) * SURF_W + 0) * 4], 0
+    jne .fail7
+    cmp dword [fb + ((SURF_H - 1) * SURF_W + (SURF_W - 1)) * 4], 0
+    jne .fail7
+
+    // Interior pixel (400, 300) retains translucent glass A == DEFAULT_BG_ALPHA
+    mov eax, dword [fb + (300 * SURF_W + 400) * 4]
+    shr eax, 24
+    cmp eax, abi.DEFAULT_BG_ALPHA
+    jne .fail7
+
+    // Top straight specular rim at (400, 0) has A > DEFAULT_BG_ALPHA
+    mov eax, dword [fb + (0 * SURF_W + 400) * 4]
+    shr eax, 24
+    cmp eax, abi.DEFAULT_BG_ALPHA
+    jbe .fail7
+
+    // AA rounded corner perimeter pixel (4, 1) has 0 < A < DEFAULT_BG_ALPHA
+    mov eax, dword [fb + (1 * SURF_W + 4) * 4]
+    shr eax, 24
+    test eax, eax
+    jz .fail7
+    cmp eax, abi.DEFAULT_BG_ALPHA
+    jae .fail7
+
+    // Full 480,000-pixel premultiplied invariant sweep
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
+    jne .fail7
+
+    // ========================================================================
+    // 7. paint_window_frame: WIN_STATE_TILED flattens corners to 0xFF282D3E
+    // ========================================================================
+    lea rdi, [surf]
+    mov esi, abi.DEFAULT_BG_ALPHA
+    mov edx, abi.WIN_STATE_CSD | abi.WIN_STATE_TILED
+    mov ecx, 1
+    call paint.paint_window_frame
+
+    cmp dword [fb + (0 * SURF_W + 0) * 4], 0xFF282D3E
+    jne .fail8
+    cmp dword [fb + (0 * SURF_W + (SURF_W - 1)) * 4], 0xFF282D3E
+    jne .fail8
+    cmp dword [fb + ((SURF_H - 1) * SURF_W + 0) * 4], 0xFF282D3E
+    jne .fail8
+    cmp dword [fb + ((SURF_H - 1) * SURF_W + (SURF_W - 1)) * 4], 0xFF282D3E
+    jne .fail8
+
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
+    jne .fail8
+
     // All tests passed!
     mov edi, abi.STDOUT
     lea rsi, [msg_pass]
@@ -583,6 +726,15 @@ _start:
     jmp .fail_exit
 .fail5:
     mov edi, 5
+    jmp .fail_exit
+.fail6:
+    mov edi, 6
+    jmp .fail_exit
+.fail7:
+    mov edi, 7
+    jmp .fail_exit
+.fail8:
+    mov edi, 8
 .fail_exit:
     push rdi
     mov edi, abi.STDERR
@@ -601,7 +753,7 @@ emit paint.text
 align 16
 str_tab0:     byte "shell", 0
 str_tab1:     byte "editor", 0
-msg_pass:     byte "PASS test_paint (colors + premul + tabbar + panes + dividers + test_card + 480k sweep)\n"
+msg_pass:     byte "PASS test_paint (colors + premul + header_bar + csd_chrome + window_frame + panes + dividers + test_card + 480k sweep)\n"
 msg_pass_end:
 msg_fail:     byte "FAIL test_paint\n"
 msg_fail_end:

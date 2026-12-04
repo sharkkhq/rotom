@@ -189,42 +189,42 @@ _start:
     cmp eax, 3
     jne .fail2
 
-    // Pane 0: id=10, active=0, rect=(0, 32, 539, 648)
+    // Pane 0: id=10, active=0, rect=(0, 36, 539, 648)
     cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.pane_id], 10
     jne .fail2
     cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.is_active], 0
     jne .fail2
     cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.x], 0
     jne .fail2
-    cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], 32
+    cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], abi.TABBAR_H
     jne .fail2
     cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w], 539
     jne .fail2
     cmp dword [panes_out + 0 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h], 648
     jne .fail2
 
-    // Pane 1: id=11, active=0, rect=(540, 32, 540, 323)
+    // Pane 1: id=11, active=0, rect=(540, 36, 540, 323)
     cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.pane_id], 11
     jne .fail2
     cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.is_active], 0
     jne .fail2
     cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.x], 540
     jne .fail2
-    cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], 32
+    cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], abi.TABBAR_H
     jne .fail2
     cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w], 540
     jne .fail2
     cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h], 323
     jne .fail2
 
-    // Pane 2: id=12, active=1, rect=(540, 356, 540, 324)
+    // Pane 2: id=12, active=1, rect=(540, 360, 540, 324)
     cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.pane_id], 12
     jne .fail2
     cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.is_active], 1
     jne .fail2
     cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.x], 540
     jne .fail2
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], 356
+    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], abi.TABBAR_H + 324
     jne .fail2
     cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.w], 540
     jne .fail2
@@ -240,20 +240,20 @@ _start:
     cmp eax, 2
     jne .fail2
 
-    // Div 0: vertical (539, 32, 1, 648)
+    // Div 0: vertical (539, 36, 1, 648)
     cmp dword [divs_out + 0 * abi.Rect.SIZE + abi.Rect.x], 539
     jne .fail2
-    cmp dword [divs_out + 0 * abi.Rect.SIZE + abi.Rect.y], 32
+    cmp dword [divs_out + 0 * abi.Rect.SIZE + abi.Rect.y], abi.TABBAR_H
     jne .fail2
     cmp dword [divs_out + 0 * abi.Rect.SIZE + abi.Rect.w], 1
     jne .fail2
     cmp dword [divs_out + 0 * abi.Rect.SIZE + abi.Rect.h], 648
     jne .fail2
 
-    // Div 1: horizontal (540, 355, 540, 1)
+    // Div 1: horizontal (540, 359, 540, 1)
     cmp dword [divs_out + 1 * abi.Rect.SIZE + abi.Rect.x], 540
     jne .fail2
-    cmp dword [divs_out + 1 * abi.Rect.SIZE + abi.Rect.y], 355
+    cmp dword [divs_out + 1 * abi.Rect.SIZE + abi.Rect.y], abi.TABBAR_H + 323
     jne .fail2
     cmp dword [divs_out + 1 * abi.Rect.SIZE + abi.Rect.w], 540
     jne .fail2
@@ -317,10 +317,10 @@ _start:
     call layout.layout_compute_panes
     cmp eax, 3
     jne .fail4
-    // top_h = 647 * 600 / 1000 = 388; bot_y = 32 + 388 + 1 = 421; bot_h = 259
+    // top_h = 647 * 600 / 1000 = 388; bot_y = 36 + 388 + 1 = 425; bot_h = 259
     cmp dword [panes_out + 1 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h], 388
     jne .fail4
-    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], 421
+    cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.y], abi.TABBAR_H + 389
     jne .fail4
     cmp dword [panes_out + 2 * abi.PanePlacement.SIZE + abi.PanePlacement.rect + abi.Rect.h], 259
     jne .fail4
@@ -548,13 +548,22 @@ _start:
     jne .fail7
 
     // ========================================================================
-    // 8. Tab Bar Layout & Hit Testing (Tab Pill, Close 'x', '+' Button, Panes)
+    // 8. Unified CSD Header Bar Layout & Hit Testing
     // ========================================================================
     // Split tab 0 right -> left=20, right=21
     lea rdi, [state]
     mov esi, abi.SPLIT_LEFT_RIGHT
     mov edx, 21
     call layout.layout_split_active
+    test eax, eax
+    jnz .fail8
+
+    // Narrow window guard: win_w <= TRAFFIC_LIGHT_W + 44 (120) -> returns 0 without underflow
+    lea rdi, [state]
+    mov esi, abi.TRAFFIC_LIGHT_W + 44
+    lea rdx, [tabs_out]
+    mov ecx, abi.MAX_TABS
+    call layout.layout_compute_tabs
     test eax, eax
     jnz .fail8
 
@@ -567,32 +576,66 @@ _start:
     cmp eax, 2
     jne .fail8
 
-    // Tab 0: x=4, y=4, w=220, h=24, active=1
+    // Tab 0: x=76 (TRAFFIC_LIGHT_W), y=5, w=220, h=26, active=1
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 0
     jne .fail8
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 1
     jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 4
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], abi.TRAFFIC_LIGHT_W
     jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 4
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 5
     jne .fail8
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 220
     jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 24
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 26
     jne .fail8
 
-    // Tab 1: x=228, y=4, w=220, h=24, active=0
+    // Tab 1: x=300 (76 + 220 + 4), y=5, w=220, h=26, active=0
     cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 1
     jne .fail8
     cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 0
     jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 228
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 300
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 5
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 26
     jne .fail8
 
-    // Hit test tab 0 body (px=50, py=16) -> HIT_TAB_ITEM, id=0
+    // Hit test traffic-light Close (px=20, py=18) -> HIT_WIN_CLOSE
     lea rdi, [state]
-    mov esi, 50
-    mov edx, 16
+    mov esi, 20
+    mov edx, 18
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_WIN_CLOSE
+    jne .fail8
+
+    // Hit test traffic-light Minimize (px=40, py=18) -> HIT_WIN_MIN
+    lea rdi, [state]
+    mov esi, 40
+    mov edx, 18
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_WIN_MIN
+    jne .fail8
+
+    // Hit test traffic-light Maximize (px=60, py=18) -> HIT_WIN_MAX
+    lea rdi, [state]
+    mov esi, 60
+    mov edx, 18
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_WIN_MAX
+    jne .fail8
+
+    // Hit test tab 0 body (px=120, py=18) -> HIT_TAB_ITEM, id=0
+    lea rdi, [state]
+    mov esi, 120
+    mov edx, 18
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
@@ -601,10 +644,10 @@ _start:
     cmp dword [hit_id], 0
     jne .fail8
 
-    // Hit test tab 0 close button (px=210, py=16) -> HIT_TAB_CLOSE, id=0
+    // Hit test tab 0 close button (px=286, py=18) -> HIT_TAB_CLOSE, id=0
     lea rdi, [state]
-    mov esi, 210
-    mov edx, 16
+    mov esi, 286
+    mov edx, 18
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
@@ -613,10 +656,10 @@ _start:
     cmp dword [hit_id], 0
     jne .fail8
 
-    // Hit test tab 1 body (px=250, py=16) -> HIT_TAB_ITEM, id=1
+    // Hit test tab 1 body (px=350, py=18) -> HIT_TAB_ITEM, id=1
     lea rdi, [state]
-    mov esi, 250
-    mov edx, 16
+    mov esi, 350
+    mov edx, 18
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
@@ -625,10 +668,30 @@ _start:
     cmp dword [hit_id], 1
     jne .fail8
 
-    // Hit test '+' new tab button (px=1060, py=16) -> HIT_TAB_NEW
+    // Hit test empty header bar drag space (px=700, py=18) -> HIT_TITLE_DRAG
+    lea rdi, [state]
+    mov esi, 700
+    mov edx, 18
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TITLE_DRAG
+    jne .fail8
+
+    // Hit test gap between traffic lights (px=30, py=18) -> HIT_TITLE_DRAG
+    lea rdi, [state]
+    mov esi, 30
+    mov edx, 18
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TITLE_DRAG
+    jne .fail8
+
+    // Hit test '+' new tab button (px=1060, py=18) -> HIT_TAB_NEW
     lea rdi, [state]
     mov esi, 1060
-    mov edx, 16
+    mov edx, 18
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
@@ -669,6 +732,139 @@ _start:
     cmp eax, abi.HIT_NONE
     jne .fail8
 
+    // ========================================================================
+    // 9. Outer Resize Edge Detection (layout_hit_resize_edge)
+    // ========================================================================
+    // Top-left corner (0, 0) -> EDGE_TOP_LEFT
+    xor edi, edi
+    xor esi, esi
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_TOP_LEFT
+    jne .fail9
+
+    // Bottom-right corner (1079, 679) -> EDGE_BOTTOM_RIGHT
+    mov edi, 1079
+    mov esi, 679
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_BOTTOM_RIGHT
+    jne .fail9
+
+    // Left edge (2, 300) -> EDGE_LEFT
+    mov edi, 2
+    mov esi, 300
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_LEFT
+    jne .fail9
+
+    // Right edge (1076, 300) -> EDGE_RIGHT
+    mov edi, 1076
+    mov esi, 300
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_RIGHT
+    jne .fail9
+
+    // Top edge (500, 2) -> EDGE_TOP
+    mov edi, 500
+    mov esi, 2
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_TOP
+    jne .fail9
+
+    // Bottom edge (500, 676) -> EDGE_BOTTOM
+    mov edi, 500
+    mov esi, 676
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_BOTTOM
+    jne .fail9
+
+    // Interior (500, 300) -> EDGE_NONE
+    mov edi, 500
+    mov esi, 300
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_NONE
+    jne .fail9
+
+    // Just inside border (6, 6) -> EDGE_NONE
+    mov edi, abi.RESIZE_BORDER
+    mov esi, abi.RESIZE_BORDER
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_NONE
+    jne .fail9
+
+    // Disabled when WIN_STATE_TILED -> EDGE_NONE
+    xor edi, edi
+    xor esi, esi
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD | abi.WIN_STATE_TILED
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_NONE
+    jne .fail9
+
+    // Disabled when WIN_STATE_MAXIMIZED -> EDGE_NONE
+    xor edi, edi
+    xor esi, esi
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD | abi.WIN_STATE_MAXIMIZED
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_NONE
+    jne .fail9
+
+    // Disabled when WIN_STATE_FULLSCREEN -> EDGE_NONE
+    xor edi, edi
+    xor esi, esi
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD | abi.WIN_STATE_FULLSCREEN
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_NONE
+    jne .fail9
+
+    // Disabled when !WIN_STATE_CSD -> EDGE_NONE
+    xor edi, edi
+    xor esi, esi
+    mov edx, 1080
+    mov ecx, 680
+    xor r8d, r8d
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_NONE
+    jne .fail9
+
+    // Out-of-bounds (-1, 0) -> EDGE_NONE
+    mov edi, -1
+    xor esi, esi
+    mov edx, 1080
+    mov ecx, 680
+    mov r8d, abi.WIN_STATE_CSD
+    call layout.layout_hit_resize_edge
+    cmp eax, abi.EDGE_NONE
+    jne .fail9
+
     // All tests passed!
     mov edi, abi.STDOUT
     lea rsi, [msg_pass]
@@ -700,6 +896,9 @@ _start:
     jmp .fail_exit
 .fail8:
     mov ebx, 8
+    jmp .fail_exit
+.fail9:
+    mov ebx, 9
 .fail_exit:
     mov edi, abi.STDERR
     lea rsi, [msg_fail]
