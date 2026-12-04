@@ -4,7 +4,9 @@
 // Compiles standard multi-layout XKB keymaps (US/DE/FR/etc.) and synthetic
 // `wtype` keymaps sent over Wayland `wl_keyboard.keymap`.
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 // ============================================================================
 // Constants & Structs
@@ -60,49 +62,49 @@ assert XkbKeymap.SIZE == 11272
 // ============================================================================
 
 contract xkb_fnv1a
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract xkb_mod_name_bit
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 
 contract xkb_keysym_to_sym
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, r8, r9, r10, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 16
     stack_net 0
 end
 
 contract xkb_compile
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 128
     stack_net 0
 end
 
 contract xkb_lookup
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract xkb_sym_to_canon_evdev
-    inputs    rdi
-    outputs   rax
-    clobbers  rcx, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, flags
     stack_max 0
     stack_net 0
 end
@@ -113,341 +115,382 @@ end
 
 region text, align=16
 
-// xkb_fnv1a(rdi=str, rsi=len) -> eax=FNV-1a 32-bit hash
+// xkb_fnv1a(arg0=str, arg1=len) -> ret0=FNV-1a 32-bit hash
 xkb_fnv1a:
-    mov eax, 0x811C9DC5
-    xor ecx, ecx
-.lp:
-    cmp rcx, rsi
-    jae .done
-    movzx edx, byte [rdi + rcx]
-    xor eax, edx
-    imul eax, 0x01000193
-    add rcx, 1
-    jmp .lp
-.done:
-    ret
+    do
+        let ptr @ abi.arg0, len @ abi.arg1
+        let hash @ abi.arg2, idx @ abi.arg3, prime @ abi.t0, bval @ abi.t1
+        let res @ abi.ret0
+        movi @hash, 0x811C9DC5
+        movi @prime, 0x01000193
+        idx = 0
+        while idx <u len do
+            bval = mem8[ptr + idx]
+            hash:32 ~= bval:32
+            hash:32 *= prime:32
+            idx += 1
+        end
+        res:32 = hash:32
+        ret
+    end
 
-// xkb_mod_name_bit(rdi=name, rsi=len) -> eax=XKB_MOD_* bitmask (0 if unknown)
+// xkb_mod_name_bit(arg0=name, arg1=len) -> ret0=XKB_MOD_* bitmask (0 if unknown)
 align 16
 xkb_mod_name_bit:
-    test rsi, rsi
-    jz .zero
-    movzx eax, byte [rdi]
-    cmp rsi, 5
-    je .len5
-    cmp rsi, 4
-    je .len4
-    cmp rsi, 7
-    je .len7
-    cmp rsi, 3
-    je .len3
-    cmp rsi, 10
-    je .len10
-    cmp rsi, 9
-    je .len9
-    jmp .zero
-.len3:
-    cmp al, 'A'                         // Alt
-    jne .zero
-    mov eax, XKB_MOD_MOD1
-    ret
-.len4:
-    cmp al, 'L'                         // Lock
-    jne .l4_mod
-    mov eax, XKB_MOD_LOCK
-    ret
-.l4_mod:
-    cmp al, 'M'                         // Mod1..Mod5
-    jne .zero
-    movzx ecx, byte [rdi + 3]
-    cmp cl, '1'
-    je .m1
-    cmp cl, '2'
-    je .m2
-    cmp cl, '3'
-    je .m3
-    cmp cl, '4'
-    je .m4
-    cmp cl, '5'
-    je .m5
-    jmp .zero
-.m1:
-    mov eax, XKB_MOD_MOD1
-    ret
-.m2:
-    mov eax, XKB_MOD_MOD2
-    ret
-.m3:
-    mov eax, XKB_MOD_MOD3
-    ret
-.m4:
-    mov eax, XKB_MOD_MOD4
-    ret
-.m5:
-    mov eax, XKB_MOD_MOD5
-    ret
-.len5:
-    cmp al, 'S'
-    jne .zero
-    cmp byte [rdi + 1], 'h'             // Shift
-    je .is_sh
-    cmp byte [rdi + 1], 'u'             // Super
-    je .is_su
-    jmp .zero
-.is_sh:
-    mov eax, XKB_MOD_SHIFT
-    ret
-.is_su:
-    mov eax, XKB_MOD_MOD4
-    ret
-.len7:
-    cmp al, 'C'                         // Control
-    je .is_ct
-    cmp al, 'N'                         // NumLock
-    je .is_nl
-    jmp .zero
-.is_ct:
-    mov eax, XKB_MOD_CTRL
-    ret
-.is_nl:
-    mov eax, XKB_MOD_MOD2
-    ret
-.len9:
-    cmp al, 'L'                         // LevelFive
-    jne .zero
-    mov eax, XKB_MOD_MOD3
-    ret
-.len10:
-    cmp al, 'L'                         // LevelThree
-    jne .zero
-    mov eax, XKB_MOD_MOD5
-    ret
-.zero:
-    xor eax, eax
-    ret
+    do
+        let name @ abi.arg0, len @ abi.arg1
+        let c0 @ abi.arg2, c1 @ abi.arg3
+        let res @ abi.ret0
 
-// xkb_keysym_to_sym(rdi=sym_name, rsi=len) -> eax=sym_u32 (0 if unknown)
+        if len == 0 then
+            res = 0
+            ret
+        end
+        c0 = mem8[name]
+
+        if len == 5 then
+            if c0:32 == 'S' then
+                c1 = mem8[name + 1]
+                if c1:32 == 'h' then        // Shift
+                    res = XKB_MOD_SHIFT
+                    ret
+                end
+                if c1:32 == 'u' then        // Super
+                    res = XKB_MOD_MOD4
+                    ret
+                end
+            end
+            res = 0
+            ret
+        end
+
+        if len == 4 then
+            if c0:32 == 'L' then            // Lock
+                res = XKB_MOD_LOCK
+                ret
+            end
+            if c0:32 == 'M' then            // Mod1..Mod5
+                c1 = mem8[name + 3]
+                if c1:32 == '1' then
+                    res = XKB_MOD_MOD1
+                    ret
+                end
+                if c1:32 == '2' then
+                    res = XKB_MOD_MOD2
+                    ret
+                end
+                if c1:32 == '3' then
+                    res = XKB_MOD_MOD3
+                    ret
+                end
+                if c1:32 == '4' then
+                    res = XKB_MOD_MOD4
+                    ret
+                end
+                if c1:32 == '5' then
+                    res = XKB_MOD_MOD5
+                    ret
+                end
+            end
+            res = 0
+            ret
+        end
+
+        if len == 7 then
+            if c0:32 == 'C' then            // Control
+                res = XKB_MOD_CTRL
+                ret
+            end
+            if c0:32 == 'N' then            // NumLock
+                res = XKB_MOD_MOD2
+                ret
+            end
+            res = 0
+            ret
+        end
+
+        if len == 3 then
+            if c0:32 == 'A' then            // Alt
+                res = XKB_MOD_MOD1
+                ret
+            end
+            res = 0
+            ret
+        end
+
+        if len == 10 then
+            if c0:32 == 'L' then            // LevelThree
+                res = XKB_MOD_MOD5
+                ret
+            end
+            res = 0
+            ret
+        end
+
+        if len == 9 then
+            if c0:32 == 'L' then            // LevelFive
+                res = XKB_MOD_MOD3
+                ret
+            end
+            res = 0
+            ret
+        end
+
+        res = 0
+        ret
+    end
+
+// xkb_keysym_to_sym(arg0=sym_name, arg1=len) -> ret0=sym_u32 (0 if unknown)
 align 16
 xkb_keysym_to_sym:
-    test rsi, rsi
-    jz .zero
-    // Single ASCII character ("a", "A", "1", etc.)
-    cmp rsi, 1
-    jne .chk_uhex
-    movzx eax, byte [rdi]
-    ret
+    do
+        let sym_name @ abi.arg0, len @ abi.arg1
+        let c0 @ abi.arg2, acc @ abi.arg3, idx @ abi.arg4, is_u @ abi.arg5
+        let tmp @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
 
-.chk_uhex:
-    // Uxxxx / Uxxxxxx Unicode hex keysym (e.g. U256d, U00E9, U1F680)
-    cmp byte [rdi], 'U'
-    jne .chk_0x
-    cmp rsi, 5
-    jb .tbl_lookup
-    cmp rsi, 7
-    ja .tbl_lookup
-    mov r8d, 1
-    mov r9d, 1                          // flag: Uxxxx form
-    jmp .parse_hex
+        frame save abi.lr, align 16
+            if len == 0 then
+                goto .zero
+            end
+            // Single ASCII character ("a", "A", "1", etc.)
+            if len == 1 then
+                c0 = mem8[sym_name]
+                res:32 = c0:32
+                goto .ret
+            end
 
-.chk_0x:
-    // 0x... hex keysym literal
-    cmp rsi, 3
-    jb .tbl_lookup
-    cmp byte [rdi], '0'
-    jne .tbl_lookup
-    movzx eax, byte [rdi + 1]
-    cmp al, 'x'
-    je .is_0x
-    cmp al, 'X'
-    jne .tbl_lookup
-.is_0x:
-    mov r8d, 2
-    xor r9d, r9d                        // flag: 0x... form
+            c0 = mem8[sym_name]
+            // Uxxxx / Uxxxxxx Unicode hex keysym (e.g. U256d, U00E9, U1F680)
+            if c0:32 == 'U' then
+                if len <u 5 then
+                    goto .tbl_lookup
+                end
+                if len >u 7 then
+                    goto .tbl_lookup
+                end
+                idx = 1
+                is_u = 1                    // flag: Uxxxx form
+                goto .parse_hex
+            end
 
-.parse_hex:
-    xor eax, eax
-.hx_lp:
-    cmp r8, rsi
-    jae .hx_done
-    movzx edx, byte [rdi + r8]
-    cmp dl, '0'
-    jb .tbl_lookup
-    cmp dl, '9'
-    jbe .hx_d
-    cmp dl, 'A'
-    jb .tbl_lookup
-    cmp dl, 'F'
-    jbe .hx_u
-    cmp dl, 'a'
-    jb .tbl_lookup
-    cmp dl, 'f'
-    ja .tbl_lookup
-    sub dl, 'a' - 10
-    jmp .hx_add
-.hx_u:
-    sub dl, 'A' - 10
-    jmp .hx_add
-.hx_d:
-    sub dl, '0'
-.hx_add:
-    shl eax, 4
-    or eax, edx
-    add r8, 1
-    jmp .hx_lp
+            // 0x... hex keysym literal
+            if len <u 3 then
+                goto .tbl_lookup
+            end
+            if c0:32 ~= '0' then
+                goto .tbl_lookup
+            end
+            c0 = mem8[sym_name + 1]
+            if c0:32 ~= 'x' then
+                if c0:32 ~= 'X' then
+                    goto .tbl_lookup
+                end
+            end
+            idx = 2
+            is_u = 0                        // flag: 0x... form
 
-.hx_done:
-    test r9d, r9d
-    jz .hx_0x_decode
-    // Uxxxx: must be a valid Unicode scalar value <= 0x10FFFF
-    cmp eax, 0x10FFFF
-    ja .zero
-    ret
+        .parse_hex:
+            acc = 0
+            while idx <u len do
+                c0 = mem8[sym_name + idx]
+                if c0:32 <u '0' then
+                    goto .tbl_lookup
+                end
+                if c0:32 <=u '9' then
+                    c0:32 -= '0'
+                elseif c0:32 <u 'A' then
+                    goto .tbl_lookup
+                elseif c0:32 <=u 'F' then
+                    c0:32 -= 55             // 'A' - 10
+                elseif c0:32 <u 'a' then
+                    goto .tbl_lookup
+                elseif c0:32 <=u 'f' then
+                    c0:32 -= 87             // 'a' - 10
+                else
+                    goto .tbl_lookup
+                end
+                acc:32 <<= 4
+                acc:32 |= c0:32
+                idx += 1
+            end
 
-.hx_0x_decode:
-    // 0x0100XXXX (X11 Unicode keysym) -> strip 0x01000000
-    mov ecx, eax
-    and ecx, 0xFF000000
-    cmp ecx, 0x01000000
-    jne .hx_chk_latin1
-    and eax, 0x00FFFFFF
-    cmp eax, 0x10FFFF
-    ja .zero
-    ret
+            if is_u:32 ~= 0 then
+                // Uxxxx: must be a valid Unicode scalar value <= 0x10FFFF
+                movi @tmp, 0x10FFFF
+                if acc:32 >u tmp:32 then
+                    goto .zero
+                end
+                res:32 = acc:32
+                goto .ret
+            end
 
-.hx_chk_latin1:
-    // 0x0020..0x00FF -> Latin-1 codepoint directly
-    cmp eax, 0x0020
-    jb .zero
-    cmp eax, 0x00FF
-    jbe .ret_eax
+            // 0x0100XXXX (X11 Unicode keysym) -> strip 0x01000000
+            tmp:32 = acc:32
+            tmp:32 &= 0xFF000000
+            movi @t1, 0x01000000
+            if tmp:32 == t1:32 then
+                acc:32 &= 0x00FFFFFF
+                movi @tmp, 0x10FFFF
+                if acc:32 >u tmp:32 then
+                    goto .zero
+                end
+                res:32 = acc:32
+                goto .ret
+            end
 
-    // Standard X11 special keysyms (0xFF00..0xFFFF)
-    cmp eax, 0xFF0D                     // Return
-    je .hx_ret
-    cmp eax, 0xFF8D                     // KP_Enter
-    je .hx_ret
-    cmp eax, 0xFF1B                     // Escape
-    je .hx_esc
-    cmp eax, 0xFF09                     // Tab
-    je .hx_tab
-    cmp eax, 0xFE20                     // ISO_Left_Tab
-    je .hx_tab
-    cmp eax, 0xFF08                     // BackSpace
-    je .hx_bs
-    cmp eax, 0xFFFF                     // Delete
-    je .hx_del
-    cmp eax, 0xFF63                     // Insert
-    je .hx_ins
-    cmp eax, 0xFF50                     // Home
-    je .hx_home
-    cmp eax, 0xFF51                     // Left
-    je .hx_left
-    cmp eax, 0xFF52                     // Up
-    je .hx_up
-    cmp eax, 0xFF53                     // Right
-    je .hx_right
-    cmp eax, 0xFF54                     // Down
-    je .hx_down
-    cmp eax, 0xFF55                     // Prior / Page_Up
-    je .hx_pgup
-    cmp eax, 0xFF56                     // Next / Page_Down
-    je .hx_pgdn
-    cmp eax, 0xFF57                     // End
-    je .hx_end
-    // F1..F10: 0xFFBE..0xFFC7 -> 59..68
-    cmp eax, 0xFFBE
-    jb .hx_chk_mod
-    cmp eax, 0xFFC7
-    ja .hx_chk_f11
-    sub eax, 0xFFBE - 59
-    or eax, XKB_SP_FLAG
-    ret
-.hx_chk_f11:
-    cmp eax, 0xFFC8                     // F11
-    je .hx_f11
-    cmp eax, 0xFFC9                     // F12
-    je .hx_f12
-.hx_chk_mod:
-    // Modifiers: 0xFFE1..0xFFEE
-    cmp eax, 0xFFE1
-    jb .zero
-    cmp eax, 0xFFEE
-    ja .zero
-    mov eax, XKB_MOD_ONLY_FLAG
-    ret
+            // 0x0020..0x00FF -> Latin-1 codepoint directly
+            if acc:32 <u 0x0020 then
+                goto .zero
+            end
+            if acc:32 <=u 0x00FF then
+                res:32 = acc:32
+                goto .ret
+            end
 
-.hx_ret:
-    mov eax, XKB_SP_FLAG | 28
-    ret
-.hx_esc:
-    mov eax, XKB_SP_FLAG | 1
-    ret
-.hx_tab:
-    mov eax, XKB_SP_FLAG | 15
-    ret
-.hx_bs:
-    mov eax, XKB_SP_FLAG | 14
-    ret
-.hx_del:
-    mov eax, XKB_SP_FLAG | 111
-    ret
-.hx_ins:
-    mov eax, XKB_SP_FLAG | 110
-    ret
-.hx_home:
-    mov eax, XKB_SP_FLAG | 102
-    ret
-.hx_left:
-    mov eax, XKB_SP_FLAG | 105
-    ret
-.hx_up:
-    mov eax, XKB_SP_FLAG | 103
-    ret
-.hx_right:
-    mov eax, XKB_SP_FLAG | 106
-    ret
-.hx_down:
-    mov eax, XKB_SP_FLAG | 108
-    ret
-.hx_pgup:
-    mov eax, XKB_SP_FLAG | 104
-    ret
-.hx_pgdn:
-    mov eax, XKB_SP_FLAG | 109
-    ret
-.hx_end:
-    mov eax, XKB_SP_FLAG | 107
-    ret
-.hx_f11:
-    mov eax, XKB_SP_FLAG | 87
-    ret
-.hx_f12:
-    mov eax, XKB_SP_FLAG | 88
-    ret
+            // Standard X11 special keysyms (0xFF00..0xFFFF)
+            tmp = 0xFF0D                    // Return
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 28
+                goto .ret
+            end
+            tmp = 0xFF8D                    // KP_Enter
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 28
+                goto .ret
+            end
+            tmp = 0xFF1B                    // Escape
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 1
+                goto .ret
+            end
+            tmp = 0xFF09                    // Tab
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 15
+                goto .ret
+            end
+            tmp = 0xFE20                    // ISO_Left_Tab
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 15
+                goto .ret
+            end
+            tmp = 0xFF08                    // BackSpace
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 14
+                goto .ret
+            end
+            tmp = 0xFFFF                    // Delete
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 111
+                goto .ret
+            end
+            tmp = 0xFF63                    // Insert
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 110
+                goto .ret
+            end
+            tmp = 0xFF50                    // Home
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 102
+                goto .ret
+            end
+            tmp = 0xFF51                    // Left
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 105
+                goto .ret
+            end
+            tmp = 0xFF52                    // Up
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 103
+                goto .ret
+            end
+            tmp = 0xFF53                    // Right
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 106
+                goto .ret
+            end
+            tmp = 0xFF54                    // Down
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 108
+                goto .ret
+            end
+            tmp = 0xFF55                    // Prior / Page_Up
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 104
+                goto .ret
+            end
+            tmp = 0xFF56                    // Next / Page_Down
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 109
+                goto .ret
+            end
+            tmp = 0xFF57                    // End
+            if acc:32 == tmp:32 then
+                movi @res, XKB_SP_FLAG | 107
+                goto .ret
+            end
 
-.tbl_lookup:
-    call xkb_fnv1a                      // eax = FNV-1a 32-bit hash
-    lea r9, [rel xkb_sym_table]
-.tb_lp:
-    mov r10d, [r9]
-    test r10d, r10d
-    jz .zero
-    cmp r10d, eax
-    je .tb_hit
-    add r9, 8
-    jmp .tb_lp
-.tb_hit:
-    mov eax, [r9 + 4]
-    ret
+            // F1..F10: 0xFFBE..0xFFC7 -> 59..68
+            tmp = 0xFFBE
+            if acc:32 >=u tmp:32 then
+                t1 = 0xFFC7
+                if acc:32 <=u t1:32 then
+                    acc:32 -= tmp:32
+                    acc:32 += 59
+                    acc:32 |= XKB_SP_FLAG
+                    res:32 = acc:32
+                    goto .ret
+                end
+                tmp = 0xFFC8                // F11
+                if acc:32 == tmp:32 then
+                    movi @res, XKB_SP_FLAG | 87
+                    goto .ret
+                end
+                tmp = 0xFFC9                // F12
+                if acc:32 == tmp:32 then
+                    movi @res, XKB_SP_FLAG | 88
+                    goto .ret
+                end
+            end
 
-.zero:
-    xor eax, eax
-.ret_eax:
-    ret
+            // Modifiers: 0xFFE1..0xFFEE
+            tmp = 0xFFE1
+            if acc:32 <u tmp:32 then
+                goto .zero
+            end
+            tmp = 0xFFEE
+            if acc:32 >u tmp:32 then
+                goto .zero
+            end
+            movi @res, XKB_MOD_ONLY_FLAG
+            goto .ret
+
+        .tbl_lookup:
+            invoke xkb_fnv1a                // ret0 = FNV-1a 32-bit hash
+            c0:32 = res:32
+            addr.near @idx, xkb_sym_table
+        .tb_lp:
+            tmp = mem32[idx]
+            if tmp:32 == 0 then
+                goto .zero
+            end
+            if tmp:32 == c0:32 then
+                tmp = mem32[idx + 4]
+                res:32 = tmp:32
+                goto .ret
+            end
+            idx += 8
+            goto .tb_lp
+
+        .zero:
+            res = 0
+        .ret:
+        end
+        ret
+    end
 
 // ============================================================================
-// xkb_compile(rdi=XkbKeymap*, rsi=text_ptr, rdx=text_len) -> eax (1=ok, 0=fail)
+// xkb_compile(arg0=XkbKeymap*, arg1=text_ptr, arg2=text_len) -> ret0 (1=ok, 0=fail)
 // Compiles an XKB keymap string in 3 passes:
 //   Pass 1: xkb_keycodes -> <NAME> = code; (evdev = code - 8)
 //   Pass 2: xkb_types    -> type "NAME" { modifiers=...; map[...]=LevelN; }
@@ -456,843 +499,1126 @@ xkb_keysym_to_sym:
 // ============================================================================
 align 16
 xkb_compile:
-    frame save rbx, r12, r13, r14, r15, locals(cur_type_ptr: u64, cur_combo: u32, cur_ev: u32, cur_grp: u32, cur_lvl: u32, cur_mod: u32, type_has_grp: u32, pad0: u32), align 16
-        // Zero XkbKeymap (11272 bytes = 1409 qwords)
-        xor eax, eax
-        mov ecx, XkbKeymap.SIZE >> 3
-        mov r8, rdi
-    .z_lp:
-        mov [r8], rax
-        add r8, 8
-        sub ecx, 1
-        jnz .z_lp
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let km @ abi.s0, txt @ abi.s1, tlen @ abi.s2, pos @ abi.s3, tmp_s @ abi.s4
 
-        // Initialize key_type[0..511] = 0xFF (auto)
-        lea r8, [rdi + XkbKeymap.key_type]
-        mov ecx, 512
-    .kt_init:
-        mov byte [r8 + rcx - 1], 0xFF
-        sub ecx, 1
-        jnz .kt_init
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_type_ptr: u64, cur_combo: u32, cur_ev: u32, cur_grp: u32, cur_lvl: u32, cur_mod: u32, type_has_grp: u32, pad0: u32), align 16
+            km = a0
+            txt = a1
+            tlen = a2
 
-        test rsi, rsi
-        jz .fail
-        test rdx, rdx
-        jz .fail
+            // Zero XkbKeymap (11272 bytes = 1409 qwords)
+            t0 = 0
+            a3 = XkbKeymap.SIZE >> 3
+            a4 = km
+            while a3:32 ~= 0 do
+                mem64[a4] = t0
+                a4 += 8
+                a3:32 -= 1
+            end
 
-        mov rbx, rdi                    // XkbKeymap*
-        mov r12, rsi                    // text_ptr
-        mov r13, rdx                    // text_len
+            // Initialize key_type[0..511] = 0xFF (auto)
+            a4 = km
+            a4 += XkbKeymap.key_type
+            a3 = 512
+            t0 = 0xFF
+            while a3:32 ~= 0 do
+                a3:32 -= 1
+                mem8[a4 + a3] = t0
+            end
 
-        // ============================================================
-        // PASS 1: Scan xkb_keycodes for `<NAME> = <num>;`
-        // ============================================================
-        xor r14, r14
-    .p1_find:
-        lea rax, [r14 + 12]
-        cmp rax, r13
-        jae .p2_start
-        cmp dword [r12 + r14], 0x5F626B78       // "xkb_"
-        jne .p1_f_nxt
-        cmp dword [r12 + r14 + 4], 0x6379656B   // "keyc"
-        je .p1_in_sec
-    .p1_f_nxt:
-        add r14, 1
-        jmp .p1_find
+            if txt == 0 then
+                goto .fail
+            end
+            if tlen == 0 then
+                goto .fail
+            end
 
-    .p1_in_sec:
-    .p1_ob:
-        cmp r14, r13
-        jae .p2_start
-        cmp byte [r12 + r14], '{'
-        je .p1_scan
-        add r14, 1
-        jmp .p1_ob
+            // ============================================================
+            // PASS 1: Scan xkb_keycodes for `<NAME> = <num>;`
+            // ============================================================
+            pos = 0
+        .p1_find:
+            a4 = pos
+            a4 += 12
+            if a4 >=u tlen then
+                goto .p2_start
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem32[a4]
+            movi @t1, 0x5F626B78            // "xkb_"
+            if t0:32 == t1:32 then
+                t0 = mem32[a4 + 4]
+                movi @t1, 0x6379656B        // "keyc"
+                if t0:32 == t1:32 then
+                    goto .p1_in_sec
+                end
+            end
+            pos += 1
+            goto .p1_find
 
-    .p1_scan:
-        add r14, 1
-    .p1_lp:
-        cmp r14, r13
-        jae .p2_start
-        movzx eax, byte [r12 + r14]
-        cmp al, '}'
-        je .p2_start
-        cmp al, '<'
-        jne .p1_nxt
-        // Hash chars between '<' and '>' into r15d
-        add r14, 1
-        lea rdi, [r12 + r14]
-        xor rsi, rsi
-    .p1_t_lp:
-        cmp r14, r13
-        jae .p2_start
-        cmp byte [r12 + r14], '>'
-        je .p1_t_end
-        add rsi, 1
-        add r14, 1
-        jmp .p1_t_lp
-    .p1_t_end:
-        add r14, 1
-        test rsi, rsi
-        jz .p1_lp
-        call xkb_fnv1a
-        mov r15d, eax
-        // Skip whitespace, expect '='
-    .p1_sp1:
-        cmp r14, r13
-        jae .p2_start
-        movzx eax, byte [r12 + r14]
-        cmp al, ' '
-        je .p1_sp1_n
-        cmp al, 9
-        je .p1_sp1_n
-        cmp al, '='
-        jne .p1_lp
-        add r14, 1
-        jmp .p1_sp2
-    .p1_sp1_n:
-        add r14, 1
-        jmp .p1_sp1
-    .p1_sp2:
-        cmp r14, r13
-        jae .p2_start
-        movzx eax, byte [r12 + r14]
-        cmp al, ' '
-        je .p1_sp2_n
-        cmp al, 9
-        je .p1_sp2_n
-        jmp .p1_num
-    .p1_sp2_n:
-        add r14, 1
-        jmp .p1_sp2
-    .p1_num:
-        // Parse decimal keycode (if '<', this was an alias — 0 digits parsed -> skipped)
-        xor edx, edx
-        xor ecx, ecx
-    .p1_n_lp:
-        cmp r14, r13
-        jae .p1_n_done
-        movzx eax, byte [r12 + r14]
-        cmp al, '0'
-        jb .p1_n_done
-        cmp al, '9'
-        ja .p1_n_done
-        sub al, '0'
-        imul edx, 10
-        add edx, eax
-        add ecx, 1
-        add r14, 1
-        jmp .p1_n_lp
-    .p1_n_done:
-        test ecx, ecx
-        jz .p1_lp
-        // evdev = xkb_code - 8
-        cmp edx, 8
-        jb .p1_lp
-        sub edx, 8
-        cmp edx, XKB_MAX_KEYS
-        jae .p1_lp
-        mov [rbx + XkbKeymap.kc_hash + rdx * 4], r15d
-        jmp .p1_lp
-    .p1_nxt:
-        add r14, 1
-        jmp .p1_lp
+        .p1_in_sec:
+        .p1_ob:
+            if pos >=u tlen then
+                goto .p2_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '{' then
+                goto .p1_scan
+            end
+            pos += 1
+            goto .p1_ob
 
-        // ============================================================
-        // PASS 2: Scan xkb_types for `type "NAME" { modifiers=...; map[...]=LevelN; }`
-        // ============================================================
-    .p2_start:
-        xor r14, r14
-    .p2_find:
-        lea rax, [r14 + 9]
-        cmp rax, r13
-        jae .p3_start
-        cmp dword [r12 + r14], 0x5F626B78       // "xkb_"
-        jne .p2_f_nxt
-        cmp dword [r12 + r14 + 4], 0x65707974   // "type"
-        je .p2_in_sec
-    .p2_f_nxt:
-        add r14, 1
-        jmp .p2_find
+        .p1_scan:
+            pos += 1
+        .p1_lp:
+            if pos >=u tlen then
+                goto .p2_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '}' then
+                goto .p2_start
+            end
+            if t0:32 ~= '<' then
+                pos += 1
+                goto .p1_lp
+            end
+            // Hash chars between '<' and '>' into tmp_s
+            pos += 1
+            a0 = txt
+            a0 += pos
+            a1 = 0
+        .p1_t_lp:
+            if pos >=u tlen then
+                goto .p2_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '>' then
+                goto .p1_t_end
+            end
+            a1 += 1
+            pos += 1
+            goto .p1_t_lp
+        .p1_t_end:
+            pos += 1
+            if a1 == 0 then
+                goto .p1_lp
+            end
+            invoke xkb_fnv1a
+            tmp_s:32 = res:32
+            // Skip whitespace, expect '='
+        .p1_sp1:
+            if pos >=u tlen then
+                goto .p2_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ' ' then
+                pos += 1
+                goto .p1_sp1
+            end
+            if t0:32 == 9 then
+                pos += 1
+                goto .p1_sp1
+            end
+            if t0:32 ~= '=' then
+                goto .p1_lp
+            end
+            pos += 1
+        .p1_sp2:
+            if pos >=u tlen then
+                goto .p2_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ' ' then
+                pos += 1
+                goto .p1_sp2
+            end
+            if t0:32 == 9 then
+                pos += 1
+                goto .p1_sp2
+            end
+            // Parse decimal keycode (if '<', this was an alias — 0 digits parsed -> skipped)
+            a2 = 0                          // val
+            a3 = 0                          // digit count
+            t1 = 10
+        .p1_n_lp:
+            if pos >=u tlen then
+                goto .p1_n_done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 <u '0' then
+                goto .p1_n_done
+            end
+            if t0:32 >u '9' then
+                goto .p1_n_done
+            end
+            t0:32 -= '0'
+            a2:32 *= t1:32
+            a2:32 += t0:32
+            a3:32 += 1
+            pos += 1
+            goto .p1_n_lp
+        .p1_n_done:
+            if a3:32 == 0 then
+                goto .p1_lp
+            end
+            // evdev = xkb_code - 8
+            if a2:32 <u 8 then
+                goto .p1_lp
+            end
+            a2:32 -= 8
+            if a2:32 >=u XKB_MAX_KEYS then
+                goto .p1_lp
+            end
+            a4 = km
+            a4 += XkbKeymap.kc_hash
+            mem32[a4 + a2 * 4] = tmp_s
+            goto .p1_lp
 
-    .p2_in_sec:
-    .p2_ob:
-        cmp r14, r13
-        jae .p3_start
-        cmp byte [r12 + r14], '{'
-        je .p2_body
-        add r14, 1
-        jmp .p2_ob
+            // ============================================================
+            // PASS 2: Scan xkb_types for `type "NAME" { modifiers=...; map[...]=LevelN; }`
+            // ============================================================
+        .p2_start:
+            pos = 0
+        .p2_find:
+            a4 = pos
+            a4 += 9
+            if a4 >=u tlen then
+                goto .p3_start
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem32[a4]
+            movi @t1, 0x5F626B78            // "xkb_"
+            if t0:32 == t1:32 then
+                t0 = mem32[a4 + 4]
+                movi @t1, 0x65707974        // "type"
+                if t0:32 == t1:32 then
+                    goto .p2_in_sec
+                end
+            end
+            pos += 1
+            goto .p2_find
 
-    .p2_body:
-        add r14, 1
-        mov r15d, 1                     // brace depth = 1
-    .p2_lp:
-        cmp r14, r13
-        jae .p3_start
-        movzx eax, byte [r12 + r14]
-        cmp al, '{'
-        jne .p2_chk_cb
-        add r15d, 1
-        add r14, 1
-        jmp .p2_lp
-    .p2_chk_cb:
-        cmp al, '}'
-        jne .p2_chk_type
-        sub r15d, 1
-        add r14, 1
-        test r15d, r15d
-        jz .p3_start
-        jmp .p2_lp
+        .p2_in_sec:
+        .p2_ob:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '{' then
+                goto .p2_body
+            end
+            pos += 1
+            goto .p2_ob
 
-    .p2_chk_type:
-        // Match `type` followed by whitespace and `"` at depth 1
-        cmp r15d, 1
-        jne .p2_nxt
-        lea rax, [r14 + 6]
-        cmp rax, r13
-        jae .p3_start
-        cmp dword [r12 + r14], 0x65707974       // "type"
-        jne .p2_nxt
-        movzx eax, byte [r12 + r14 + 4]
-        cmp al, ' '
-        je .p2_t_sp
-        cmp al, 9
-        jne .p2_nxt
-    .p2_t_sp:
-        add r14, 5
-    .p2_t_findq:
-        cmp r14, r13
-        jae .p3_start
-        movzx eax, byte [r12 + r14]
-        cmp al, ' '
-        je .p2_t_fqn
-        cmp al, 9
-        je .p2_t_fqn
-        cmp al, '"'
-        je .p2_t_q
-        jmp .p2_lp
-    .p2_t_fqn:
-        add r14, 1
-        jmp .p2_t_findq
+        .p2_body:
+            pos += 1
+            tmp_s = 1                       // brace depth = 1
+        .p2_lp:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '{' then
+                tmp_s:32 += 1
+                pos += 1
+                goto .p2_lp
+            end
+            if t0:32 == '}' then
+                tmp_s:32 -= 1
+                pos += 1
+                if tmp_s:32 == 0 then
+                    goto .p3_start
+                end
+                goto .p2_lp
+            end
 
-    .p2_t_q:
-        add r14, 1
-        lea rdi, [r12 + r14]
-        xor rsi, rsi
-    .p2_tn_lp:
-        cmp r14, r13
-        jae .p3_start
-        cmp byte [r12 + r14], '"'
-        je .p2_tn_end
-        add rsi, 1
-        add r14, 1
-        jmp .p2_tn_lp
-    .p2_tn_end:
-        add r14, 1
-        call xkb_fnv1a                  // eax = type name hash
-        mov ecx, [rbx + XkbKeymap.type_cnt]
-        cmp ecx, XKB_MAX_TYPES
-        jae .p2_lp
-        imul edx, ecx, XkbType.SIZE
-        lea r8, [rbx + XkbKeymap.types + rdx]
-        mov [r8 + XkbType.name_hash], eax
-        mov byte [r8 + XkbType.mod_mask], 0
-        mov byte [r8 + XkbType.map_cnt], 0
-        mov [rsp + frame.cur_type_ptr], r8
-        add dword [rbx + XkbKeymap.type_cnt], 1
+            // Match `type` followed by whitespace and `"` at depth 1
+            if tmp_s:32 ~= 1 then
+                pos += 1
+                goto .p2_lp
+            end
+            a4 = pos
+            a4 += 6
+            if a4 >=u tlen then
+                goto .p3_start
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem32[a4]
+            movi @t1, 0x65707974            // "type"
+            if t0:32 ~= t1:32 then
+                pos += 1
+                goto .p2_lp
+            end
+            t0 = mem8[a4 + 4]
+            if t0:32 ~= ' ' then
+                if t0:32 ~= 9 then
+                    pos += 1
+                    goto .p2_lp
+                end
+            end
+            pos += 5
+        .p2_t_findq:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ' ' then
+                pos += 1
+                goto .p2_t_findq
+            end
+            if t0:32 == 9 then
+                pos += 1
+                goto .p2_t_findq
+            end
+            if t0:32 ~= '"' then
+                goto .p2_lp
+            end
 
-        // Find '{' of this type block
-    .p2_tob:
-        cmp r14, r13
-        jae .p3_start
-        cmp byte [r12 + r14], '{'
-        je .p2_tbody
-        add r14, 1
-        jmp .p2_tob
+            pos += 1
+            a0 = txt
+            a0 += pos
+            a1 = 0
+        .p2_tn_lp:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '"' then
+                goto .p2_tn_end
+            end
+            a1 += 1
+            pos += 1
+            goto .p2_tn_lp
+        .p2_tn_end:
+            pos += 1
+            invoke xkb_fnv1a                // res = type name hash
+            a5:32 = res:32
+            a3 = mem32[km + XkbKeymap.type_cnt]
+            if a3:32 >=u XKB_MAX_TYPES then
+                goto .p2_lp
+            end
+            t0 = XkbType.SIZE
+            a2:32 = a3:32
+            a2:32 *= t0:32
+            a4 = XkbKeymap.types
+            a4 += km
+            a4 += a2
+            mem32[a4 + XkbType.name_hash] = a5
+            t0 = 0
+            mem8[a4 + XkbType.mod_mask] = t0
+            mem8[a4 + XkbType.map_cnt] = t0
+            mem64[stack + frame.cur_type_ptr] = a4
+            a3:32 += 1
+            mem32[km + XkbKeymap.type_cnt] = a3
 
-    .p2_tbody:
-        add r14, 1
-    .p2_tlp:
-        cmp r14, r13
-        jae .p3_start
-        movzx eax, byte [r12 + r14]
-        cmp al, '}'
-        je .p2_tdone
-        // Check "modifiers" (9 chars)
-        lea rax, [r14 + 9]
-        cmp rax, r13
-        jae .p2_chk_map
-        cmp dword [r12 + r14], 0x69646F6D       // "modi"
-        jne .p2_chk_map
-        cmp dword [r12 + r14 + 4], 0x72656966   // "fier"
-        jne .p2_chk_map
-        add r14, 9
-    .p2_meq:
-        cmp r14, r13
-        jae .p3_start
-        cmp byte [r12 + r14], '='
-        je .p2_mlist
-        add r14, 1
-        jmp .p2_meq
-    .p2_mlist:
-        add r14, 1
-    .p2_m_tok:
-        cmp r14, r13
-        jae .p3_start
-        movzx eax, byte [r12 + r14]
-        cmp al, ';'
-        je .p2_tnxt
-        cmp al, ' '
-        je .p2_m_sk
-        cmp al, '+'
-        je .p2_m_sk
-        cmp al, 9
-        je .p2_m_sk
-        lea rdi, [r12 + r14]
-        xor rsi, rsi
-    .p2_m_id:
-        cmp r14, r13
-        jae .p2_m_eval
-        movzx eax, byte [r12 + r14]
-        cmp al, '0'
-        jb .p2_m_eval
-        cmp al, 'z'
-        ja .p2_m_eval
-        add rsi, 1
-        add r14, 1
-        jmp .p2_m_id
-    .p2_m_eval:
-        test rsi, rsi
-        jz .p2_m_sk
-        call xkb_mod_name_bit
-        mov r8, [rsp + frame.cur_type_ptr]
-        or [r8 + XkbType.mod_mask], al
-        jmp .p2_m_tok
-    .p2_m_sk:
-        add r14, 1
-        jmp .p2_m_tok
+            // Find '{' of this type block
+        .p2_tob:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '{' then
+                goto .p2_tbody
+            end
+            pos += 1
+            goto .p2_tob
 
-    .p2_chk_map:
-        // Check "map[" (4 chars)
-        lea rax, [r14 + 4]
-        cmp rax, r13
-        jae .p2_tnxt
-        cmp dword [r12 + r14], 0x5B70616D       // "map["
-        jne .p2_tnxt
-        add r14, 4
-        mov dword [rsp + frame.cur_combo], 0
-    .p2_map_tok:
-        cmp r14, r13
-        jae .p3_start
-        movzx eax, byte [r12 + r14]
-        cmp al, ']'
-        je .p2_map_lvl
-        cmp al, ' '
-        je .p2_map_sk
-        cmp al, '+'
-        je .p2_map_sk
-        cmp al, 9
-        je .p2_map_sk
-        lea rdi, [r12 + r14]
-        xor rsi, rsi
-    .p2_map_id:
-        cmp r14, r13
-        jae .p2_map_ev
-        movzx eax, byte [r12 + r14]
-        cmp al, '0'
-        jb .p2_map_ev
-        cmp al, 'z'
-        ja .p2_map_ev
-        add rsi, 1
-        add r14, 1
-        jmp .p2_map_id
-    .p2_map_ev:
-        test rsi, rsi
-        jz .p2_map_sk
-        call xkb_mod_name_bit
-        or [rsp + frame.cur_combo], eax
-        jmp .p2_map_tok
-    .p2_map_sk:
-        add r14, 1
-        jmp .p2_map_tok
+        .p2_tbody:
+            pos += 1
+        .p2_tlp:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '}' then
+                pos += 1
+                goto .p2_lp
+            end
+            // Check "modifiers" (9 chars)
+            a4 = pos
+            a4 += 9
+            if a4 >=u tlen then
+                goto .p2_chk_map
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem32[a4]
+            movi @t1, 0x69646F6D            // "modi"
+            if t0:32 ~= t1:32 then
+                goto .p2_chk_map
+            end
+            t0 = mem32[a4 + 4]
+            movi @t1, 0x72656966            // "fier"
+            if t0:32 ~= t1:32 then
+                goto .p2_chk_map
+            end
+            pos += 9
+        .p2_meq:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '=' then
+                goto .p2_mlist
+            end
+            pos += 1
+            goto .p2_meq
+        .p2_mlist:
+            pos += 1
+        .p2_m_tok:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ';' then
+                pos += 1
+                goto .p2_tlp
+            end
+            if t0:32 == ' ' then
+                pos += 1
+                goto .p2_m_tok
+            end
+            if t0:32 == '+' then
+                pos += 1
+                goto .p2_m_tok
+            end
+            if t0:32 == 9 then
+                pos += 1
+                goto .p2_m_tok
+            end
+            a0 = txt
+            a0 += pos
+            a1 = 0
+        .p2_m_id:
+            if pos >=u tlen then
+                goto .p2_m_eval
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 <u '0' then
+                goto .p2_m_eval
+            end
+            if t0:32 >u 'z' then
+                goto .p2_m_eval
+            end
+            a1 += 1
+            pos += 1
+            goto .p2_m_id
+        .p2_m_eval:
+            if a1 == 0 then
+                pos += 1
+                goto .p2_m_tok
+            end
+            invoke xkb_mod_name_bit
+            t1:32 = res:32
+            a4 = mem64[stack + frame.cur_type_ptr]
+            t0 = mem8[a4 + XkbType.mod_mask]
+            t0:32 |= t1:32
+            mem8[a4 + XkbType.mod_mask] = t0
+            goto .p2_m_tok
 
-    .p2_map_lvl:
-        // Scan forward to "Level<1..4>" OR bare "<1..4>" after '=' before ';'
-    .p2_lvl_sc:
-        cmp r14, r13
-        jae .p3_start
-        movzx eax, byte [r12 + r14]
-        cmp al, ';'
-        je .p2_tnxt
-        cmp al, '1'
-        jb .p2_chk_L
-        cmp al, '4'
-        jbe .p2_got_lvl
-    .p2_chk_L:
-        cmp al, 'L'
-        jne .p2_lvl_n
-        lea rax, [r14 + 5]
-        cmp rax, r13
-        jae .p2_tnxt
-        cmp dword [r12 + r14 + 1], 0x6C657665   // "evel"
-        jne .p2_lvl_n
-        movzx eax, byte [r12 + r14 + 5]
-        cmp al, '1'
-        jb .p2_lvl_n
-        cmp al, '4'
-        ja .p2_lvl_n
-        add r14, 5
-    .p2_got_lvl:
-        sub al, '1'                     // 0-based level 0..3
-        mov r8, [rsp + frame.cur_type_ptr]
-        movzx ecx, byte [r8 + XkbType.map_cnt]
-        cmp ecx, XKB_MAX_MAP_ENTS
-        jae .p2_lvl_n
-        mov r9b, byte [rsp + frame.cur_combo]
-        mov [r8 + XkbType.map_mods + rcx], r9b
-        mov [r8 + XkbType.map_lvl + rcx], al
-        add ecx, 1
-        mov [r8 + XkbType.map_cnt], cl
-        add r14, 1
-        jmp .p2_tlp
-    .p2_lvl_n:
-        add r14, 1
-        jmp .p2_lvl_sc
+        .p2_chk_map:
+            // Check "map[" (4 chars)
+            a4 = pos
+            a4 += 4
+            if a4 >=u tlen then
+                pos += 1
+                goto .p2_tlp
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem32[a4]
+            movi @t1, 0x5B70616D            // "map["
+            if t0:32 ~= t1:32 then
+                pos += 1
+                goto .p2_tlp
+            end
+            pos += 4
+            t0 = 0
+            mem32[stack + frame.cur_combo] = t0
+        .p2_map_tok:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ']' then
+                goto .p2_map_lvl
+            end
+            if t0:32 == ' ' then
+                pos += 1
+                goto .p2_map_tok
+            end
+            if t0:32 == '+' then
+                pos += 1
+                goto .p2_map_tok
+            end
+            if t0:32 == 9 then
+                pos += 1
+                goto .p2_map_tok
+            end
+            a0 = txt
+            a0 += pos
+            a1 = 0
+        .p2_map_id:
+            if pos >=u tlen then
+                goto .p2_map_ev
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 <u '0' then
+                goto .p2_map_ev
+            end
+            if t0:32 >u 'z' then
+                goto .p2_map_ev
+            end
+            a1 += 1
+            pos += 1
+            goto .p2_map_id
+        .p2_map_ev:
+            if a1 == 0 then
+                pos += 1
+                goto .p2_map_tok
+            end
+            invoke xkb_mod_name_bit
+            t1:32 = res:32
+            t0 = mem32[stack + frame.cur_combo]
+            t0:32 |= t1:32
+            mem32[stack + frame.cur_combo] = t0
+            goto .p2_map_tok
 
-    .p2_tnxt:
-        add r14, 1
-        jmp .p2_tlp
-    .p2_tdone:
-        add r14, 1
-        jmp .p2_lp
+        .p2_map_lvl:
+            // Scan forward to "Level<1..4>" OR bare "<1..4>" after '=' before ';'
+        .p2_lvl_sc:
+            if pos >=u tlen then
+                goto .p3_start
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ';' then
+                pos += 1
+                goto .p2_tlp
+            end
+            if t0:32 >=u '1' then
+                if t0:32 <=u '4' then
+                    goto .p2_got_lvl
+                end
+            end
+            if t0:32 == 'L' then
+                a4 = pos
+                a4 += 5
+                if a4 >=u tlen then
+                    pos += 1
+                    goto .p2_tlp
+                end
+                a4 = txt
+                a4 += pos
+                t0 = mem32[a4 + 1]
+                movi @t1, 0x6C657665        // "evel"
+                if t0:32 == t1:32 then
+                    t0 = mem8[a4 + 5]
+                    if t0:32 >=u '1' then
+                        if t0:32 <=u '4' then
+                            pos += 5
+                            goto .p2_got_lvl
+                        end
+                    end
+                end
+            end
+            pos += 1
+            goto .p2_lvl_sc
+        .p2_got_lvl:
+            t0:32 -= '1'                    // 0-based level 0..3
+            a4 = mem64[stack + frame.cur_type_ptr]
+            a3 = mem8[a4 + XkbType.map_cnt]
+            if a3:32 >=u XKB_MAX_MAP_ENTS then
+                pos += 1
+                goto .p2_lvl_sc
+            end
+            a5 = mem8[stack + frame.cur_combo]
+            a2 = a4
+            a2 += XkbType.map_mods
+            mem8[a2 + a3] = a5
+            a2 = a4
+            a2 += XkbType.map_lvl
+            mem8[a2 + a3] = t0
+            a3:32 += 1
+            mem8[a4 + XkbType.map_cnt] = a3
+            pos += 1
+            goto .p2_tlp
 
-    .p2_nxt:
-        add r14, 1
-        jmp .p2_lp
+            // ============================================================
+            // PASS 3: Scan xkb_symbols for `key <NAME> { ... }` and `modifier_map`
+            // ============================================================
+        .p3_start:
+            pos = 0
+        .p3_find:
+            a4 = pos
+            a4 += 11
+            if a4 >=u tlen then
+                goto .done
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem32[a4]
+            movi @t1, 0x5F626B78            // "xkb_"
+            if t0:32 == t1:32 then
+                t0 = mem32[a4 + 4]
+                movi @t1, 0x626D7973        // "symb"
+                if t0:32 == t1:32 then
+                    goto .p3_in_sec
+                end
+            end
+            pos += 1
+            goto .p3_find
 
-        // ============================================================
-        // PASS 3: Scan xkb_symbols for `key <NAME> { ... }` and `modifier_map`
-        // ============================================================
-    .p3_start:
-        xor r14, r14
-    .p3_find:
-        lea rax, [r14 + 11]
-        cmp rax, r13
-        jae .done
-        cmp dword [r12 + r14], 0x5F626B78       // "xkb_"
-        jne .p3_f_nxt
-        cmp dword [r12 + r14 + 4], 0x626D7973   // "symb"
-        je .p3_in_sec
-    .p3_f_nxt:
-        add r14, 1
-        jmp .p3_find
+        .p3_in_sec:
+        .p3_ob:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '{' then
+                goto .p3_body
+            end
+            pos += 1
+            goto .p3_ob
 
-    .p3_in_sec:
-    .p3_ob:
-        cmp r14, r13
-        jae .done
-        cmp byte [r12 + r14], '{'
-        je .p3_body
-        add r14, 1
-        jmp .p3_ob
+        .p3_body:
+            pos += 1
+        .p3_lp:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '}' then
+                goto .done
+            end
 
-    .p3_body:
-        add r14, 1
-    .p3_lp:
-        cmp r14, r13
-        jae .done
-        movzx eax, byte [r12 + r14]
-        cmp al, '}'
-        je .done
+            // Check `key` followed by space/tab (and not mid-identifier)
+            a4 = pos
+            a4 += 5
+            if a4 >=u tlen then
+                goto .done
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem8[a4]
+            if t0:32 ~= 'k' then
+                goto .p3_chk_mm
+            end
+            t0 = mem8[a4 + 1]
+            if t0:32 ~= 'e' then
+                goto .p3_chk_mm
+            end
+            t0 = mem8[a4 + 2]
+            if t0:32 ~= 'y' then
+                goto .p3_chk_mm
+            end
+            t0 = mem8[a4 + 3]
+            if t0:32 ~= ' ' then
+                if t0:32 ~= 9 then
+                    goto .p3_chk_mm
+                end
+            end
+            if pos ~= 0 then
+                a4 -= 1
+                t0 = mem8[a4]
+                if t0:32 == '_' then
+                    pos += 1
+                    goto .p3_lp
+                end
+                if t0:32 >=u 'a' then
+                    if t0:32 <=u 'z' then
+                        pos += 1
+                        goto .p3_lp
+                    end
+                end
+            end
+            pos += 4
+            // Skip whitespace to '<'
+        .p3_k_sp:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ' ' then
+                pos += 1
+                goto .p3_k_sp
+            end
+            if t0:32 == 9 then
+                pos += 1
+                goto .p3_k_sp
+            end
+            if t0:32 ~= '<' then
+                goto .p3_lp
+            end
 
-        // Check `key` followed by space/tab (and not mid-identifier)
-        lea rax, [r14 + 5]
-        cmp rax, r13
-        jae .done
-        cmp byte [r12 + r14], 'k'
-        jne .p3_chk_mm
-        cmp byte [r12 + r14 + 1], 'e'
-        jne .p3_chk_mm
-        cmp byte [r12 + r14 + 2], 'y'
-        jne .p3_chk_mm
-        movzx eax, byte [r12 + r14 + 3]
-        cmp al, ' '
-        je .p3_k_prev
-        cmp al, 9
-        jne .p3_chk_mm
-    .p3_k_prev:
-        test r14, r14
-        jz .p3_k_ok
-        movzx eax, byte [r12 + r14 - 1]
-        cmp al, '_'
-        je .p3_nxt
-        cmp al, 'a'
-        jb .p3_k_ok
-        cmp al, 'z'
-        jbe .p3_nxt
-    .p3_k_ok:
-        add r14, 4
-        // Skip whitespace to '<'
-    .p3_k_sp:
-        cmp r14, r13
-        jae .done
-        movzx eax, byte [r12 + r14]
-        cmp al, ' '
-        je .p3_k_spn
-        cmp al, 9
-        je .p3_k_spn
-        cmp al, '<'
-        jne .p3_lp
-        jmp .p3_k_tag
-    .p3_k_spn:
-        add r14, 1
-        jmp .p3_k_sp
+            // Hash chars inside <NAME> into tmp_s
+            pos += 1
+            a0 = txt
+            a0 += pos
+            a1 = 0
+        .p3_kt_lp:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '>' then
+                goto .p3_kt_end
+            end
+            a1 += 1
+            pos += 1
+            goto .p3_kt_lp
+        .p3_kt_end:
+            pos += 1
+            if a1 == 0 then
+                goto .p3_skip_kblock
+            end
+            invoke xkb_fnv1a
+            tmp_s:32 = res:32
 
-    .p3_k_tag:
-        // Hash chars inside <NAME> into r15d
-        add r14, 1
-        lea rdi, [r12 + r14]
-        xor rsi, rsi
-    .p3_kt_lp:
-        cmp r14, r13
-        jae .done
-        cmp byte [r12 + r14], '>'
-        je .p3_kt_end
-        add rsi, 1
-        add r14, 1
-        jmp .p3_kt_lp
-    .p3_kt_end:
-        add r14, 1
-        test rsi, rsi
-        jz .p3_skip_kblock
-        call xkb_fnv1a
-        mov r15d, eax
+            // Resolve tmp_s hash -> evdev via kc_hash[0..255]
+            a4 = km
+            a4 += XkbKeymap.kc_hash
+            a3 = 0
+        .p3_res_lp:
+            if a3:32 >=u XKB_MAX_KEYS then
+                goto .p3_skip_kblock
+            end
+            t0 = mem32[a4 + a3 * 4]
+            if t0:32 == tmp_s:32 then
+                goto .p3_res_hit
+            end
+            a3:32 += 1
+            goto .p3_res_lp
+        .p3_res_hit:
+            mem32[stack + frame.cur_ev] = a3
+            t0 = 0
+            mem32[stack + frame.cur_grp] = t0
 
-        // Resolve r15d hash -> evdev via kc_hash[0..255]
-        xor ecx, ecx
-    .p3_res_lp:
-        cmp ecx, XKB_MAX_KEYS
-        jae .p3_skip_kblock
-        cmp [rbx + XkbKeymap.kc_hash + rcx * 4], r15d
-        je .p3_res_hit
-        add ecx, 1
-        jmp .p3_res_lp
-    .p3_res_hit:
-        mov [rsp + frame.cur_ev], ecx
-        mov dword [rsp + frame.cur_grp], 0
+            // Find '{' of key block
+        .p3_kob:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '{' then
+                goto .p3_kbody
+            end
+            pos += 1
+            goto .p3_kob
 
-        // Find '{' of key block
-    .p3_kob:
-        cmp r14, r13
-        jae .done
-        cmp byte [r12 + r14], '{'
-        je .p3_kbody
-        add r14, 1
-        jmp .p3_kob
+        .p3_kbody:
+            pos += 1
+        .p3_klp:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '}' then
+                goto .p3_kdone
+            end
 
-    .p3_kbody:
-        add r14, 1
-    .p3_klp:
-        cmp r14, r13
-        jae .done
-        movzx eax, byte [r12 + r14]
-        cmp al, '}'
-        je .p3_kdone
+            // Check `type` (for type="NAME" or type[GroupN]="NAME")
+            a4 = pos
+            a4 += 5
+            if a4 >=u tlen then
+                goto .p3_chk_lb
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem32[a4]
+            movi @t1, 0x65707974            // "type"
+            if t0:32 ~= t1:32 then
+                goto .p3_chk_grp
+            end
+            pos += 4
+            t0 = 0
+            mem32[stack + frame.cur_grp] = t0
+            mem32[stack + frame.type_has_grp] = t0
+            t0 = mem8[txt + pos]
+            if t0:32 == '[' then
+                t0 = 1
+                mem32[stack + frame.type_has_grp] = t0
+            .p3_tg_lp:
+                if pos >=u tlen then
+                    goto .done
+                end
+                t0 = mem8[txt + pos]
+                if t0:32 == ']' then
+                    goto .p3_t_q
+                end
+                if t0:32 >=u '1' then
+                    if t0:32 <=u '2' then
+                        t0:32 -= '1'
+                        mem32[stack + frame.cur_grp] = t0
+                    end
+                end
+                pos += 1
+                goto .p3_tg_lp
+            end
+        .p3_t_q:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '"' then
+                goto .p3_t_name
+            end
+            if t0:32 == '}' then
+                goto .p3_kdone
+            end
+            pos += 1
+            goto .p3_t_q
+        .p3_t_name:
+            pos += 1
+            a0 = txt
+            a0 += pos
+            a1 = 0
+        .p3_tn_lp:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '"' then
+                goto .p3_tn_done
+            end
+            a1 += 1
+            pos += 1
+            goto .p3_tn_lp
+        .p3_tn_done:
+            pos += 1
+            invoke xkb_fnv1a                // res = type name hash
+            a5:32 = res:32
+            a3 = 0
+            a2 = mem32[km + XkbKeymap.type_cnt]
+            t1 = XkbType.SIZE
+        .p3_tf_lp:
+            if a3:32 >=u a2:32 then
+                goto .p3_klp
+            end
+            a4:32 = a3:32
+            a4:32 *= t1:32
+            t0 = XkbKeymap.types
+            a4 += t0
+            a4 += km
+            t0 = mem32[a4 + XkbType.name_hash]
+            if t0:32 == a5:32 then
+                goto .p3_tf_hit
+            end
+            a3:32 += 1
+            goto .p3_tf_lp
+        .p3_tf_hit:
+            a2 = mem32[stack + frame.cur_ev]
+            a2:32 <<= 1
+            a4 = km
+            a4 += XkbKeymap.key_type
+            t0 = mem32[stack + frame.type_has_grp]
+            if t0:32 == 0 then
+                // Unqualified `type = "NAME"` applies to both groups
+                mem8[a4 + a2] = a3
+                a2:32 += 1
+                mem8[a4 + a2] = a3
+                goto .p3_klp
+            end
+            t0 = mem32[stack + frame.cur_grp]
+            a2:32 += t0:32
+            mem8[a4 + a2] = a3
+            goto .p3_klp
 
-        // Check `type` (for type="NAME" or type[GroupN]="NAME")
-        lea rax, [r14 + 5]
-        cmp rax, r13
-        jae .p3_chk_lb
-        cmp dword [r12 + r14], 0x65707974       // "type"
-        jne .p3_chk_grp
-        add r14, 4
-        mov dword [rsp + frame.cur_grp], 0
-        mov dword [rsp + frame.type_has_grp], 0
-        cmp byte [r12 + r14], '['
-        jne .p3_t_q
-        mov dword [rsp + frame.type_has_grp], 1
-    .p3_tg_lp:
-        cmp r14, r13
-        jae .done
-        movzx eax, byte [r12 + r14]
-        cmp al, ']'
-        je .p3_t_q
-        cmp al, '1'
-        jb .p3_tg_n
-        cmp al, '2'
-        ja .p3_tg_n
-        sub al, '1'
-        mov [rsp + frame.cur_grp], eax
-    .p3_tg_n:
-        add r14, 1
-        jmp .p3_tg_lp
-    .p3_t_q:
-        cmp r14, r13
-        jae .done
-        cmp byte [r12 + r14], '"'
-        je .p3_t_name
-        cmp byte [r12 + r14], '}'
-        je .p3_kdone
-        add r14, 1
-        jmp .p3_t_q
-    .p3_t_name:
-        add r14, 1
-        lea rdi, [r12 + r14]
-        xor rsi, rsi
-    .p3_tn_lp:
-        cmp r14, r13
-        jae .done
-        cmp byte [r12 + r14], '"'
-        je .p3_tn_done
-        add rsi, 1
-        add r14, 1
-        jmp .p3_tn_lp
-    .p3_tn_done:
-        add r14, 1
-        call xkb_fnv1a                  // eax = type name hash
-        xor ecx, ecx
-    .p3_tf_lp:
-        cmp ecx, [rbx + XkbKeymap.type_cnt]
-        jae .p3_klp
-        imul edx, ecx, XkbType.SIZE
-        cmp [rbx + XkbKeymap.types + rdx + XkbType.name_hash], eax
-        je .p3_tf_hit
-        add ecx, 1
-        jmp .p3_tf_lp
-    .p3_tf_hit:
-        mov edx, [rsp + frame.cur_ev]
-        shl edx, 1
-        cmp dword [rsp + frame.type_has_grp], 0
-        jne .p3_tf_one
-        // Unqualified `type = "NAME"` applies to both groups
-        mov [rbx + XkbKeymap.key_type + rdx], cl
-        mov [rbx + XkbKeymap.key_type + rdx + 1], cl
-        jmp .p3_klp
-    .p3_tf_one:
-        add edx, [rsp + frame.cur_grp]
-        mov [rbx + XkbKeymap.key_type + rdx], cl
-        jmp .p3_klp
+        .p3_chk_grp:
+            // Check `symbols[GroupN]` -> set cur_grp
+            a4 = pos
+            a4 += 14
+            if a4 >=u tlen then
+                goto .p3_chk_lb
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem32[a4]
+            movi @t1, 0x626D7973            // "symb"
+            if t0:32 ~= t1:32 then
+                goto .p3_chk_lb
+            end
+            pos += 7
+            t0 = 0
+            mem32[stack + frame.cur_grp] = t0
+        .p3_sg_lp:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ']' then
+                pos += 1
+                goto .p3_klp
+            end
+            if t0:32 >=u '1' then
+                if t0:32 <=u '4' then
+                    t0:32 -= '1'
+                    mem32[stack + frame.cur_grp] = t0
+                end
+            end
+            pos += 1
+            goto .p3_sg_lp
 
-    .p3_chk_grp:
-        // Check `symbols[GroupN]` -> set cur_grp
-        lea rax, [r14 + 14]
-        cmp rax, r13
-        jae .p3_chk_lb
-        cmp dword [r12 + r14], 0x626D7973       // "symb"
-        jne .p3_chk_lb
-        add r14, 7
-        mov dword [rsp + frame.cur_grp], 0
-    .p3_sg_lp:
-        cmp r14, r13
-        jae .done
-        movzx eax, byte [r12 + r14]
-        cmp al, ']'
-        je .p3_sg_end
-        cmp al, '1'
-        jb .p3_sg_n
-        cmp al, '4'
-        ja .p3_sg_n
-        sub al, '1'
-        mov [rsp + frame.cur_grp], eax
-    .p3_sg_n:
-        add r14, 1
-        jmp .p3_sg_lp
-    .p3_sg_end:
-        add r14, 1
-        jmp .p3_klp
+        .p3_chk_lb:
+            // `[ sym0, sym1, sym2, sym3 ]` -> parse keysym list for cur_grp
+            t0 = mem8[txt + pos]
+            if t0:32 ~= '[' then
+                pos += 1
+                goto .p3_klp
+            end
+            pos += 1
+            t0 = 0
+            mem32[stack + frame.cur_lvl] = t0
+        .p3_sym_lp:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ']' then
+                pos += 1
+                t0 = mem32[stack + frame.cur_grp]
+                t0:32 += 1
+                mem32[stack + frame.cur_grp] = t0
+                goto .p3_klp
+            end
+            if t0:32 == '}' then
+                goto .p3_kdone
+            end
+            if t0:32 == ',' then
+                t0 = mem32[stack + frame.cur_lvl]
+                t0:32 += 1
+                mem32[stack + frame.cur_lvl] = t0
+                pos += 1
+                goto .p3_sym_lp
+            end
+            if t0:32 == ' ' then
+                pos += 1
+                goto .p3_sym_lp
+            end
+            if t0:32 == 9 then
+                pos += 1
+                goto .p3_sym_lp
+            end
+            if t0:32 == 10 then
+                pos += 1
+                goto .p3_sym_lp
+            end
+            if t0:32 == 13 then
+                pos += 1
+                goto .p3_sym_lp
+            end
+            // Read keysym identifier token
+            a0 = txt
+            a0 += pos
+            a1 = 0
+        .p3_sym_id:
+            if pos >=u tlen then
+                goto .p3_sym_eval
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ',' then
+                goto .p3_sym_eval
+            end
+            if t0:32 == ']' then
+                goto .p3_sym_eval
+            end
+            if t0:32 == ' ' then
+                goto .p3_sym_eval
+            end
+            if t0:32 == 9 then
+                goto .p3_sym_eval
+            end
+            if t0:32 == 10 then
+                goto .p3_sym_eval
+            end
+            if t0:32 == 13 then
+                goto .p3_sym_eval
+            end
+            a1 += 1
+            pos += 1
+            goto .p3_sym_id
+        .p3_sym_eval:
+            a3 = mem32[stack + frame.cur_grp]
+            if a3:32 >=u XKB_MAX_GROUPS then
+                goto .p3_sym_lp
+            end
+            a2 = mem32[stack + frame.cur_lvl]
+            if a2:32 >=u XKB_MAX_LEVELS then
+                goto .p3_sym_lp
+            end
+            invoke xkb_keysym_to_sym
+            t1:32 = res:32
+            if t1:32 == 0 then
+                goto .p3_sym_lp
+            end
+            // Store at syms[(cur_ev * 8) + (cur_grp * 4) + cur_lvl]
+            a3 = mem32[stack + frame.cur_ev]
+            a3:32 <<= 3
+            a2 = mem32[stack + frame.cur_grp]
+            a2:32 <<= 2
+            a3:32 += a2:32
+            a2 = mem32[stack + frame.cur_lvl]
+            a3:32 += a2:32
+            a4 = km
+            a4 += XkbKeymap.syms
+            mem32[a4 + a3 * 4] = t1
+            t0 = 1
+            mem32[km + XkbKeymap.valid] = t0
+            goto .p3_sym_lp
 
-    .p3_chk_lb:
-        // `[ sym0, sym1, sym2, sym3 ]` -> parse keysym list for cur_grp
-        cmp byte [r12 + r14], '['
-        jne .p3_knxt
-        add r14, 1
-        mov dword [rsp + frame.cur_lvl], 0
-    .p3_sym_lp:
-        cmp r14, r13
-        jae .done
-        movzx eax, byte [r12 + r14]
-        cmp al, ']'
-        je .p3_sym_done
-        cmp al, '}'
-        je .p3_kdone
-        cmp al, ','
-        jne .p3_sym_sp
-        add dword [rsp + frame.cur_lvl], 1
-        add r14, 1
-        jmp .p3_sym_lp
-    .p3_sym_sp:
-        cmp al, ' '
-        je .p3_sym_sk
-        cmp al, 9
-        je .p3_sym_sk
-        cmp al, 10
-        je .p3_sym_sk
-        cmp al, 13
-        je .p3_sym_sk
-        // Read keysym identifier token
-        lea rdi, [r12 + r14]
-        xor rsi, rsi
-    .p3_sym_id:
-        cmp r14, r13
-        jae .p3_sym_eval
-        movzx eax, byte [r12 + r14]
-        cmp al, ','
-        je .p3_sym_eval
-        cmp al, ']'
-        je .p3_sym_eval
-        cmp al, ' '
-        je .p3_sym_eval
-        cmp al, 9
-        je .p3_sym_eval
-        cmp al, 10
-        je .p3_sym_eval
-        cmp al, 13
-        je .p3_sym_eval
-        add rsi, 1
-        add r14, 1
-        jmp .p3_sym_id
-    .p3_sym_eval:
-        mov ecx, [rsp + frame.cur_grp]
-        cmp ecx, XKB_MAX_GROUPS
-        jae .p3_sym_lp
-        mov edx, [rsp + frame.cur_lvl]
-        cmp edx, XKB_MAX_LEVELS
-        jae .p3_sym_lp
-        call xkb_keysym_to_sym
-        test eax, eax
-        jz .p3_sym_lp
-        // Store at syms[(cur_ev * 8) + (cur_grp * 4) + cur_lvl]
-        mov ecx, [rsp + frame.cur_ev]
-        shl ecx, 3
-        mov edx, [rsp + frame.cur_grp]
-        shl edx, 2
-        add ecx, edx
-        add ecx, [rsp + frame.cur_lvl]
-        mov [rbx + XkbKeymap.syms + rcx * 4], eax
-        mov dword [rbx + XkbKeymap.valid], 1
-        jmp .p3_sym_lp
-    .p3_sym_sk:
-        add r14, 1
-        jmp .p3_sym_lp
-    .p3_sym_done:
-        add r14, 1
-        add dword [rsp + frame.cur_grp], 1
-        jmp .p3_klp
+        .p3_kdone:
+            pos += 1
+            goto .p3_lp
 
-    .p3_knxt:
-        add r14, 1
-        jmp .p3_klp
-    .p3_kdone:
-        add r14, 1
-        jmp .p3_lp
+        .p3_skip_kblock:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '}' then
+                goto .p3_kdone
+            end
+            pos += 1
+            goto .p3_skip_kblock
 
-    .p3_skip_kblock:
-        cmp r14, r13
-        jae .done
-        cmp byte [r12 + r14], '}'
-        je .p3_kdone
-        add r14, 1
-        jmp .p3_skip_kblock
+        .p3_chk_mm:
+            // Check `modifier_map ` (13 chars)
+            a4 = pos
+            a4 += 13
+            if a4 >=u tlen then
+                pos += 1
+                goto .p3_lp
+            end
+            a4 = txt
+            a4 += pos
+            t0 = mem32[a4]
+            movi @t1, 0x69646F6D            // "modi"
+            if t0:32 ~= t1:32 then
+                pos += 1
+                goto .p3_lp
+            end
+            t0 = mem32[a4 + 8]
+            movi @t1, 0x70616D5F            // "_map"
+            if t0:32 ~= t1:32 then
+                pos += 1
+                goto .p3_lp
+            end
+            pos += 12
+        .p3_mm_sp:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ' ' then
+                pos += 1
+                goto .p3_mm_sp
+            end
+            if t0:32 == 9 then
+                pos += 1
+                goto .p3_mm_sp
+            end
+            a0 = txt
+            a0 += pos
+            a1 = 0
+        .p3_mm_id:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == ' ' then
+                goto .p3_mm_ev
+            end
+            if t0:32 == 9 then
+                goto .p3_mm_ev
+            end
+            if t0:32 == '{' then
+                goto .p3_mm_ev
+            end
+            a1 += 1
+            pos += 1
+            goto .p3_mm_id
+        .p3_mm_ev:
+            if a1 == 0 then
+                pos += 1
+                goto .p3_mm_lp
+            end
+            invoke xkb_mod_name_bit
+            t0:32 = res:32
+            mem32[stack + frame.cur_mod] = t0
+        .p3_mm_lp:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '}' then
+                goto .p3_kdone
+            end
+            if t0:32 ~= '<' then
+                pos += 1
+                goto .p3_mm_lp
+            end
+            pos += 1
+            a0 = txt
+            a0 += pos
+            a1 = 0
+        .p3_mm_t:
+            if pos >=u tlen then
+                goto .done
+            end
+            t0 = mem8[txt + pos]
+            if t0:32 == '>' then
+                goto .p3_mm_te
+            end
+            a1 += 1
+            pos += 1
+            goto .p3_mm_t
+        .p3_mm_te:
+            pos += 1
+            if a1 == 0 then
+                goto .p3_mm_lp
+            end
+            invoke xkb_fnv1a
+            tmp_s:32 = res:32
+            a4 = km
+            a4 += XkbKeymap.kc_hash
+            a3 = 0
+        .p3_mm_res:
+            if a3:32 >=u XKB_MAX_KEYS then
+                goto .p3_mm_lp
+            end
+            t0 = mem32[a4 + a3 * 4]
+            if t0:32 == tmp_s:32 then
+                a4 = km
+                a4 += XkbKeymap.mod_map
+                t0 = mem8[a4 + a3]
+                t1 = mem32[stack + frame.cur_mod]
+                t0:32 |= t1:32
+                mem8[a4 + a3] = t0
+                goto .p3_mm_lp
+            end
+            a3:32 += 1
+            goto .p3_mm_res
 
-    .p3_chk_mm:
-        // Check `modifier_map ` (13 chars)
-        lea rax, [r14 + 13]
-        cmp rax, r13
-        jae .p3_nxt
-        cmp dword [r12 + r14], 0x69646F6D       // "modi"
-        jne .p3_nxt
-        cmp dword [r12 + r14 + 8], 0x70616D5F   // "_map"
-        jne .p3_nxt
-        add r14, 12
-    .p3_mm_sp:
-        cmp r14, r13
-        jae .done
-        movzx eax, byte [r12 + r14]
-        cmp al, ' '
-        je .p3_mm_spn
-        cmp al, 9
-        jne .p3_mm_name
-    .p3_mm_spn:
-        add r14, 1
-        jmp .p3_mm_sp
-    .p3_mm_name:
-        lea rdi, [r12 + r14]
-        xor rsi, rsi
-    .p3_mm_id:
-        cmp r14, r13
-        jae .done
-        movzx eax, byte [r12 + r14]
-        cmp al, ' '
-        je .p3_mm_ev
-        cmp al, 9
-        je .p3_mm_ev
-        cmp al, '{'
-        je .p3_mm_ev
-        add rsi, 1
-        add r14, 1
-        jmp .p3_mm_id
-    .p3_mm_ev:
-        test rsi, rsi
-        jz .p3_mm_n
-        call xkb_mod_name_bit
-        mov [rsp + frame.cur_mod], eax
-    .p3_mm_lp:
-        cmp r14, r13
-        jae .done
-        movzx eax, byte [r12 + r14]
-        cmp al, '}'
-        je .p3_kdone
-        cmp al, '<'
-        jne .p3_mm_n
-        add r14, 1
-        lea rdi, [r12 + r14]
-        xor rsi, rsi
-    .p3_mm_t:
-        cmp r14, r13
-        jae .done
-        cmp byte [r12 + r14], '>'
-        je .p3_mm_te
-        add rsi, 1
-        add r14, 1
-        jmp .p3_mm_t
-    .p3_mm_te:
-        add r14, 1
-        test rsi, rsi
-        jz .p3_mm_lp
-        call xkb_fnv1a
-        mov r15d, eax
-        xor ecx, ecx
-    .p3_mm_res:
-        cmp ecx, XKB_MAX_KEYS
-        jae .p3_mm_lp
-        cmp [rbx + XkbKeymap.kc_hash + rcx * 4], r15d
-        je .p3_mm_hit
-        add ecx, 1
-        jmp .p3_mm_res
-    .p3_mm_hit:
-        mov al, byte [rsp + frame.cur_mod]
-        or [rbx + XkbKeymap.mod_map + rcx], al
-        jmp .p3_mm_lp
-    .p3_mm_n:
-        add r14, 1
-        jmp .p3_mm_lp
-
-    .p3_nxt:
-        add r14, 1
-        jmp .p3_lp
-
-    .done:
-        mov eax, [rbx + XkbKeymap.valid]
-        jmp .ret
-    .fail:
-        xor eax, eax
-    .ret:
+        .done:
+            t0 = mem32[km + XkbKeymap.valid]
+            res:32 = t0:32
+            goto .ret
+        .fail:
+            res = 0
+        .ret:
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// xkb_lookup(rdi=XkbKeymap*, esi=evdev_u32, edx=raw_xkb_mods_u32, ecx=group_u32) -> eax=sym_u32
+// xkb_lookup(arg0=XkbKeymap*, arg1=evdev_u32, arg2=raw_xkb_mods_u32, arg3=group_u32) -> ret0=sym_u32
 // Returns:
 //   0                       if unmapped
 //   XKB_SP_FLAG | evdev     for special keys
@@ -1301,166 +1627,200 @@ xkb_compile:
 // ============================================================================
 align 16
 xkb_lookup:
-    cmp dword [rdi + XkbKeymap.valid], 0
-    je .zero
-    cmp esi, XKB_MAX_KEYS
-    jae .zero
-    and ecx, 1                          // group 0 or 1
+    do
+        let km @ abi.arg0, ev @ abi.arg1, mods @ abi.arg2, grp @ abi.arg3
+        let tmp @ abi.arg4, lvl @ abi.arg5, ptr @ abi.t0, base @ abi.t1
+        let res @ abi.ret0
 
-    // Compute base = evdev * 8 + grp * 4 in r11d
-    mov r11d, esi
-    shl r11d, 3
-    mov eax, ecx
-    shl eax, 2
-    add r11d, eax
+        tmp = mem32[km + XkbKeymap.valid]
+        if tmp:32 == 0 then
+            goto .zero
+        end
+        if ev:32 >=u XKB_MAX_KEYS then
+            goto .zero
+        end
+        grp:32 &= 1                         // group 0 or 1 (zero-extends grp)
+        ev:32 = ev:32                       // zero-extend ev
 
-    // Determine shift level from key_type[evdev*2 + grp]
-    mov eax, esi
-    shl eax, 1
-    add eax, ecx
-    movzx r8d, byte [rdi + XkbKeymap.key_type + rax]
-    xor r9d, r9d                        // default level = 0
-    cmp r8d, [rdi + XkbKeymap.type_cnt]
-    jae .auto_lvl
+        // Compute base = evdev * 8 + grp * 4
+        base:32 = ev:32
+        base:32 <<= 3
+        tmp:32 = grp:32
+        tmp:32 <<= 2
+        base:32 += tmp:32
 
-    // Use compiled XkbType
-    imul r8d, XkbType.SIZE
-    lea r10, [rdi + XkbKeymap.types + r8]
-    movzx eax, byte [r10 + XkbType.mod_mask]
-    and eax, edx                        // masked_mods = raw_mods & mod_mask
-    movzx r8d, byte [r10 + XkbType.map_cnt]
-    xor r9d, r9d
-.ml_lp:
-    cmp r9d, r8d
-    jae .lvl_zero
-    cmp byte [r10 + XkbType.map_mods + r9], al
-    je .ml_hit
-    add r9d, 1
-    jmp .ml_lp
-.ml_hit:
-    movzx r9d, byte [r10 + XkbType.map_lvl + r9]
-    jmp .fetch_sym
-.lvl_zero:
-    xor r9d, r9d
-    jmp .fetch_sym
+        // Determine shift level from key_type[evdev*2 + grp]
+        tmp:32 = ev:32
+        tmp:32 <<= 1
+        tmp:32 += grp:32
+        ptr = km
+        ptr += XkbKeymap.key_type
+        tmp = mem8[ptr + tmp]
+        lvl = 0                             // default level = 0
+        ptr = mem32[km + XkbKeymap.type_cnt]
+        if tmp:32 >=u ptr:32 then
+            goto .auto_lvl
+        end
 
-.auto_lvl:
-    // Smart auto-level fallback when no explicit xkb_type is attached:
-    //   - Shift selects level 1
-    //   - CapsLock (Lock) XORs level 1 ONLY for alphabetic base keys ('a'..'z', Latin-1 lowercase)
-    //   - AltGr (Mod5 / LevelThree) adds 2
-    test edx, XKB_MOD_SHIFT
-    jz .auto_chk_lock
-    mov r9d, 1
-.auto_chk_lock:
-    test edx, XKB_MOD_LOCK
-    jz .auto_chk_altgr
-    mov eax, [rdi + XkbKeymap.syms + r11 * 4]
-    cmp eax, 'a'
-    jb .auto_chk_altgr
-    cmp eax, 'z'
-    jbe .auto_toggle_lock
-    cmp eax, 0x00E0
-    jb .auto_chk_altgr
-    cmp eax, 0x00FE
-    ja .auto_chk_altgr
-    cmp eax, 0x00F7                     // division sign is not a letter
-    je .auto_chk_altgr
-.auto_toggle_lock:
-    xor r9d, 1
-.auto_chk_altgr:
-    test edx, XKB_MOD_MOD5
-    jz .fetch_sym
-    add r9d, 2
+        // Use compiled XkbType
+        ptr = XkbType.SIZE
+        tmp:32 *= ptr:32
+        ptr = XkbKeymap.types
+        ptr += km
+        ptr += tmp
+        ev = mem8[ptr + XkbType.mod_mask]
+        ev:32 &= mods:32                    // masked_mods = raw_mods & mod_mask
+        tmp = mem8[ptr + XkbType.map_cnt]
+        grp = ptr
+        grp += XkbType.map_mods
+        lvl = 0
+        while lvl:32 <u tmp:32 do
+            mods = mem8[grp + lvl]
+            if mods:32 == ev:32 then
+                grp = ptr
+                grp += XkbType.map_lvl
+                lvl = mem8[grp + lvl]
+                goto .fetch_sym
+            end
+            lvl:32 += 1
+        end
+        lvl = 0
+        goto .fetch_sym
 
-.fetch_sym:
-    cmp r9d, XKB_MAX_LEVELS
-    jae .fallback_l0
-    lea eax, [r11d + r9d]
-    mov eax, [rdi + XkbKeymap.syms + rax * 4]
-    test eax, eax
-    jnz .ret
-.fallback_l0:
-    mov eax, [rdi + XkbKeymap.syms + r11 * 4]
-    ret
+    .auto_lvl:
+        // Smart auto-level fallback when no explicit xkb_type is attached:
+        //   - Shift selects level 1
+        //   - CapsLock (Lock) XORs level 1 ONLY for alphabetic base keys ('a'..'z', Latin-1 lowercase)
+        //   - AltGr (Mod5 / LevelThree) adds 2
+        tmp:32 = mods:32
+        tmp:32 &= XKB_MOD_SHIFT
+        if tmp:32 ~= 0 then
+            lvl = 1
+        end
+        tmp:32 = mods:32
+        tmp:32 &= XKB_MOD_LOCK
+        if tmp:32 ~= 0 then
+            ptr = km
+            ptr += XkbKeymap.syms
+            ev = mem32[ptr + base * 4]
+            if ev:32 >=u 'a' then
+                if ev:32 <=u 'z' then
+                    lvl:32 ~= 1
+                elseif ev:32 >=u 0x00E0 then
+                    if ev:32 <=u 0x00FE then
+                        if ev:32 ~= 0x00F7 then // division sign is not a letter
+                            lvl:32 ~= 1
+                        end
+                    end
+                end
+            end
+        end
+        tmp:32 = mods:32
+        tmp:32 &= XKB_MOD_MOD5
+        if tmp:32 ~= 0 then
+            lvl:32 += 2
+        end
 
-.zero:
-    xor eax, eax
-.ret:
-    ret
+    .fetch_sym:
+        ptr = km
+        ptr += XkbKeymap.syms
+        if lvl:32 <u XKB_MAX_LEVELS then
+            tmp:32 = base:32
+            tmp:32 += lvl:32
+            ev = mem32[ptr + tmp * 4]
+            if ev:32 ~= 0 then
+                res:32 = ev:32
+                ret
+            end
+        end
+        ev = mem32[ptr + base * 4]
+        res:32 = ev:32
+        ret
+
+    .zero:
+        res = 0
+        ret
+    end
 
 // ============================================================================
-// xkb_sym_to_canon_evdev(edi=base_sym_u32) -> eax=canon_evdev_u32
+// xkb_sym_to_canon_evdev(arg0=base_sym_u32) -> ret0=canon_evdev_u32
 // Maps base keysym to canonical Linux QWERTY evdev code for layout-independent
 // shortcuts (wtype, QWERTY, AZERTY, Dvorak, Colemak). Returns 0 if unmapped.
 // ============================================================================
 align 16
 xkb_sym_to_canon_evdev:
-    // Special key: XKB_SP_FLAG | ev -> ev
-    test edi, XKB_SP_FLAG
-    jz .chk_alpha
-    mov eax, edi
-    and eax, 0xFF
-    ret
+    do
+        let sym @ abi.arg0, tbl @ abi.arg1, tmp @ abi.arg2
+        let res @ abi.ret0
 
-.chk_alpha:
-    // Ignore modifier-only or non-ASCII
-    cmp edi, 0x7F
-    ja .zero
-    mov eax, edi
-    // Fold 'A'..'Z' -> 'a'..'z'
-    cmp eax, 'A'
-    jb .chk_digits
-    cmp eax, 'Z'
-    ja .chk_lower
-    add eax, 32
-.chk_lower:
-    cmp eax, 'a'
-    jb .chk_punct
-    cmp eax, 'z'
-    ja .zero
-    sub eax, 'a'
-    lea rcx, [rel xkb_alpha_evdev_tbl]
-    movzx eax, byte [rcx + rax]
-    ret
+        // Special key: XKB_SP_FLAG | ev -> ev
+        tmp:32 = sym:32
+        tmp:32 &= XKB_SP_FLAG
+        if tmp:32 ~= 0 then
+            tmp:32 = sym:32
+            tmp:32 &= 0xFF
+            res:32 = tmp:32
+            ret
+        end
 
-.chk_digits:
-    cmp eax, '1'
-    jb .chk_punct
-    cmp eax, '9'
-    ja .chk_punct
-    sub eax, '1' - 2                    // '1'..'9' -> 2..10
-    ret
+        // Ignore modifier-only or non-ASCII
+        if sym:32 >u 0x7F then
+            res = 0
+            ret
+        end
 
-.chk_punct:
-    cmp eax, '0'
-    je .is_0
-    cmp eax, '-'
-    je .is_minus
-    cmp eax, '='
-    je .is_equal
-    cmp eax, '['
-    je .is_lbrack
-    cmp eax, ']'
-    je .is_rbrack
-.zero:
-    xor eax, eax
-    ret
-.is_0:
-    mov eax, 11
-    ret
-.is_minus:
-    mov eax, 12
-    ret
-.is_equal:
-    mov eax, 13
-    ret
-.is_lbrack:
-    mov eax, 26
-    ret
-.is_rbrack:
-    mov eax, 27
-    ret
+        tmp:32 = sym:32
+        // Fold 'A'..'Z' -> 'a'..'z'
+        if tmp:32 >=u 'A' then
+            if tmp:32 <=u 'Z' then
+                tmp:32 += 32
+            end
+        end
+
+        if tmp:32 >=u 'a' then
+            if tmp:32 <=u 'z' then
+                tmp:32 -= 'a'
+                addr.near @tbl, xkb_alpha_evdev_tbl
+                tmp = mem8[tbl + tmp]
+                res:32 = tmp:32
+                ret
+            end
+            res = 0
+            ret
+        end
+
+        if tmp:32 >=u '1' then
+            if tmp:32 <=u '9' then
+                tmp:32 -= 47                // '1' - 2: '1'..'9' -> 2..10
+                res:32 = tmp:32
+                ret
+            end
+        end
+
+        if tmp:32 == '0' then
+            res = 11
+            ret
+        end
+        if tmp:32 == '-' then
+            res = 12
+            ret
+        end
+        if tmp:32 == '=' then
+            res = 13
+            ret
+        end
+        if tmp:32 == '[' then
+            res = 26
+            ret
+        end
+        if tmp:32 == ']' then
+            res = 27
+            ret
+        end
+
+        res = 0
+        ret
+    end
 
 // ============================================================================
 // Read-Only Lookup Tables (in region text)
