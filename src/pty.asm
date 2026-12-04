@@ -1,8 +1,11 @@
-// src/pty.asm — Layer 2: Linux PTY Lifecycle, Non-Blocking I/O & Child Process Control
+// src/pty.asm — Layer 2: Dual-Arch Portable Linux PTY Lifecycle, Non-Blocking I/O & Child Process Control
 // Dependencies: Layer 0 (abi.asm), Layer 1 (linux.asm)
-// All public routines use SysV AMD64 ABI and have machine-checkable contracts.
+// Targets: aapcs64 (AArch64 Linux) & sysv_x64 (x86-64 Linux).
+// All 9 routines have machine-checkable portable contracts.
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 import "linux.asm" as linux
@@ -39,77 +42,77 @@ assert Pty.tx_len == 28
 assert Pty.tx_buf == 32
 
 // ============================================================================
-// Machine-Checkable Contracts
+// Machine-Checkable Portable Contracts (9 routines)
 // ============================================================================
 
 contract pty_u32_to_dec
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rdi, r8, r9, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract pty_has_prefix
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdi, rsi, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 
 contract pty_spawn
-    inputs    rdi, rsi, rdx, rcx, r8, r9
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 2400
     stack_net 0
 end
 
 contract pty_resize
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
     stack_max 64
     stack_net 0
 end
 
 contract pty_queue_write
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
-    stack_max 64
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 96
     stack_net 0
 end
 
 contract pty_flush_tx
-    inputs    rdi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 64
     stack_net 0
 end
 
 contract pty_read
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdi, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.syscall_clobbers, flags
     stack_max 0
     stack_net 0
 end
 
 contract pty_get_cwd
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.syscall_clobbers, flags
     stack_max 96
     stack_net 0
 end
 
 contract pty_close
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rsi, rdi, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.syscall_clobbers, flags
     stack_max 32
     stack_net 0
 end
@@ -120,622 +123,696 @@ end
 
 region text, align=16
 
-// Internal: pty_u32_to_dec(rdi=dst, esi=val) -> rax=ptr after last digit
+// Internal: pty_u32_to_dec(arg0=dst, arg1=val:u32) -> ret0=ptr after last digit
 pty_u32_to_dec:
-    mov r8, rdi
-    mov eax, esi
-    test eax, eax
-    jnz .digits
-    mov byte [rdi], '0'
-    lea rax, [rdi + 1]
-    ret
-.digits:
-    mov ecx, 10
-.dlp:
-    xor edx, edx
-    div ecx
-    add dl, '0'
-    mov byte [rdi], dl
-    add rdi, 1
-    test eax, eax
-    jnz .dlp
-    mov rax, rdi
-    lea r9, [rdi - 1]
-.rev:
-    cmp r8, r9
-    jae .done
-    mov cl, byte [r8]
-    mov dl, byte [r9]
-    mov byte [r8], dl
-    mov byte [r9], cl
-    add r8, 1
-    sub r9, 1
-    jmp .rev
-.done:
-    ret
+    do
+        let dst @ abi.arg0, val @ abi.arg1
+        let start @ abi.arg2, q @ abi.arg3
+        let magic @ abi.arg4, ten @ abi.arg5
+        let tmp @ abi.t0, res @ abi.ret0
 
-// Internal: pty_has_prefix(rdi=str, rsi=prefix) -> rax=1 if str starts with prefix else 0
+        val:32 = val:32
+        if val:32 == 0 then
+            tmp = '0'
+            mem8[dst] = tmp
+            dst += 1
+            res := dst
+            ret
+        end
+
+        start = dst
+        // Exact reciprocal for all u32 in [0, 2^32 - 1]: (val * 0xCCCCCCCD) >> 35 == val / 10
+        movi @magic, 0xCCCCCCCD
+        ten = 10
+        repeat
+            q = val
+            q *= magic
+            q >>= 35
+            tmp = q
+            tmp *= ten
+            val -= tmp
+            val += '0'
+            mem8[dst] = val
+            dst += 1
+            val = q
+        until val == 0
+
+        // Reverse written digits in-place
+        q = dst
+        q -= 1
+        while start <u q do
+            val = mem8[start]
+            tmp = mem8[q]
+            mem8[start] = tmp
+            mem8[q] = val
+            start += 1
+            q -= 1
+        end
+
+        res := dst
+        ret
+    end
+
+// Internal: pty_has_prefix(arg0=str, arg1=prefix) -> ret0=1 if str starts with prefix else 0
 pty_has_prefix:
-.lp:
-    mov al, byte [rsi]
-    test al, al
-    jz .yes
-    mov cl, byte [rdi]
-    cmp al, cl
-    jne .no
-    add rdi, 1
-    add rsi, 1
-    jmp .lp
-.yes:
-    mov eax, 1
-    ret
-.no:
-    xor eax, eax
-    ret
+    do
+        let str @ abi.arg0, pfx @ abi.arg1
+        let pc @ abi.arg2, sc @ abi.arg3
+        let res @ abi.ret0
 
-// pty_spawn(rdi=Pty*, esi=cols_u32, edx=rows_u32, rcx=envp_ptr, r8=opt_cwd_cstr, r9=opt_cmd_cstr)
-// -> rax=0 on success or -errno
+        pc = mem8[pfx]
+        while pc ~= 0 do
+            sc = mem8[str]
+            if pc ~= sc then
+                res = 0
+                ret
+            end
+            str += 1
+            pfx += 1
+            pc = mem8[pfx]
+        end
+        res = 1
+        ret
+    end
+
+// pty_spawn(arg0=Pty*, arg1=cols_u32, arg2=rows_u32, arg3=envp_ptr, arg4=opt_cwd_cstr, arg5=opt_cmd_cstr)
+// -> ret0=0 on success or -errno
 pty_spawn:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(ws: abi.Winsize, int_arg: i32, saved_cols: u32, saved_rows: u32, sigmask: u64, saved_cwd: u64, saved_cmd: u64, sa: abi.KernelSigAction, pts_path: u8[32], argv: u64[4], child_envp: u64[256]), align 16
-        mov rbx, rdi
-        mov r12, rcx
-        mov r13, -1                         // mfd
-        mov r14, -1                         // sfd
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let tmp @ abi.t0, res @ abi.ret0
+        let pty_ptr @ abi.s0, envp @ abi.s1
+        let mfd @ abi.s2, sfd @ abi.s3
+        let env_out @ abi.s4, cnt @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ws: abi.Winsize, int_arg: i32, saved_cols: u32, saved_rows: u32, sigmask: u64, saved_cwd: u64, saved_cmd: u64, sa: abi.KernelSigAction, pts_path: u8[32], argv: u64[4], child_envp: u64[256]), align 16
+            pty_ptr = a0
+            envp = a3
+            mfd = -1
+            sfd = -1
+
+            // Clamp cols and rows to 1..65535
+            a1:32 = a1:32
+            if a1:32 <u 1 then
+                a1:32 = 1
+            end
+            tmp = 65535
+            if a1:32 >u tmp:32 then
+                a1:32 = tmp:32
+            end
+            a2:32 = a2:32
+            if a2:32 <u 1 then
+                a2:32 = 1
+            end
+            if a2:32 >u tmp:32 then
+                a2:32 = tmp:32
+            end
+            mem32[stack + frame.saved_cols] = a1:32
+            mem32[stack + frame.saved_rows] = a2:32
+            mem64[stack + frame.saved_cwd] = a4
+            mem64[stack + frame.saved_cmd] = a5
+
+            // Zero Pty and initialize master_fd = -1
+            a0 = pty_ptr
+            a1 = Pty.SIZE
+            invoke linux.mem_zero
+            tmp = -1
+            mem32[pty_ptr + Pty.master_fd] = tmp:32
+
+            // Open /dev/ptmx
+            a0 = abi.AT_FDCWD
+            addr.near @a1, str_dev_ptmx
+            movi @a2, abi.O_RDWR | abi.O_NOCTTY | abi.O_NONBLOCK | abi.O_CLOEXEC
+            a3 = 0
+            invoke linux.sys_openat
+
+            if res >=s 0 then
+                mfd = res
+
+                // Unlock slave: int zero = 0; ioctl(mfd, TIOCSPTLCK, &zero)
+                tmp = 0
+                mem32[stack + frame.int_arg] = tmp:32
+                a0 = mfd
+                movi @a1, abi.TIOCSPTLCK
+                addr_stack @a2, frame.int_arg
+                invoke linux.sys_ioctl
+
+                if res >=s 0 then
+                    // Acquire slave fd via TIOCGPTPEER
+                    a0 = mfd
+                    a1 = abi.TIOCGPTPEER
+                    movi @a2, abi.O_RDWR | abi.O_NOCTTY | abi.O_CLOEXEC
+                    invoke linux.sys_ioctl
+
+                    if res <s 0 then
+                        // Fallback: TIOCGPTN -> format "/dev/pts/<ptn>" -> openat
+                        a0 = mfd
+                        movi @a1, abi.TIOCGPTN
+                        addr_stack @a2, frame.int_arg
+                        invoke linux.sys_ioctl
+
+                        if res >=s 0 then
+                            addr_stack @a0, frame.pts_path
+                            addr.near @a1, str_dev_pts_pfx
+                            a2 = 9
+                            invoke linux.mem_copy
+
+                            addr_stack @a0, frame.pts_path + 9
+                            a1:32 = mem32[stack + frame.int_arg]
+                            invoke pty_u32_to_dec
+                            tmp = 0
+                            mem8[res] = tmp
+
+                            a0 = abi.AT_FDCWD
+                            addr_stack @a1, frame.pts_path
+                            movi @a2, abi.O_RDWR | abi.O_NOCTTY | abi.O_CLOEXEC
+                            a3 = 0
+                            invoke linux.sys_openat
+                        end
+                    end
+
+                    if res >=s 0 then
+                        sfd = res
+
+                        // Set initial Winsize on master_fd
+                        tmp:32 = mem32[stack + frame.saved_rows]
+                        mem16[stack + frame.ws + abi.Winsize.ws_row] = tmp
+                        tmp:32 = mem32[stack + frame.saved_cols]
+                        mem16[stack + frame.ws + abi.Winsize.ws_col] = tmp
+                        tmp = 0
+                        mem16[stack + frame.ws + abi.Winsize.ws_xpixel] = tmp
+                        mem16[stack + frame.ws + abi.Winsize.ws_ypixel] = tmp
+
+                        a0 = mfd
+                        a1 = abi.TIOCSWINSZ
+                        addr_stack @a2, frame.ws
+                        invoke linux.sys_ioctl
+
+                        if res >=s 0 then
+                            // Fork child
+                            invoke linux.sys_fork_raw
+
+                            if res >s 0 then
+                                // ---- Parent (res = child_pid > 0) ----
+                                cnt = res
+                                a0 = sfd
+                                invoke linux.sys_close      // CRITICAL: parent must not keep slave fd open
+
+                                mem32[pty_ptr + Pty.master_fd] = mfd:32
+                                mem32[pty_ptr + Pty.child_pid] = cnt:32
+                                tmp:32 = mem32[stack + frame.saved_rows]
+                                mem16[pty_ptr + Pty.rows] = tmp
+                                tmp:32 = mem32[stack + frame.saved_cols]
+                                mem16[pty_ptr + Pty.cols] = tmp
+                                tmp = 1
+                                mem32[pty_ptr + Pty.alive] = tmp:32
+                                res = 0
+                            elseif res == 0 then
+                                // ---- Child (res == 0) ----
+                                // Close master_fd in child
+                                a0 = mfd
+                                invoke linux.sys_close
+
+                                // Unblock ALL signals so child does not inherit parent's blocked SIGCHLD
+                                tmp = 0
+                                mem64[stack + frame.sigmask] = tmp
+                                a0 = abi.SIG_SETMASK
+                                addr_stack @a1, frame.sigmask
+                                a2 = 0
+                                a3 = 8
+                                invoke linux.sys_rt_sigprocmask
+
+                                // Reset SIGPIPE to SIG_DFL
+                                addr_stack @a0, frame.sa
+                                a1 = abi.KernelSigAction.SIZE
+                                invoke linux.mem_zero
+                                a0 = abi.SIGPIPE
+                                addr_stack @a1, frame.sa
+                                a2 = 0
+                                a3 = 8
+                                invoke linux.sys_rt_sigaction
+
+                                // New session & controlling terminal
+                                invoke linux.sys_setsid
+                                a0 = sfd
+                                a1 = abi.TIOCSCTTY
+                                a2 = 0
+                                invoke linux.sys_ioctl
+
+                                // Attach slave PTY to stdin/stdout/stderr
+                                a0 = sfd
+                                a1 = 0
+                                invoke linux.sys_dup2
+                                a0 = sfd
+                                a1 = 1
+                                invoke linux.sys_dup2
+                                a0 = sfd
+                                a1 = 2
+                                invoke linux.sys_dup2
+
+                                if sfd >s 2 then
+                                    a0 = sfd
+                                    invoke linux.sys_close
+                                end
+
+                                // Optional chdir
+                                a0 = mem64[stack + frame.saved_cwd]
+                                if a0 ~= 0 then
+                                    tmp = mem8[a0]
+                                    if tmp ~= 0 then
+                                        invoke linux.sys_chdir
+                                    end
+                                end
+
+                                // Copy up to 253 pointers from incoming envp, skipping TERM= and COLORTERM=
+                                addr_stack @env_out, frame.child_envp
+                                cnt = 0
+                                mfd = envp                  // reuse s2 as cursor over incoming envp
+                                if mfd ~= 0 then
+                                    while cnt <u 253 do
+                                        sfd = mem64[mfd]    // reuse s3 as current env entry ptr
+                                        if sfd == 0 then
+                                            break
+                                        end
+                                        mfd += 8
+
+                                        a0 = sfd
+                                        addr.near @a1, str_term_key
+                                        invoke pty_has_prefix
+                                        if res == 0 then
+                                            a0 = sfd
+                                            addr.near @a1, str_colorterm_key
+                                            invoke pty_has_prefix
+                                            if res == 0 then
+                                                mem64[env_out + cnt * 8] = sfd
+                                                cnt += 1
+                                            end
+                                        end
+                                    end
+                                end
+
+                                addr.near @tmp, str_term_env
+                                mem64[env_out + cnt * 8] = tmp
+                                cnt += 1
+                                addr.near @tmp, str_colorterm_env
+                                mem64[env_out + cnt * 8] = tmp
+                                cnt += 1
+                                tmp = 0
+                                mem64[env_out + cnt * 8] = tmp
+
+                                // Exec command or login/default shell
+                                tmp = mem64[stack + frame.saved_cmd]
+                                if tmp ~= 0 then
+                                    // argv = ["/bin/sh", "-c", opt_cmd_cstr, NULL]
+                                    addr.near @a0, str_bin_sh
+                                    mem64[stack + frame.argv + 0] = a0
+                                    addr.near @a1, str_dash_c
+                                    mem64[stack + frame.argv + 8] = a1
+                                    mem64[stack + frame.argv + 16] = tmp
+                                    tmp = 0
+                                    mem64[stack + frame.argv + 24] = tmp
+
+                                    addr_stack @a1, frame.argv
+                                    a2 = env_out
+                                    invoke linux.sys_execve
+                                else
+                                    a0 = envp
+                                    addr.near @a1, str_shell_key
+                                    invoke linux.env_lookup
+                                    if res ~= 0 then
+                                        tmp = mem8[res]
+                                        if tmp ~= 0 then
+                                            mem64[stack + frame.argv + 0] = res
+                                            tmp = 0
+                                            mem64[stack + frame.argv + 8] = tmp
+                                            a0 := res
+                                            addr_stack @a1, frame.argv
+                                            a2 = env_out
+                                            invoke linux.sys_execve
+                                        end
+                                    end
+
+                                    addr.near @a0, str_bin_sh
+                                    mem64[stack + frame.argv + 0] = a0
+                                    tmp = 0
+                                    mem64[stack + frame.argv + 8] = tmp
+                                    addr_stack @a1, frame.argv
+                                    a2 = env_out
+                                    invoke linux.sys_execve
+                                end
+
+                                a0 = 127
+                                invoke linux.sys_exit_group
+                            end
+                        end
+                    end
+                end
+            end
+
+            // Error cleanup path (res < 0)
+            if res <s 0 then
+                cnt = res
+                if sfd >=s 0 then
+                    a0 = sfd
+                    invoke linux.sys_close
+                end
+                if mfd >=s 0 then
+                    a0 = mfd
+                    invoke linux.sys_close
+                end
+                res = cnt
+            end
+        end
+        ret
+    end
+
+// pty_resize(arg0=Pty*, arg1=cols_u32, arg2=rows_u32) -> ret0=0 or -errno
+pty_resize:
+    do
+        let pty_ptr @ abi.arg0, cols @ abi.arg1, rows @ abi.arg2
+        let cur @ abi.arg3, tmp @ abi.t0, res @ abi.ret0
 
         // Clamp cols and rows to 1..65535
-        cmp esi, 1
-        jae .cols_lo_ok
-        mov esi, 1
-.cols_lo_ok:
-        cmp esi, 65535
-        jbe .cols_hi_ok
-        mov esi, 65535
-.cols_hi_ok:
-        cmp edx, 1
-        jae .rows_lo_ok
-        mov edx, 1
-.rows_lo_ok:
-        cmp edx, 65535
-        jbe .rows_hi_ok
-        mov edx, 65535
-.rows_hi_ok:
-        mov dword [rsp + frame.saved_cols], esi
-        mov dword [rsp + frame.saved_rows], edx
-        mov qword [rsp + frame.saved_cwd], r8
-        mov qword [rsp + frame.saved_cmd], r9
+        cols:32 = cols:32
+        if cols:32 <u 1 then
+            cols:32 = 1
+        end
+        tmp = 65535
+        if cols:32 >u tmp:32 then
+            cols:32 = tmp:32
+        end
+        rows:32 = rows:32
+        if rows:32 <u 1 then
+            rows:32 = 1
+        end
+        if rows:32 >u tmp:32 then
+            rows:32 = tmp:32
+        end
 
-        // Zero Pty and initialize master_fd = -1
-        mov rdi, rbx
-        mov esi, Pty.SIZE
-        call linux.mem_zero
-        mov dword [rbx + Pty.master_fd], -1
+        cur = mem16[pty_ptr + Pty.cols]
+        if cur:32 == cols:32 then
+            cur = mem16[pty_ptr + Pty.rows]
+            if cur:32 == rows:32 then
+                res = 0
+                ret
+            end
+        end
 
-        // Open /dev/ptmx
-        mov rdi, abi.AT_FDCWD
-        lea rsi, [str_dev_ptmx]
-        mov edx, abi.O_RDWR | abi.O_NOCTTY | abi.O_NONBLOCK | abi.O_CLOEXEC
-        xor ecx, ecx
-        call linux.sys_openat
-        test rax, rax
-        js .err_close
-        mov r13, rax                        // mfd
+        frame save abi.lr, locals(ws: abi.Winsize), align 16
+            mem16[pty_ptr + Pty.cols] = cols
+            mem16[pty_ptr + Pty.rows] = rows
+            cur:32 = mem32[pty_ptr + Pty.master_fd]
+            if cur:32 <s 0 then
+                res = -abi.EBADF
+            else
+                mem16[stack + frame.ws + abi.Winsize.ws_row] = rows
+                mem16[stack + frame.ws + abi.Winsize.ws_col] = cols
+                tmp = 0
+                mem16[stack + frame.ws + abi.Winsize.ws_xpixel] = tmp
+                mem16[stack + frame.ws + abi.Winsize.ws_ypixel] = tmp
 
-        // Unlock slave: int zero = 0; ioctl(mfd, TIOCSPTLCK, &zero)
-        mov dword [rsp + frame.int_arg], 0
-        mov rdi, r13
-        mov esi, abi.TIOCSPTLCK
-        lea rdx, [rsp + frame.int_arg]
-        call linux.sys_ioctl
-        test rax, rax
-        js .err_close
-
-        // Acquire slave fd via TIOCGPTPEER
-        mov rdi, r13
-        mov esi, abi.TIOCGPTPEER
-        mov edx, abi.O_RDWR | abi.O_NOCTTY | abi.O_CLOEXEC
-        call linux.sys_ioctl
-        test rax, rax
-        jns .got_slave
-
-        // Fallback: TIOCGPTN -> format "/dev/pts/<ptn>" -> openat
-        mov rdi, r13
-        mov esi, abi.TIOCGPTN
-        lea rdx, [rsp + frame.int_arg]
-        call linux.sys_ioctl
-        test rax, rax
-        js .err_close
-
-        lea rdi, [rsp + frame.pts_path]
-        lea rsi, [str_dev_pts_pfx]
-        mov edx, 9
-        call linux.mem_copy
-
-        lea rdi, [rsp + frame.pts_path + 9]
-        mov esi, dword [rsp + frame.int_arg]
-        call pty_u32_to_dec
-        mov byte [rax], 0
-
-        mov rdi, abi.AT_FDCWD
-        lea rsi, [rsp + frame.pts_path]
-        mov edx, abi.O_RDWR | abi.O_NOCTTY | abi.O_CLOEXEC
-        xor ecx, ecx
-        call linux.sys_openat
-        test rax, rax
-        js .err_close
-
-.got_slave:
-        mov r14, rax                        // sfd
-
-        // Set initial Winsize on master_fd
-        mov eax, dword [rsp + frame.saved_rows]
-        mov word [rsp + frame.ws + abi.Winsize.ws_row], ax
-        mov eax, dword [rsp + frame.saved_cols]
-        mov word [rsp + frame.ws + abi.Winsize.ws_col], ax
-        mov word [rsp + frame.ws + abi.Winsize.ws_xpixel], 0
-        mov word [rsp + frame.ws + abi.Winsize.ws_ypixel], 0
-
-        mov rdi, r13
-        mov esi, abi.TIOCSWINSZ
-        lea rdx, [rsp + frame.ws]
-        call linux.sys_ioctl
-        test rax, rax
-        js .err_close
-
-        // Fork child
-        call linux.sys_fork_raw
-        test rax, rax
-        js .err_close
-        jz .child
-
-        // ---- Parent (rax = child_pid > 0) ----
-        mov r15, rax
-        mov rdi, r14
-        call linux.sys_close                // CRITICAL: parent must not keep slave fd open
-
-        mov dword [rbx + Pty.master_fd], r13d
-        mov dword [rbx + Pty.child_pid], r15d
-        mov eax, dword [rsp + frame.saved_rows]
-        mov word [rbx + Pty.rows], ax
-        mov eax, dword [rsp + frame.saved_cols]
-        mov word [rbx + Pty.cols], ax
-        mov dword [rbx + Pty.alive], 1
-        xor eax, eax
-        jmp .done
-
-        // ---- Child (rax == 0) ----
-.child:
-        // Close master_fd in child
-        mov rdi, r13
-        call linux.sys_close
-
-        // Unblock ALL signals so child does not inherit parent's blocked SIGCHLD
-        mov qword [rsp + frame.sigmask], 0
-        mov edi, abi.SIG_SETMASK
-        lea rsi, [rsp + frame.sigmask]
-        xor edx, edx
-        mov ecx, 8
-        call linux.sys_rt_sigprocmask
-
-        // Reset SIGPIPE to SIG_DFL
-        lea rdi, [rsp + frame.sa]
-        mov esi, abi.KernelSigAction.SIZE
-        call linux.mem_zero
-        mov edi, abi.SIGPIPE
-        lea rsi, [rsp + frame.sa]
-        xor edx, edx
-        mov ecx, 8
-        call linux.sys_rt_sigaction
-
-        // New session & controlling terminal
-        call linux.sys_setsid
-        mov rdi, r14
-        mov esi, abi.TIOCSCTTY
-        xor edx, edx
-        call linux.sys_ioctl
-
-        // Attach slave PTY to stdin/stdout/stderr
-        mov rdi, r14
-        xor esi, esi
-        call linux.sys_dup2
-        mov rdi, r14
-        mov esi, 1
-        call linux.sys_dup2
-        mov rdi, r14
-        mov esi, 2
-        call linux.sys_dup2
-
-        cmp r14, 2
-        jle .after_close_sfd
-        mov rdi, r14
-        call linux.sys_close
-.after_close_sfd:
-
-        // Optional chdir
-        mov rdi, qword [rsp + frame.saved_cwd]
-        test rdi, rdi
-        jz .build_env
-        cmp byte [rdi], 0
-        je .build_env
-        call linux.sys_chdir
-
-.build_env:
-        // Copy up to 253 pointers from incoming envp, skipping TERM= and COLORTERM=
-        lea rbp, [rsp + frame.child_envp]
-        xor r15d, r15d                      // count
-        mov r13, r12                        // cursor over incoming envp
-        test r13, r13
-        jz .append_env
-.env_lp:
-        cmp r15, 253
-        jae .append_env
-        mov r14, qword [r13]
-        test r14, r14
-        jz .append_env
-        add r13, 8
-
-        mov rdi, r14
-        lea rsi, [str_term_key]
-        call pty_has_prefix
-        test rax, rax
-        jnz .env_lp
-
-        mov rdi, r14
-        lea rsi, [str_colorterm_key]
-        call pty_has_prefix
-        test rax, rax
-        jnz .env_lp
-
-        mov qword [rbp + r15 * 8], r14
-        add r15, 1
-        jmp .env_lp
-
-.append_env:
-        lea rax, [str_term_env]
-        mov qword [rbp + r15 * 8], rax
-        add r15, 1
-        lea rax, [str_colorterm_env]
-        mov qword [rbp + r15 * 8], rax
-        add r15, 1
-        mov qword [rbp + r15 * 8], 0
-
-        // Exec command or login/default shell
-        mov rax, qword [rsp + frame.saved_cmd]
-        test rax, rax
-        jz .exec_shell
-
-        // argv = ["/bin/sh", "-c", opt_cmd_cstr, NULL]
-        lea rcx, [str_bin_sh]
-        mov qword [rsp + frame.argv + 0], rcx
-        lea rdx, [str_dash_c]
-        mov qword [rsp + frame.argv + 8], rdx
-        mov qword [rsp + frame.argv + 16], rax
-        mov qword [rsp + frame.argv + 24], 0
-
-        mov rdi, rcx
-        lea rsi, [rsp + frame.argv]
-        mov rdx, rbp
-        call linux.sys_execve
-        jmp .child_fail
-
-.exec_shell:
-        mov rdi, r12
-        lea rsi, [str_shell_key]
-        call linux.env_lookup
-        test rax, rax
-        jz .exec_fallback_sh
-        cmp byte [rax], 0
-        je .exec_fallback_sh
-
-        mov qword [rsp + frame.argv + 0], rax
-        mov qword [rsp + frame.argv + 8], 0
-        mov rdi, rax
-        lea rsi, [rsp + frame.argv]
-        mov rdx, rbp
-        call linux.sys_execve
-
-.exec_fallback_sh:
-        lea rcx, [str_bin_sh]
-        mov qword [rsp + frame.argv + 0], rcx
-        mov qword [rsp + frame.argv + 8], 0
-        mov rdi, rcx
-        lea rsi, [rsp + frame.argv]
-        mov rdx, rbp
-        call linux.sys_execve
-
-.child_fail:
-        mov edi, 127
-        call linux.sys_exit_group
-
-.err_close:
-        mov r15, rax
-        test r14, r14
-        js .close_mfd
-        mov rdi, r14
-        call linux.sys_close
-.close_mfd:
-        test r13, r13
-        js .ret_err
-        mov rdi, r13
-        call linux.sys_close
-.ret_err:
-        mov rax, r15
-
-.done:
+                pty_ptr:32 = cur:32
+                cols = abi.TIOCSWINSZ
+                addr_stack @rows, frame.ws
+                invoke linux.sys_ioctl
+            end
+        end
+        ret
     end
-    ret
 
-// pty_resize(rdi=Pty*, esi=cols_u32, edx=rows_u32) -> rax=0 or -errno
-pty_resize:
-    // Clamp cols and rows to 1..65535
-    cmp esi, 1
-    jae .c_lo
-    mov esi, 1
-.c_lo:
-    cmp esi, 65535
-    jbe .c_hi
-    mov esi, 65535
-.c_hi:
-    cmp edx, 1
-    jae .r_lo
-    mov edx, 1
-.r_lo:
-    cmp edx, 65535
-    jbe .r_hi
-    mov edx, 65535
-.r_hi:
-    movzx eax, word [rdi + Pty.cols]
-    cmp eax, esi
-    jne .do_resize
-    movzx eax, word [rdi + Pty.rows]
-    cmp eax, edx
-    jne .do_resize
-    xor eax, eax
-    ret
-
-.do_resize:
-    frame locals(ws: abi.Winsize), align 16
-        mov word [rdi + Pty.cols], si
-        mov word [rdi + Pty.rows], dx
-        mov eax, dword [rdi + Pty.master_fd]
-        test eax, eax
-        js .ebadf
-
-        mov word [rsp + frame.ws + abi.Winsize.ws_row], dx
-        mov word [rsp + frame.ws + abi.Winsize.ws_col], si
-        mov word [rsp + frame.ws + abi.Winsize.ws_xpixel], 0
-        mov word [rsp + frame.ws + abi.Winsize.ws_ypixel], 0
-
-        mov edi, eax
-        mov esi, abi.TIOCSWINSZ
-        lea rdx, [rsp + frame.ws]
-        call linux.sys_ioctl
-        jmp .done
-.ebadf:
-        mov rax, -abi.EBADF
-.done:
-    end
-    ret
-
-// pty_queue_write(rdi=Pty*, rsi=buf, rdx=len) -> rax=bytes_accepted
+// pty_queue_write(arg0=Pty*, arg1=buf, arg2=len) -> ret0=bytes_accepted
 pty_queue_write:
-    test rdx, rdx
-    jnz .nonempty
-    xor eax, eax
-    ret
-.nonempty:
-    frame save rbx, rbp, r12, r13, r14, r15, align 16
-        mov rbx, rdi                        // pty
-        mov r12, rsi                        // buf
-        mov r13, rdx                        // remaining len
-        xor r14d, r14d                      // bytes accepted
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0
+        let pty_ptr @ abi.s0, buf @ abi.s1, rem @ abi.s2
+        let accepted @ abi.s3, to_copy @ abi.s4, first @ abi.s5
+        let tmp @ abi.t0, tmp2 @ abi.t1
 
-        // If tx_len == 0 and master_fd >= 0, attempt one immediate non-blocking write
-        cmp dword [rbx + Pty.tx_len], 0
-        jne .enqueue
-        mov edi, dword [rbx + Pty.master_fd]
-        test edi, edi
-        js .enqueue
+        if a2 == 0 then
+            res = 0
+            ret
+        end
 
-        mov rsi, r12
-        mov rdx, r13
-        call linux.sys_write
-        test rax, rax
-        jle .enqueue
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            pty_ptr = a0
+            buf = a1
+            rem = a2
+            accepted = 0
 
-        add r14, rax
-        add r12, rax
-        sub r13, rax
-        jz .done
+            // If tx_len == 0 and master_fd >= 0, attempt one immediate non-blocking write
+            tmp:32 = mem32[pty_ptr + Pty.tx_len]
+            if tmp:32 == 0 then
+                tmp:32 = mem32[pty_ptr + Pty.master_fd]
+                if tmp:32 >=s 0 then
+                    a0:32 = tmp:32
+                    a1 = buf
+                    a2 = rem
+                    invoke linux.sys_write
+                    if res >s 0 then
+                        accepted += res
+                        buf += res
+                        rem -= res
+                    end
+                end
+            end
 
-.enqueue:
-        // Remaining capacity = PTY_TX_CAP - tx_len
-        mov eax, PTY_TX_CAP
-        sub eax, dword [rbx + Pty.tx_len]
-        test eax, eax
-        jz .done
+            if rem ~= 0 then
+                // Remaining capacity = PTY_TX_CAP - tx_len
+                tmp = PTY_TX_CAP
+                tmp2:32 = mem32[pty_ptr + Pty.tx_len]
+                tmp -= tmp2
+                if tmp ~= 0 then
+                    // to_copy = min(rem, cap)
+                    to_copy = rem
+                    if to_copy >u tmp then
+                        to_copy = tmp
+                    end
 
-        // r15 = min(r13, cap)
-        mov r15, r13
-        cmp r15, rax
-        jbe .cap_ok
-        mov r15, rax
-.cap_ok:
-        // Contiguous space from tx_tail to end of tx_buf
-        mov eax, dword [rbx + Pty.tx_tail]
-        mov ebp, PTY_TX_CAP
-        sub ebp, eax
-        cmp rbp, r15
-        jbe .first_ok
-        mov rbp, r15
-.first_ok:
-        // Copy first chunk: dst = &tx_buf[tail], src = r12, len = rbp
-        lea rdi, [rbx + Pty.tx_buf + rax]
-        mov rsi, r12
-        mov rdx, rbp
-        call linux.mem_copy
+                    // Contiguous space from tx_tail to end of tx_buf
+                    tmp2:32 = mem32[pty_ptr + Pty.tx_tail]
+                    first = PTY_TX_CAP
+                    first -= tmp2
+                    if first >u to_copy then
+                        first = to_copy
+                    end
 
-        // Check if second wrapped chunk is needed
-        mov rdx, r15
-        sub rdx, rbp
-        jz .update_ring
+                    // Copy first chunk: dst = &tx_buf[tail], src = buf, len = first
+                    a0 = pty_ptr
+                    a0 += Pty.tx_buf
+                    a0 += tmp2
+                    a1 = buf
+                    a2 = first
+                    invoke linux.mem_copy
 
-        lea rdi, [rbx + Pty.tx_buf]
-        lea rsi, [r12 + rbp]
-        call linux.mem_copy
+                    // Check if second wrapped chunk is needed
+                    a2 = to_copy
+                    a2 -= first
+                    if a2 ~= 0 then
+                        a0 = pty_ptr
+                        a0 += Pty.tx_buf
+                        a1 = buf
+                        a1 += first
+                        invoke linux.mem_copy
+                    end
 
-.update_ring:
-        mov eax, dword [rbx + Pty.tx_tail]
-        add eax, r15d
-        and eax, PTY_TX_MASK
-        mov dword [rbx + Pty.tx_tail], eax
-        add dword [rbx + Pty.tx_len], r15d
-        add r14, r15
+                    // Update ring indices
+                    tmp:32 = mem32[pty_ptr + Pty.tx_tail]
+                    tmp:32 += to_copy:32
+                    tmp:32 &= PTY_TX_MASK
+                    mem32[pty_ptr + Pty.tx_tail] = tmp:32
 
-.done:
-        mov rax, r14
+                    tmp:32 = mem32[pty_ptr + Pty.tx_len]
+                    tmp:32 += to_copy:32
+                    mem32[pty_ptr + Pty.tx_len] = tmp:32
+
+                    accepted += to_copy
+                end
+            end
+
+            res = accepted
+        end
+        ret
     end
-    ret
 
-// pty_flush_tx(rdi=Pty*) -> rax=remaining_tx_len (or -errno on fatal error)
+// pty_flush_tx(arg0=Pty*) -> ret0=remaining_tx_len (or -errno on fatal error)
 pty_flush_tx:
-    cmp dword [rdi + Pty.tx_len], 0
-    jne .has_data
-    xor eax, eax
-    ret
-.has_data:
-    frame save rbx, r12, align 16
-        mov rbx, rdi
-        mov eax, dword [rbx + Pty.master_fd]
-        test eax, eax
-        js .ebadf
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0
+        let pty_ptr @ abi.s0, chunk @ abi.s1
+        let tmp @ abi.t0, tmp2 @ abi.t1
 
-.lp:
-        mov ecx, dword [rbx + Pty.tx_len]
-        test ecx, ecx
-        jz .ret_len
+        tmp:32 = mem32[a0 + Pty.tx_len]
+        if tmp:32 == 0 then
+            res = 0
+            ret
+        end
 
-        mov eax, dword [rbx + Pty.tx_head]
-        mov r12d, PTY_TX_CAP
-        sub r12d, eax                       // contiguous bytes to end of ring
-        cmp r12d, ecx
-        jbe .chunk_ok
-        mov r12d, ecx
-.chunk_ok:
-        mov edi, dword [rbx + Pty.master_fd]
-        lea rsi, [rbx + Pty.tx_buf + rax]
-        mov rdx, r12
-        call linux.sys_write
-        test rax, rax
-        jg .wrote
-        jz .ret_len
-        cmp rax, -abi.EAGAIN
-        je .ret_len
-        cmp rax, -abi.EINTR
-        je .ret_len
-        jmp .done                           // fatal -errno in rax
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            pty_ptr = a0
+            tmp:32 = mem32[pty_ptr + Pty.master_fd]
+            if tmp:32 <s 0 then
+                res = -abi.EBADF
+            else
+                res = 0
+                tmp2:32 = mem32[pty_ptr + Pty.tx_len]
+                while tmp2:32 ~= 0 do
+                    tmp:32 = mem32[pty_ptr + Pty.tx_head]
+                    chunk = PTY_TX_CAP
+                    chunk -= tmp
+                    if chunk >u tmp2 then
+                        chunk = tmp2
+                    end
 
-.wrote:
-        mov ecx, dword [rbx + Pty.tx_head]
-        add ecx, eax
-        and ecx, PTY_TX_MASK
-        mov dword [rbx + Pty.tx_head], ecx
-        sub dword [rbx + Pty.tx_len], eax
-        cmp rax, r12
-        je .lp                              // full chunk written; try wrapped tail if any
+                    a0:32 = mem32[pty_ptr + Pty.master_fd]
+                    a1 = pty_ptr
+                    a1 += Pty.tx_buf
+                    a1 += tmp
+                    a2 = chunk
+                    invoke linux.sys_write
 
-.ret_len:
-        mov eax, dword [rbx + Pty.tx_len]
-        jmp .done
+                    if res >s 0 then
+                        tmp:32 = mem32[pty_ptr + Pty.tx_head]
+                        tmp:32 += res:32
+                        tmp:32 &= PTY_TX_MASK
+                        mem32[pty_ptr + Pty.tx_head] = tmp:32
 
-.ebadf:
-        mov rax, -abi.EBADF
+                        tmp2:32 = mem32[pty_ptr + Pty.tx_len]
+                        tmp2:32 -= res:32
+                        mem32[pty_ptr + Pty.tx_len] = tmp2:32
 
-.done:
+                        if res ~= chunk then
+                            res:32 = tmp2:32
+                            break
+                        end
+                        if tmp2:32 == 0 then
+                            res = 0
+                            break
+                        end
+                    else
+                        if res == 0 then
+                            res:32 = mem32[pty_ptr + Pty.tx_len]
+                            break
+                        end
+                        tmp = -abi.EAGAIN
+                        if res == tmp then
+                            res:32 = mem32[pty_ptr + Pty.tx_len]
+                            break
+                        end
+                        tmp = -abi.EINTR
+                        if res == tmp then
+                            res:32 = mem32[pty_ptr + Pty.tx_len]
+                            break
+                        end
+                        // Fatal -errno in res
+                        break
+                    end
+                end
+            end
+        end
+        ret
     end
-    ret
 
-// pty_read(rdi=Pty*, rsi=buf, rdx=cap) -> rax=bytes_read or -errno
+// pty_read(arg0=Pty*, arg1=buf, arg2=cap) -> ret0=bytes_read or -errno
 pty_read:
-    mov edi, dword [rdi + Pty.master_fd]
-    test edi, edi
-    js .ebadf
-    jmp linux.sys_read
-.ebadf:
-    mov rax, -abi.EBADF
-    ret
+    do
+        let a0 @ abi.arg0, res @ abi.ret0
 
-// pty_get_cwd(rdi=Pty*, rsi=out_buf, rdx=cap) -> rax=len or -errno
+        a0:32 = mem32[a0 + Pty.master_fd]
+        if a0:32 <s 0 then
+            res = -abi.EBADF
+            ret
+        end
+        tail_invoke linux.sys_read
+    end
+
+// pty_get_cwd(arg0=Pty*, arg1=out_buf, arg2=cap) -> ret0=len or -errno
 pty_get_cwd:
-    test rsi, rsi
-    jz .einval
-    cmp rdx, 2
-    jb .einval
-    mov eax, dword [rdi + Pty.child_pid]
-    test eax, eax
-    jle .esrch
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let tmp @ abi.t0, res @ abi.ret0
+        let out_buf @ abi.s0, cap @ abi.s1, pid @ abi.s2
 
-    frame save rbx, r12, r13, locals(path: u8[32]), align 16
-        mov rbx, rsi                        // out_buf
-        mov r12, rdx                        // cap
-        mov r13d, eax                       // child_pid
+        if a1 == 0 then
+            res = -abi.EINVAL
+            ret
+        end
+        if a2 <u 2 then
+            res = -abi.EINVAL
+            ret
+        end
+        tmp:32 = mem32[a0 + Pty.child_pid]
+        if tmp:32 <=s 0 then
+            res = -abi.ESRCH
+            ret
+        end
 
-        // Format "/proc/<child_pid>/cwd\0"
-        lea rdi, [rsp + frame.path]
-        lea rsi, [str_proc_pfx]
-        mov edx, 6
-        call linux.mem_copy
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(path: u8[32]), align 16
+            out_buf = a1
+            cap = a2
+            pid:32 = tmp:32
 
-        lea rdi, [rsp + frame.path + 6]
-        mov esi, r13d
-        call pty_u32_to_dec
+            // Format "/proc/<child_pid>/cwd\0"
+            addr_stack @a0, frame.path
+            addr.near @a1, str_proc_pfx
+            a2 = 6
+            invoke linux.mem_copy
 
-        mov rdi, rax
-        lea rsi, [str_cwd_sfx]
-        mov edx, 5
-        call linux.mem_copy
+            addr_stack @a0, frame.path + 6
+            a1:32 = pid:32
+            invoke pty_u32_to_dec
 
-        mov rdi, abi.AT_FDCWD
-        lea rsi, [rsp + frame.path]
-        mov rdx, rbx
-        lea rcx, [r12 - 1]
-        call linux.sys_readlinkat
-        test rax, rax
-        js .done
-        mov byte [rbx + rax], 0
-.done:
+            a0 := res
+            addr.near @a1, str_cwd_sfx
+            a2 = 5
+            invoke linux.mem_copy
+
+            a0 = abi.AT_FDCWD
+            addr_stack @a1, frame.path
+            a2 = out_buf
+            a3 = cap
+            a3 -= 1
+            invoke linux.sys_readlinkat
+            if res >=s 0 then
+                tmp = 0
+                mem8[out_buf + res] = tmp
+            end
+        end
+        ret
     end
-    ret
 
-.einval:
-    mov rax, -abi.EINVAL
-    ret
-.esrch:
-    mov rax, -abi.ESRCH
-    ret
-
-// pty_close(rdi=Pty*)
+// pty_close(arg0=Pty*)
 pty_close:
-    frame save rbx, align 16
-        mov rbx, rdi
-        mov eax, dword [rbx + Pty.master_fd]
-        test eax, eax
-        js .chk_child
-        mov dword [rbx + Pty.master_fd], -1
-        mov edi, eax
-        call linux.sys_close
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let tmp @ abi.t0, pty_ptr @ abi.s0
 
-.chk_child:
-        cmp dword [rbx + Pty.alive], 0
-        je .done
-        mov dword [rbx + Pty.alive], 0
-        mov edi, dword [rbx + Pty.child_pid]
-        test edi, edi
-        jle .done
-        mov esi, abi.SIGHUP
-        call linux.sys_kill
-.done:
+        frame save abi.lr, abi.s0, align 16
+            pty_ptr = a0
+            tmp:32 = mem32[pty_ptr + Pty.master_fd]
+            if tmp:32 >=s 0 then
+                a1 = -1
+                mem32[pty_ptr + Pty.master_fd] = a1:32
+                a0:32 = tmp:32
+                invoke linux.sys_close
+            end
+
+            tmp:32 = mem32[pty_ptr + Pty.alive]
+            if tmp:32 ~= 0 then
+                a1 = 0
+                mem32[pty_ptr + Pty.alive] = a1:32
+                tmp:32 = mem32[pty_ptr + Pty.child_pid]
+                if tmp:32 >s 0 then
+                    a0:32 = tmp:32
+                    a1 = abi.SIGHUP
+                    invoke linux.sys_kill
+                end
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
 // Read-Only Strings (in RX text region so emit pty.text is self-contained)

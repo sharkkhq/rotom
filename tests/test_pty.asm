@@ -1,5 +1,7 @@
-// tests/test_pty.asm — Layer 2 PTY Integration Tests
-bits 64
+// tests/test_pty.asm — Layer 2 Dual-Arch Portable PTY Integration Tests
+if_arch x86
+    bits 64
+end
 org 0x400000
 
 import "abi.asm" as abi
@@ -12,369 +14,462 @@ ehdr:
 contract _start
     inputs    none
     outputs   none
-    clobbers  rax, rbx, rcx, rdx, rsi, rdi, r8..r15, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, abi.lr, abi.syscall_clobbers, flags
     stack_max 2560
     noreturn
 end
 
+contract fail_exit
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.s0, abi.lr, abi.syscall_clobbers, flags
+    stack_max 32
+    noreturn
+end
+
 contract drain_pty_until_eof
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
-    stack_max 96
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 128
     stack_net 0
 end
 
 contract mem_contains
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
     stack_max 64
     stack_net 0
 end
 
-// drain_pty_until_eof(rdi=Pty*, rsi=out_buf, rdx=out_cap) -> rax=total_bytes or -errno
+// fail_exit(arg0=code)
+align 16
+fail_exit:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let code @ abi.s0
+        code = a0
+        a0 = abi.STDERR
+        addr.near @a1, msg_fail
+        a2 = MSG_FAIL_LEN
+        invoke linux.sys_write_all
+        a0 = code
+        invoke linux.sys_exit_group
+    end
+
+// drain_pty_until_eof(arg0=Pty*, arg1=out_buf, arg2=out_cap) -> ret0=total_bytes or -errno
 align 16
 drain_pty_until_eof:
-    frame save rbx, r12, r13, r14, r15, locals(pfd: abi.PollFd), align 16
-        mov rbx, rdi                        // Pty*
-        mov r12, rsi                        // out_buf
-        mov r13, rdx                        // out_cap
-        xor r14d, r14d                      // total bytes read
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let tmp @ abi.t0, res @ abi.ret0
+        let pty_ptr @ abi.s0, out_buf @ abi.s1, out_cap @ abi.s2
+        let total @ abi.s3, done_flag @ abi.s4
 
-.poll_lp:
-        cmp r14, r13
-        jae .done_ok
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pfd: abi.PollFd), align 16
+            pty_ptr = a0
+            out_buf = a1
+            out_cap = a2
+            total = 0
+            done_flag = 0
+            res = 0
 
-        mov eax, dword [rbx + pty.Pty.master_fd]
-        mov dword [rsp + frame.pfd + abi.PollFd.fd], eax
-        mov word [rsp + frame.pfd + abi.PollFd.events], abi.POLLIN
-        mov word [rsp + frame.pfd + abi.PollFd.revents], 0
+            while done_flag == 0 do
+                if total >=u out_cap then
+                    res = total
+                    break
+                end
 
-        lea rdi, [rsp + frame.pfd]
-        mov esi, 1
-        mov edx, 5000                       // 5s timeout
-        call linux.sys_poll
-        test rax, rax
-        jg .drain_lp
-        jz .timeout
-        cmp rax, -abi.EINTR
-        je .poll_lp
-        jmp .done_err
+                tmp:32 = mem32[pty_ptr + pty.Pty.master_fd]
+                mem32[stack + frame.pfd + abi.PollFd.fd] = tmp:32
+                tmp = abi.POLLIN
+                mem16[stack + frame.pfd + abi.PollFd.events] = tmp
+                tmp = 0
+                mem16[stack + frame.pfd + abi.PollFd.revents] = tmp
 
-.drain_lp:
-        cmp r14, r13
-        jae .done_ok
+                addr_stack @a0, frame.pfd
+                a1 = 1
+                a2 = 5000
+                invoke linux.sys_poll
 
-        mov rdi, rbx
-        lea rsi, [r12 + r14]
-        mov rdx, r13
-        sub rdx, r14
-        call pty.pty_read
-        test rax, rax
-        jg .got_bytes
-        jz .done_ok
-        cmp rax, -abi.EINTR
-        je .drain_lp
-        cmp rax, -abi.EIO
-        je .done_ok
-        cmp rax, -abi.EAGAIN
-        jne .done_err
+                if res >s 0 then
+                    while total <u out_cap do
+                        a0 = pty_ptr
+                        a1 = out_buf
+                        a1 += total
+                        a2 = out_cap
+                        a2 -= total
+                        invoke pty.pty_read
 
-        // EAGAIN: if POLLHUP/POLLERR/POLLNVAL was set, all trailing bytes are drained
-        movzx eax, word [rsp + frame.pfd + abi.PollFd.revents]
-        test eax, abi.POLLHUP | abi.POLLERR | abi.POLLNVAL
-        jnz .done_ok
-        jmp .poll_lp
-
-.got_bytes:
-        add r14, rax
-        jmp .drain_lp
-
-.timeout:
-        mov rax, -abi.EAGAIN
-        jmp .done_err
-
-.done_ok:
-        mov rax, r14
-.done_err:
+                        if res >s 0 then
+                            total += res
+                        elseif res == 0 then
+                            res = total
+                            done_flag = 1
+                            break
+                        else
+                            tmp = -abi.EINTR
+                            if res ~= tmp then
+                                tmp = -abi.EIO
+                                if res == tmp then
+                                    res = total
+                                    done_flag = 1
+                                    break
+                                end
+                                tmp = -abi.EAGAIN
+                                if res ~= tmp then
+                                    done_flag = 1
+                                    break
+                                end
+                                // EAGAIN: if POLLHUP/POLLERR/POLLNVAL was set, all trailing bytes are drained
+                                tmp = mem16[stack + frame.pfd + abi.PollFd.revents]
+                                tmp:32 &= abi.POLLHUP | abi.POLLERR | abi.POLLNVAL
+                                if tmp:32 ~= 0 then
+                                    res = total
+                                    done_flag = 1
+                                end
+                                break
+                            end
+                        end
+                    end
+                    if done_flag == 0 then
+                        if total >=u out_cap then
+                            res = total
+                            done_flag = 1
+                        end
+                    end
+                elseif res == 0 then
+                    res = -abi.EAGAIN
+                    done_flag = 1
+                else
+                    tmp = -abi.EINTR
+                    if res ~= tmp then
+                        done_flag = 1
+                    end
+                end
+            end
+        end
+        ret
     end
-    ret
 
-// mem_contains(rdi=haystack, rsi=hlen, rdx=needle, rcx=nlen) -> rax=1 if found else 0
+// mem_contains(arg0=haystack, arg1=hlen, arg2=needle, arg3=nlen) -> ret0=1 if found else 0
 align 16
 mem_contains:
-    test rcx, rcx
-    jnz .check_len
-    mov eax, 1
-    ret
-.check_len:
-    cmp rcx, rsi
-    jbe .search
-    xor eax, eax
-    ret
-.search:
-    frame save rbx, r12, r13, r14, r15, align 16
-        mov rbx, rdi                        // haystack
-        mov r12, rsi
-        sub r12, rcx                        // max start offset (inclusive)
-        mov r13, rdx                        // needle
-        mov r14, rcx                        // nlen
-        xor r15d, r15d                      // offset i = 0
-.lp:
-        lea rdi, [rbx + r15]
-        mov rsi, r13
-        mov rdx, r14
-        call linux.mem_eq
-        cmp rax, 1
-        je .found
-        add r15, 1
-        cmp r15, r12
-        jbe .lp
-        xor eax, eax
-        jmp .done
-.found:
-        mov eax, 1
-.done:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let res @ abi.ret0
+        let hay @ abi.s0, max_off @ abi.s1, needle @ abi.s2, nlen @ abi.s3, idx @ abi.s4
+
+        if a3 == 0 then
+            res = 1
+            ret
+        end
+        if a3 >u a1 then
+            res = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            hay = a0
+            max_off = a1
+            max_off -= a3
+            needle = a2
+            nlen = a3
+            idx = 0
+
+            res = 0
+            while idx <=u max_off do
+                a0 = hay
+                a0 += idx
+                a1 = needle
+                a2 = nlen
+                invoke linux.mem_eq
+                if res == 1 then
+                    break
+                end
+                idx += 1
+            end
+        end
+        ret
     end
-    ret
 
 align 16
 _start:
-    // Linux x86-64 enters _start with rsp 16-byte aligned.
-    // Stack layout: [rsp] = argc, [rsp+8] = argv[0], ..., [rsp + argc*8 + 16] = envp[0]
-    mov rax, qword [rsp]
-    lea r12, [rsp + rax * 8 + 16]           // r12 = envp
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let tmp @ abi.t0, tmp2 @ abi.t1, res @ abi.ret0
+        let envp @ abi.s0, out_len @ abi.s1, saved_mfd @ abi.s2
+        let pty_ptr @ abi.s3
 
-    // ========================================================================
-    // Test 1: Spawn command, verify TERM & COLORTERM, drain trailing bytes,
-    //         reap via wait4, verify exit code 42.
-    // ========================================================================
-    lea rdi, [g_pty]
-    mov esi, 80
-    mov edx, 24
-    mov rcx, r12
-    xor r8d, r8d
-    lea r9, [cmd_test1]
-    call pty.pty_spawn
-    test rax, rax
-    jnz .fail_1
+        // Linux enters _start with sp 16-byte aligned.
+        // Stack layout: [sp] = argc, [sp+8] = argv[0], ..., [sp + argc*8 + 16] = envp[0]
+        if_arch aarch64
+            ldr @tmp, [sp]
+            add @tmp, @tmp, 2
+            add @envp, sp, @tmp, lsl 3
+        elseif_arch x86
+            mov @tmp, qword [rsp]
+            lea @envp, [rsp + @tmp * 8 + 16]
+        end
 
-    lea rdi, [g_pty]
-    lea rsi, [g_out]
-    mov edx, 4096
-    call drain_pty_until_eof
-    test rax, rax
-    js .fail_2
-    mov r13, rax                            // captured output len
+        addr.near @pty_ptr, g_pty
 
-    // Reap child via wait4(child_pid, &status, 0, 0)
-    mov edi, dword [g_pty + pty.Pty.child_pid]
-    lea rsi, [g_status]
-    xor edx, edx
-    xor ecx, ecx
-    call linux.sys_wait4
-    mov ecx, dword [g_pty + pty.Pty.child_pid]
-    cmp rax, rcx
-    jne .fail_3
+        // ========================================================================
+        // Test 1: Spawn command, verify TERM & COLORTERM, drain trailing bytes,
+        //         reap via wait4, verify exit code 42.
+        // ========================================================================
+        a0 = pty_ptr
+        a1 = 80
+        a2 = 24
+        a3 = envp
+        a4 = 0
+        addr.near @a5, cmd_test1
+        invoke pty.pty_spawn
+        if res ~= 0 then
+            a0 = 1
+            tail_invoke fail_exit
+        end
 
-    // Assert (status >> 8) & 0xFF == 42
-    mov eax, dword [g_status]
-    shr eax, 8
-    and eax, 0xFF
-    cmp eax, 42
-    jne .fail_4
+        a0 = pty_ptr
+        addr.near @a1, g_out
+        a2 = 4096
+        invoke drain_pty_until_eof
+        if res <s 0 then
+            a0 = 2
+            tail_invoke fail_exit
+        end
+        out_len = res
 
-    // Close master_fd cleanly (child already reaped)
-    mov dword [g_pty + pty.Pty.alive], 0
-    lea rdi, [g_pty]
-    call pty.pty_close
-    cmp dword [g_pty + pty.Pty.master_fd], -1
-    jne .fail_5
+        // Reap child via wait4(child_pid, &status, 0, 0)
+        a0:32 = mem32[pty_ptr + pty.Pty.child_pid]
+        addr.near @a1, g_status
+        a2 = 0
+        a3 = 0
+        invoke linux.sys_wait4
+        tmp:32 = mem32[pty_ptr + pty.Pty.child_pid]
+        if res ~= tmp then
+            a0 = 3
+            tail_invoke fail_exit
+        end
 
-    // Verify captured output contains "ROTOM_PTY_OK_xterm-256color_truecolor"
-    lea rdi, [g_out]
-    mov rsi, r13
-    lea rdx, [expect_test1]
-    mov rcx, expect_test1_end - expect_test1
-    call mem_contains
-    cmp rax, 1
-    jne .fail_6
+        // Assert (status >> 8) & 0xFF == 42
+        addr.near @tmp2, g_status
+        tmp:32 = mem32[tmp2]
+        tmp:32 >>= 8
+        tmp:32 &= 0xFF
+        if tmp:32 ~= 42 then
+            a0 = 4
+            tail_invoke fail_exit
+        end
 
-    // ========================================================================
-    // Test 2: Interactive read/write (including ring wrap-around + flush),
-    //         pty_resize(100, 30), pty_get_cwd, close
-    // ========================================================================
-    lea rdi, [g_pty]
-    mov esi, 80
-    mov edx, 24
-    mov rcx, r12
-    xor r8d, r8d
-    lea r9, [cmd_test2]
-    call pty.pty_spawn
-    test rax, rax
-    jnz .fail_7
+        // Close master_fd cleanly (child already reaped)
+        tmp = 0
+        mem32[pty_ptr + pty.Pty.alive] = tmp:32
+        a0 = pty_ptr
+        invoke pty.pty_close
+        tmp:32 = mem32[pty_ptr + pty.Pty.master_fd]
+        tmp2 = -1
+        if tmp:32 ~= tmp2:32 then
+            a0 = 5
+            tail_invoke fail_exit
+        end
 
-    // Test pty_resize(100, 30)
-    lea rdi, [g_pty]
-    mov esi, 100
-    mov edx, 30
-    call pty.pty_resize
-    test rax, rax
-    jnz .fail_8
-    cmp word [g_pty + pty.Pty.cols], 100
-    jne .fail_8
-    cmp word [g_pty + pty.Pty.rows], 30
-    jne .fail_8
+        // Verify captured output contains "ROTOM_PTY_OK_xterm-256color_truecolor"
+        addr.near @a0, g_out
+        a1 = out_len
+        addr.near @a2, expect_test1
+        a3 = EXPECT_TEST1_LEN
+        invoke mem_contains
+        if res ~= 1 then
+            a0 = 6
+            tail_invoke fail_exit
+        end
 
-    // Test pty_resize no-op (same dimensions)
-    lea rdi, [g_pty]
-    mov esi, 100
-    mov edx, 30
-    call pty.pty_resize
-    test rax, rax
-    jnz .fail_8
+        // ========================================================================
+        // Test 2: Interactive read/write (including ring wrap-around + flush),
+        //         pty_resize(100, 30), pty_get_cwd, close
+        // ========================================================================
+        a0 = pty_ptr
+        a1 = 80
+        a2 = 24
+        a3 = envp
+        a4 = 0
+        addr.near @a5, cmd_test2
+        invoke pty.pty_spawn
+        if res ~= 0 then
+            a0 = 7
+            tail_invoke fail_exit
+        end
 
-    // Test pty_get_cwd
-    lea rdi, [g_pty]
-    lea rsi, [g_cwd]
-    mov edx, 256
-    call pty.pty_get_cwd
-    test rax, rax
-    jle .fail_9
-    lea rcx, [g_cwd]
-    cmp byte [rcx], '/'
-    jne .fail_9
-    cmp byte [rcx + rax], 0
-    jne .fail_9
+        // Test pty_resize(100, 30)
+        a0 = pty_ptr
+        a1 = 100
+        a2 = 30
+        invoke pty.pty_resize
+        if res ~= 0 then
+            a0 = 8
+            tail_invoke fail_exit
+        end
+        tmp = mem16[pty_ptr + pty.Pty.cols]
+        if tmp ~= 100 then
+            a0 = 8
+            tail_invoke fail_exit
+        end
+        tmp = mem16[pty_ptr + pty.Pty.rows]
+        if tmp ~= 30 then
+            a0 = 8
+            tail_invoke fail_exit
+        end
 
-    // Test ring wrap-around in pty_queue_write + pty_flush_tx:
-    // Force queueing at PTY_TX_CAP - 3 so "hello\n" (6 bytes) wraps 3+3, then flush.
-    mov r14d, dword [g_pty + pty.Pty.master_fd]
-    mov dword [g_pty + pty.Pty.master_fd], -1
-    mov dword [g_pty + pty.Pty.tx_head], pty.PTY_TX_CAP - 3
-    mov dword [g_pty + pty.Pty.tx_tail], pty.PTY_TX_CAP - 3
+        // Test pty_resize no-op (same dimensions)
+        a0 = pty_ptr
+        a1 = 100
+        a2 = 30
+        invoke pty.pty_resize
+        if res ~= 0 then
+            a0 = 8
+            tail_invoke fail_exit
+        end
 
-    lea rdi, [g_pty]
-    lea rsi, [input_hello]
-    mov edx, 6
-    call pty.pty_queue_write
-    cmp rax, 6
-    jne .fail_10
-    cmp dword [g_pty + pty.Pty.tx_len], 6
-    jne .fail_10
-    cmp dword [g_pty + pty.Pty.tx_tail], 3
-    jne .fail_10
+        // Test pty_get_cwd
+        a0 = pty_ptr
+        addr.near @a1, g_cwd
+        a2 = 256
+        invoke pty.pty_get_cwd
+        if res <=s 0 then
+            a0 = 9
+            tail_invoke fail_exit
+        end
+        addr.near @tmp2, g_cwd
+        tmp = mem8[tmp2]
+        if tmp ~= '/' then
+            a0 = 9
+            tail_invoke fail_exit
+        end
+        tmp = mem8[tmp2 + res]
+        if tmp ~= 0 then
+            a0 = 9
+            tail_invoke fail_exit
+        end
 
-    mov dword [g_pty + pty.Pty.master_fd], r14d
-    lea rdi, [g_pty]
-    call pty.pty_flush_tx
-    test rax, rax
-    jnz .fail_10
-    cmp dword [g_pty + pty.Pty.tx_head], 3
-    jne .fail_10
+        // Test ring wrap-around in pty_queue_write + pty_flush_tx:
+        // Force queueing at PTY_TX_CAP - 3 so "hello\n" (6 bytes) wraps 3+3, then flush.
+        saved_mfd:32 = mem32[pty_ptr + pty.Pty.master_fd]
+        tmp = -1
+        mem32[pty_ptr + pty.Pty.master_fd] = tmp:32
+        tmp = pty.PTY_TX_CAP - 3
+        mem32[pty_ptr + pty.Pty.tx_head] = tmp:32
+        mem32[pty_ptr + pty.Pty.tx_tail] = tmp:32
 
-    // Drain output until EOF and verify "GOT:hello"
-    lea rdi, [g_pty]
-    lea rsi, [g_out]
-    mov edx, 4096
-    call drain_pty_until_eof
-    test rax, rax
-    js .fail_11
-    mov r13, rax
+        a0 = pty_ptr
+        addr.near @a1, input_hello
+        a2 = 6
+        invoke pty.pty_queue_write
+        if res ~= 6 then
+            a0 = 10
+            tail_invoke fail_exit
+        end
+        tmp:32 = mem32[pty_ptr + pty.Pty.tx_len]
+        if tmp:32 ~= 6 then
+            a0 = 10
+            tail_invoke fail_exit
+        end
+        tmp:32 = mem32[pty_ptr + pty.Pty.tx_tail]
+        if tmp:32 ~= 3 then
+            a0 = 10
+            tail_invoke fail_exit
+        end
 
-    lea rdi, [g_out]
-    mov rsi, r13
-    lea rdx, [expect_test2]
-    mov rcx, expect_test2_end - expect_test2
-    call mem_contains
-    cmp rax, 1
-    jne .fail_12
+        mem32[pty_ptr + pty.Pty.master_fd] = saved_mfd:32
+        a0 = pty_ptr
+        invoke pty.pty_flush_tx
+        if res ~= 0 then
+            a0 = 10
+            tail_invoke fail_exit
+        end
+        tmp:32 = mem32[pty_ptr + pty.Pty.tx_head]
+        if tmp:32 ~= 3 then
+            a0 = 10
+            tail_invoke fail_exit
+        end
 
-    // Reap second child and assert exit code 0
-    mov edi, dword [g_pty + pty.Pty.child_pid]
-    lea rsi, [g_status]
-    xor edx, edx
-    xor ecx, ecx
-    call linux.sys_wait4
-    mov ecx, dword [g_pty + pty.Pty.child_pid]
-    cmp rax, rcx
-    jne .fail_13
-    mov eax, dword [g_status]
-    shr eax, 8
-    and eax, 0xFF
-    test eax, eax
-    jnz .fail_13
+        // Drain output until EOF and verify "GOT:hello"
+        a0 = pty_ptr
+        addr.near @a1, g_out
+        a2 = 4096
+        invoke drain_pty_until_eof
+        if res <s 0 then
+            a0 = 11
+            tail_invoke fail_exit
+        end
+        out_len = res
 
-    // Close cleanly
-    mov dword [g_pty + pty.Pty.alive], 0
-    lea rdi, [g_pty]
-    call pty.pty_close
-    cmp dword [g_pty + pty.Pty.master_fd], -1
-    jne .fail_14
-    cmp dword [g_pty + pty.Pty.alive], 0
-    jne .fail_14
+        addr.near @a0, g_out
+        a1 = out_len
+        addr.near @a2, expect_test2
+        a3 = EXPECT_TEST2_LEN
+        invoke mem_contains
+        if res ~= 1 then
+            a0 = 12
+            tail_invoke fail_exit
+        end
 
-    // Print PASS and exit 0
-    mov edi, abi.STDOUT
-    lea rsi, [msg_pass]
-    mov rdx, msg_pass_end - msg_pass
-    call linux.sys_write_all
+        // Reap second child and assert exit code 0
+        a0:32 = mem32[pty_ptr + pty.Pty.child_pid]
+        addr.near @a1, g_status
+        a2 = 0
+        a3 = 0
+        invoke linux.sys_wait4
+        tmp:32 = mem32[pty_ptr + pty.Pty.child_pid]
+        if res ~= tmp then
+            a0 = 13
+            tail_invoke fail_exit
+        end
+        addr.near @tmp2, g_status
+        tmp:32 = mem32[tmp2]
+        tmp:32 >>= 8
+        tmp:32 &= 0xFF
+        if tmp:32 ~= 0 then
+            a0 = 13
+            tail_invoke fail_exit
+        end
 
-    xor edi, edi
-    call linux.sys_exit_group
+        // Close cleanly
+        tmp = 0
+        mem32[pty_ptr + pty.Pty.alive] = tmp:32
+        a0 = pty_ptr
+        invoke pty.pty_close
+        tmp:32 = mem32[pty_ptr + pty.Pty.master_fd]
+        tmp2 = -1
+        if tmp:32 ~= tmp2:32 then
+            a0 = 14
+            tail_invoke fail_exit
+        end
+        tmp:32 = mem32[pty_ptr + pty.Pty.alive]
+        if tmp:32 ~= 0 then
+            a0 = 14
+            tail_invoke fail_exit
+        end
 
-.fail_1:
-    mov ebx, 1
-    jmp .fail_out
-.fail_2:
-    mov ebx, 2
-    jmp .fail_out
-.fail_3:
-    mov ebx, 3
-    jmp .fail_out
-.fail_4:
-    mov ebx, 4
-    jmp .fail_out
-.fail_5:
-    mov ebx, 5
-    jmp .fail_out
-.fail_6:
-    mov ebx, 6
-    jmp .fail_out
-.fail_7:
-    mov ebx, 7
-    jmp .fail_out
-.fail_8:
-    mov ebx, 8
-    jmp .fail_out
-.fail_9:
-    mov ebx, 9
-    jmp .fail_out
-.fail_10:
-    mov ebx, 10
-    jmp .fail_out
-.fail_11:
-    mov ebx, 11
-    jmp .fail_out
-.fail_12:
-    mov ebx, 12
-    jmp .fail_out
-.fail_13:
-    mov ebx, 13
-    jmp .fail_out
-.fail_14:
-    mov ebx, 14
-.fail_out:
-    mov edi, abi.STDERR
-    lea rsi, [msg_fail]
-    mov rdx, msg_fail_end - msg_fail
-    call linux.sys_write_all
-    mov edi, ebx
-    call linux.sys_exit_group
+        // Print PASS and exit 0
+        a0 = abi.STDOUT
+        addr.near @a1, msg_pass
+        a2 = MSG_PASS_LEN
+        invoke linux.sys_write_all
+
+        a0 = 0
+        invoke linux.sys_exit_group
+    end
 
 emit linux.text
 emit pty.text
+
+EXPECT_TEST1_LEN = 37
+EXPECT_TEST2_LEN = 9
+MSG_PASS_LEN     = 75
+MSG_FAIL_LEN     = 14
 
 align 16
 cmd_test1:      byte "printf \"ROTOM_PTY_OK_%s_%s\\n\" \"$TERM\" \"$COLORTERM\"; exit 42", 0
@@ -388,6 +483,11 @@ msg_pass:       byte "PASS test_pty (spawn, env, drain, exit42, interactive, res
 msg_pass_end:
 msg_fail:       byte "FAIL test_pty\n"
 msg_fail_end:
+
+assert (expect_test1_end - expect_test1) == EXPECT_TEST1_LEN
+assert (expect_test2_end - expect_test2) == EXPECT_TEST2_LEN
+assert (msg_pass_end - msg_pass) == MSG_PASS_LEN
+assert (msg_fail_end - msg_fail) == MSG_FAIL_LEN
 
 align 0x1000
 text_end:
