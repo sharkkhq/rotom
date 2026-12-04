@@ -1,8 +1,11 @@
 // src/screen.asm — Layer 2: Terminal Screen Grid, Ring Scrollback, DECSTBM Margins & Alt Screen
 // Dependencies: Layer 0 (abi.asm), Layer 1 (linux.asm)
-// All routines use SysV AMD64 ABI and have machine-checkable contracts.
+// Targets: aapcs64 (AArch64 Linux) & sysv_x64 (x86-64 Linux).
+// All 31 routines have machine-checkable portable contracts.
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 import "linux.asm" as linux
@@ -119,253 +122,253 @@ assert Screen.alt_order == 608
 assert Screen.pri_order == 1120
 
 // ============================================================================
-// Machine-Checkable Contracts
+// Machine-Checkable Contracts (31 routines)
 // ============================================================================
 
 contract _fill_cells_bce
-    inputs    rdi, rsi, rdx, rcx
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
-    clobbers  rdi, rsi, flags
+    clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract _live_row_ptr
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract _rotate_region_up
-    inputs    rdi, rsi, rdx, rcx
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 640
     stack_net 0
 end
 
 contract _rotate_region_down
-    inputs    rdi, rsi, rdx, rcx
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 640
     stack_net 0
 end
 
 contract screen_init
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 96
     stack_net 0
 end
 
 contract screen_destroy
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, abi.syscall_clobbers, flags
     stack_max 32
     stack_net 0
 end
 
 contract screen_resize
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 192
     stack_net 0
 end
 
 contract screen_reset
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
     stack_max 32
     stack_net 0
 end
 
 contract screen_row_ptr
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract screen_put_char
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 768
     stack_net 0
 end
 
 contract screen_newline
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 704
     stack_net 0
 end
 
 contract screen_reverse_index
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 704
     stack_net 0
 end
 
 contract screen_scroll_up
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 672
     stack_net 0
 end
 
 contract screen_scroll_down
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 672
     stack_net 0
 end
 
 contract screen_erase_display
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
     stack_max 64
     stack_net 0
 end
 
 contract screen_erase_line
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
-    stack_max 32
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 48
     stack_net 0
 end
 
 contract screen_erase_chars
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
-    stack_max 32
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 48
     stack_net 0
 end
 
 contract screen_insert_chars
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 64
     stack_net 0
 end
 
 contract screen_delete_chars
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 64
     stack_net 0
 end
 
 contract screen_insert_lines
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 672
     stack_net 0
 end
 
 contract screen_delete_lines
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 672
     stack_net 0
 end
 
 contract screen_set_cursor
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, flags
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract screen_set_margins
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, flags
+    clobbers  abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract screen_save_cursor
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rsi, flags
+    clobbers  abi.arg1, abi.arg2, flags
     stack_max 0
     stack_net 0
 end
 
 contract screen_restore_cursor
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rsi, flags
+    clobbers  abi.arg1, abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 
 contract screen_enter_alt
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
     stack_max 48
     stack_net 0
 end
 
 contract screen_leave_alt
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
     stack_max 32
     stack_net 0
 end
 
 contract screen_scroll_view
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, flags
+    clobbers  abi.arg2, abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract screen_set_title
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, r8, r9, flags
+    clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract screen_push_reply
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, r8, flags
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract screen_clear_dirty
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdi, flags
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
@@ -376,1864 +379,2079 @@ end
 
 region text, align=16
 
-// _fill_cells_bce(rdi=Cell* dst, esi=count_u32, edx=fg_u32, ecx=bg_u32)
-// Fills `count` cells with space (' '), fg=edx, bg=ecx, attrs=0, width=1.
+// _fill_cells_bce(arg0=Cell* dst, arg1=count_u32, arg2=fg_u32, arg3=bg_u32)
+// Fills `count` cells with space (' '), fg=arg2, bg=arg3, attrs=0, width=1.
 _fill_cells_bce:
-    test esi, esi
-    jz .done
-.lp:
-    mov dword [rdi + abi.Cell.cp], ' '
-    mov dword [rdi + abi.Cell.fg], edx
-    mov dword [rdi + abi.Cell.bg], ecx
-    mov dword [rdi + abi.Cell.attrs], 0x00010000    // attrs=0, width=1, _pad=0
-    add rdi, abi.Cell.SIZE
-    sub esi, 1
-    jnz .lp
-.done:
-    ret
+    do
+        let dst @ abi.arg0, cnt @ abi.arg1, fg @ abi.arg2, bg @ abi.arg3
+        let sp_ch @ abi.t0, attr_w @ abi.t1
+        if cnt:32 == 0 then
+            ret
+        end
+        sp_ch:32 = ' '
+        movi @attr_w, 0x00010000        // attrs=0, width=1, _pad=0
+        while cnt:32 ~= 0 do
+            mem32[dst + abi.Cell.cp] = sp_ch
+            mem32[dst + abi.Cell.fg] = fg
+            mem32[dst + abi.Cell.bg] = bg
+            mem32[dst + abi.Cell.attrs] = attr_w
+            dst += abi.Cell.SIZE
+            cnt:32 -= 1
+        end
+        ret
+    end
 
-// _live_row_ptr(rdi=Screen*, esi=vis_row_u32) -> rax=Cell*
+// _live_row_ptr(arg0=Screen*, arg1=vis_row_u32) -> ret0=Cell*
 // Returns pointer to cell 0 of live visible row `vis_row` (ignoring scroll_offset).
 _live_row_ptr:
-    mov eax, dword [rdi + Screen.modes]
-    test eax, SCREEN_MODE_ALT
-    jnz .alt
-    mov eax, dword [rdi + Screen.pri_vis_base]
-    add eax, esi
-    mov ecx, dword [rdi + Screen.pri_cap_rows]
-    cmp eax, ecx
-    jb .no_wrap
-    sub eax, ecx
-.no_wrap:
-    movzx eax, word [rdi + Screen.pri_order + rax * 2]
-    mov edx, dword [rdi + Screen.cols]
-    imul rax, rdx
-    shl rax, 4
-    add rax, qword [rdi + Screen.pri_cells]
-    ret
-.alt:
-    movzx eax, word [rdi + Screen.alt_order + rsi * 2]
-    mov edx, dword [rdi + Screen.cols]
-    imul rax, rdx
-    shl rax, 4
-    add rax, qword [rdi + Screen.alt_cells]
-    ret
+    do
+        let scr @ abi.arg0, vis_row @ abi.arg1
+        let idx @ abi.arg2, cap @ abi.arg3, ptr @ abi.t0
+        let res @ abi.ret0
+        idx:32 = mem32[scr + Screen.modes]
+        idx:32 &= SCREEN_MODE_ALT
+        if idx:32 ~= 0 then
+            idx:32 = vis_row:32
+            ptr = scr
+            ptr += Screen.alt_order
+            idx:32 = mem16[ptr + idx * 2]
+            cap:32 = mem32[scr + Screen.cols]
+            idx *= cap
+            idx <<= 4
+            ptr = mem64[scr + Screen.alt_cells]
+            idx += ptr
+            res = idx
+            ret
+        end
+        idx:32 = mem32[scr + Screen.pri_vis_base]
+        idx:32 += vis_row:32
+        cap:32 = mem32[scr + Screen.pri_cap_rows]
+        if idx:32 >=u cap:32 then
+            idx:32 -= cap:32
+        end
+        ptr = scr
+        ptr += Screen.pri_order
+        idx:32 = mem16[ptr + idx * 2]
+        cap:32 = mem32[scr + Screen.cols]
+        idx *= cap
+        idx <<= 4
+        ptr = mem64[scr + Screen.pri_cells]
+        idx += ptr
+        res = idx
+        ret
+    end
 
-// _rotate_region_up(rdi=Screen*, esi=top_u32, edx=bot_u32, ecx=n_u32)
+// _rotate_region_up(arg0=Screen*, arg1=top_u32, arg2=bot_u32, arg3=n_u32)
 // Rotates rows [top..bot] UP by n lines (1 <= n <= bot - top + 1),
 // clears the bottom n rows in [top..bot] with BCE, and marks [top..bot] dirty.
 _rotate_region_up:
-    frame save rbx, r12, r13, r14, r15, locals(tmp: u16[abi.MAX_ROWS]), align 16
-        mov rbx, rdi                    // Screen*
-        mov r12d, esi                   // top
-        mov r13d, edx                   // bot
-        mov r14d, ecx                   // n
-        mov r15d, edx
-        sub r15d, esi
-        add r15d, 1                     // len = bot - top + 1
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let scr @ abi.s0, top @ abi.s1, bot @ abi.s2, n @ abi.s3, len @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp: u16[abi.MAX_ROWS]), align 16
+            scr = a0
+            top:32 = a1:32
+            bot:32 = a2:32
+            n:32 = a3:32
+            len:32 = bot:32
+            len:32 -= top:32
+            len:32 += 1
 
-        mov eax, dword [rbx + Screen.modes]
-        test eax, SCREEN_MODE_ALT
-        jnz .alt_rot
+            addr_stack @a5, frame.tmp   // a5 = &tmp[0]
+            t0:32 = mem32[scr + Screen.modes]
+            t0:32 &= SCREEN_MODE_ALT
+            if t0:32 == 0 then
+                // Primary region rotation via pri_order
+                a2:32 = mem32[scr + Screen.pri_vis_base]
+                a3:32 = mem32[scr + Screen.pri_cap_rows]
+                a4 = scr
+                a4 += Screen.pri_order  // a4 = &pri_order[0]
 
-        // Primary region rotation via pri_order
-        mov r8d, dword [rbx + Screen.pri_vis_base]
-        mov r9d, dword [rbx + Screen.pri_cap_rows]
+                // Copy order[top..bot] into tmp[0..len-1]
+                t0:32 = 0
+                while t0:32 <u len:32 do
+                    a0:32 = a2:32
+                    a0:32 += top:32
+                    a0:32 += t0:32
+                    if a0:32 >=u a3:32 then
+                        a0:32 -= a3:32
+                    end
+                    t1:32 = mem16[a4 + a0 * 2]
+                    mem16[a5 + t0 * 2] = t1
+                    t0:32 += 1
+                end
 
-        // Copy order[top..bot] into tmp[0..len-1]
-        xor r10d, r10d
-.pri_copy:
-        cmp r10d, r15d
-        jae .pri_write_init
-        mov eax, r8d
-        add eax, r12d
-        add eax, r10d
-        cmp eax, r9d
-        jb .pc_ok
-        sub eax, r9d
-.pc_ok:
-        movzx edx, word [rbx + Screen.pri_order + rax * 2]
-        mov word [rsp + frame.tmp + r10 * 2], dx
-        add r10d, 1
-        jmp .pri_copy
+                // Write rotated order back
+                t0:32 = 0
+                while t0:32 <u len:32 do
+                    a1:32 = t0:32
+                    a1:32 += n:32
+                    if a1:32 >=u len:32 then
+                        a1:32 -= len:32
+                    end
+                    t1:32 = mem16[a5 + a1 * 2]
+                    a0:32 = a2:32
+                    a0:32 += top:32
+                    a0:32 += t0:32
+                    if a0:32 >=u a3:32 then
+                        a0:32 -= a3:32
+                    end
+                    mem16[a4 + a0 * 2] = t1
+                    t0:32 += 1
+                end
+            else
+                // Alt screen region rotation via alt_order
+                a4 = scr
+                a4 += Screen.alt_order  // a4 = &alt_order[0]
 
-.pri_write_init:
-        xor r10d, r10d
-.pri_write:
-        cmp r10d, r15d
-        jae .clear_bot
-        mov eax, r10d
-        add eax, r14d                   // src = i + n
-        cmp eax, r15d
-        jb .pw_src_ok
-        sub eax, r15d
-.pw_src_ok:
-        movzx edx, word [rsp + frame.tmp + rax * 2]
-        mov eax, r8d
-        add eax, r12d
-        add eax, r10d
-        cmp eax, r9d
-        jb .pw_dst_ok
-        sub eax, r9d
-.pw_dst_ok:
-        mov word [rbx + Screen.pri_order + rax * 2], dx
-        add r10d, 1
-        jmp .pri_write
+                t0:32 = 0
+                while t0:32 <u len:32 do
+                    a0:32 = top:32
+                    a0:32 += t0:32
+                    t1:32 = mem16[a4 + a0 * 2]
+                    mem16[a5 + t0 * 2] = t1
+                    t0:32 += 1
+                end
 
-.alt_rot:
-        // Alt screen region rotation via alt_order
-        xor r10d, r10d
-.alt_copy:
-        cmp r10d, r15d
-        jae .alt_write_init
-        mov eax, r12d
-        add eax, r10d
-        movzx edx, word [rbx + Screen.alt_order + rax * 2]
-        mov word [rsp + frame.tmp + r10 * 2], dx
-        add r10d, 1
-        jmp .alt_copy
+                t0:32 = 0
+                while t0:32 <u len:32 do
+                    a1:32 = t0:32
+                    a1:32 += n:32
+                    if a1:32 >=u len:32 then
+                        a1:32 -= len:32
+                    end
+                    t1:32 = mem16[a5 + a1 * 2]
+                    a0:32 = top:32
+                    a0:32 += t0:32
+                    mem16[a4 + a0 * 2] = t1
+                    t0:32 += 1
+                end
+            end
 
-.alt_write_init:
-        xor r10d, r10d
-.alt_write:
-        cmp r10d, r15d
-        jae .clear_bot
-        mov eax, r10d
-        add eax, r14d                   // src = i + n
-        cmp eax, r15d
-        jb .aw_src_ok
-        sub eax, r15d
-.aw_src_ok:
-        movzx edx, word [rsp + frame.tmp + rax * 2]
-        mov eax, r12d
-        add eax, r10d
-        mov word [rbx + Screen.alt_order + rax * 2], dx
-        add r10d, 1
-        jmp .alt_write
+            // Clear bottom n rows: r = bot - n + 1 .. bot
+            len:32 = bot:32
+            len:32 -= n:32
+            len:32 += 1
+            while len:32 <=u bot:32 do
+                a0 = scr
+                a1:32 = len:32
+                invoke _live_row_ptr
+                a0 := res
+                a1:32 = mem32[scr + Screen.cols]
+                a2:32 = mem32[scr + Screen.pen_fg]
+                a3:32 = mem32[scr + Screen.pen_bg]
+                invoke _fill_cells_bce
+                len:32 += 1
+            end
 
-.clear_bot:
-        // Clear bottom n rows: r = bot - n + 1 .. bot
-        mov r15d, r13d
-        sub r15d, r14d
-        add r15d, 1                     // r = bot - n + 1
-.clr_lp:
-        cmp r15d, r13d
-        ja .mark_dirty
-        mov rdi, rbx
-        mov esi, r15d
-        call _live_row_ptr
-        mov rdi, rax
-        mov esi, dword [rbx + Screen.cols]
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        add r15d, 1
-        jmp .clr_lp
-
-.mark_dirty:
-        mov eax, r12d
-.dirty_lp:
-        cmp eax, r13d
-        ja .done
-        mov byte [rbx + Screen.dirty_rows + rax], 1
-        add eax, 1
-        jmp .dirty_lp
-.done:
+            // Mark [top..bot] dirty
+            a4 = scr
+            a4 += Screen.dirty_rows
+            t1:32 = 1
+            t0:32 = top:32
+            while t0:32 <=u bot:32 do
+                mem8[a4 + t0] = t1
+                t0:32 += 1
+            end
+        end
+        ret
     end
-    ret
 
-// _rotate_region_down(rdi=Screen*, esi=top_u32, edx=bot_u32, ecx=n_u32)
+// _rotate_region_down(arg0=Screen*, arg1=top_u32, arg2=bot_u32, arg3=n_u32)
 // Rotates rows [top..bot] DOWN by n lines (1 <= n <= bot - top + 1),
 // clears the top n rows in [top..bot] with BCE, and marks [top..bot] dirty.
 _rotate_region_down:
-    frame save rbx, r12, r13, r14, r15, locals(tmp: u16[abi.MAX_ROWS]), align 16
-        mov rbx, rdi                    // Screen*
-        mov r12d, esi                   // top
-        mov r13d, edx                   // bot
-        mov r14d, ecx                   // n
-        mov r15d, edx
-        sub r15d, esi
-        add r15d, 1                     // len = bot - top + 1
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let scr @ abi.s0, top @ abi.s1, bot @ abi.s2, n @ abi.s3, len @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp: u16[abi.MAX_ROWS]), align 16
+            scr = a0
+            top:32 = a1:32
+            bot:32 = a2:32
+            n:32 = a3:32
+            len:32 = bot:32
+            len:32 -= top:32
+            len:32 += 1
 
-        mov eax, dword [rbx + Screen.modes]
-        test eax, SCREEN_MODE_ALT
-        jnz .alt_rot
+            addr_stack @a5, frame.tmp   // a5 = &tmp[0]
+            t0:32 = mem32[scr + Screen.modes]
+            t0:32 &= SCREEN_MODE_ALT
+            if t0:32 == 0 then
+                a2:32 = mem32[scr + Screen.pri_vis_base]
+                a3:32 = mem32[scr + Screen.pri_cap_rows]
+                a4 = scr
+                a4 += Screen.pri_order
 
-        mov r8d, dword [rbx + Screen.pri_vis_base]
-        mov r9d, dword [rbx + Screen.pri_cap_rows]
+                t0:32 = 0
+                while t0:32 <u len:32 do
+                    a0:32 = a2:32
+                    a0:32 += top:32
+                    a0:32 += t0:32
+                    if a0:32 >=u a3:32 then
+                        a0:32 -= a3:32
+                    end
+                    t1:32 = mem16[a4 + a0 * 2]
+                    mem16[a5 + t0 * 2] = t1
+                    t0:32 += 1
+                end
 
-        xor r10d, r10d
-.pri_copy:
-        cmp r10d, r15d
-        jae .pri_write_init
-        mov eax, r8d
-        add eax, r12d
-        add eax, r10d
-        cmp eax, r9d
-        jb .pc_ok
-        sub eax, r9d
-.pc_ok:
-        movzx edx, word [rbx + Screen.pri_order + rax * 2]
-        mov word [rsp + frame.tmp + r10 * 2], dx
-        add r10d, 1
-        jmp .pri_copy
+                t0:32 = 0
+                while t0:32 <u len:32 do
+                    a1:32 = t0:32
+                    a1:32 += len:32
+                    a1:32 -= n:32
+                    if a1:32 >=u len:32 then
+                        a1:32 -= len:32
+                    end
+                    t1:32 = mem16[a5 + a1 * 2]
+                    a0:32 = a2:32
+                    a0:32 += top:32
+                    a0:32 += t0:32
+                    if a0:32 >=u a3:32 then
+                        a0:32 -= a3:32
+                    end
+                    mem16[a4 + a0 * 2] = t1
+                    t0:32 += 1
+                end
+            else
+                a4 = scr
+                a4 += Screen.alt_order
 
-.pri_write_init:
-        xor r10d, r10d
-.pri_write:
-        cmp r10d, r15d
-        jae .clear_top
-        mov eax, r10d
-        add eax, r15d
-        sub eax, r14d                   // src = (i + len - n) % len
-        cmp eax, r15d
-        jb .pw_src_ok
-        sub eax, r15d
-.pw_src_ok:
-        movzx edx, word [rsp + frame.tmp + rax * 2]
-        mov eax, r8d
-        add eax, r12d
-        add eax, r10d
-        cmp eax, r9d
-        jb .pw_dst_ok
-        sub eax, r9d
-.pw_dst_ok:
-        mov word [rbx + Screen.pri_order + rax * 2], dx
-        add r10d, 1
-        jmp .pri_write
+                t0:32 = 0
+                while t0:32 <u len:32 do
+                    a0:32 = top:32
+                    a0:32 += t0:32
+                    t1:32 = mem16[a4 + a0 * 2]
+                    mem16[a5 + t0 * 2] = t1
+                    t0:32 += 1
+                end
 
-.alt_rot:
-        xor r10d, r10d
-.alt_copy:
-        cmp r10d, r15d
-        jae .alt_write_init
-        mov eax, r12d
-        add eax, r10d
-        movzx edx, word [rbx + Screen.alt_order + rax * 2]
-        mov word [rsp + frame.tmp + r10 * 2], dx
-        add r10d, 1
-        jmp .alt_copy
+                t0:32 = 0
+                while t0:32 <u len:32 do
+                    a1:32 = t0:32
+                    a1:32 += len:32
+                    a1:32 -= n:32
+                    if a1:32 >=u len:32 then
+                        a1:32 -= len:32
+                    end
+                    t1:32 = mem16[a5 + a1 * 2]
+                    a0:32 = top:32
+                    a0:32 += t0:32
+                    mem16[a4 + a0 * 2] = t1
+                    t0:32 += 1
+                end
+            end
 
-.alt_write_init:
-        xor r10d, r10d
-.alt_write:
-        cmp r10d, r15d
-        jae .clear_top
-        mov eax, r10d
-        add eax, r15d
-        sub eax, r14d                   // src = (i + len - n) % len
-        cmp eax, r15d
-        jb .aw_src_ok
-        sub eax, r15d
-.aw_src_ok:
-        movzx edx, word [rsp + frame.tmp + rax * 2]
-        mov eax, r12d
-        add eax, r10d
-        mov word [rbx + Screen.alt_order + rax * 2], dx
-        add r10d, 1
-        jmp .alt_write
+            // Clear top n rows: r = top .. top + n - 1
+            len:32 = top:32
+            n:32 += top:32              // end_exclusive = top + n
+            while len:32 <u n:32 do
+                a0 = scr
+                a1:32 = len:32
+                invoke _live_row_ptr
+                a0 := res
+                a1:32 = mem32[scr + Screen.cols]
+                a2:32 = mem32[scr + Screen.pen_fg]
+                a3:32 = mem32[scr + Screen.pen_bg]
+                invoke _fill_cells_bce
+                len:32 += 1
+            end
 
-.clear_top:
-        // Clear top n rows: r = top .. top + n - 1
-        mov r15d, r12d
-        add r14d, r12d                  // end_exclusive = top + n
-.clr_lp:
-        cmp r15d, r14d
-        jae .mark_dirty
-        mov rdi, rbx
-        mov esi, r15d
-        call _live_row_ptr
-        mov rdi, rax
-        mov esi, dword [rbx + Screen.cols]
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        add r15d, 1
-        jmp .clr_lp
-
-.mark_dirty:
-        mov eax, r12d
-.dirty_lp:
-        cmp eax, r13d
-        ja .done
-        mov byte [rbx + Screen.dirty_rows + rax], 1
-        add eax, 1
-        jmp .dirty_lp
-.done:
+            // Mark [top..bot] dirty
+            a4 = scr
+            a4 += Screen.dirty_rows
+            t1:32 = 1
+            t0:32 = top:32
+            while t0:32 <=u bot:32 do
+                mem8[a4 + t0] = t1
+                t0:32 += 1
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 1. screen_init(rdi=Screen*, esi=cols_u32, edx=rows_u32) -> rax=0 or -errno
+// 1. screen_init(arg0=Screen*, arg1=cols_u32, arg2=rows_u32) -> ret0=0 or -errno
 // ============================================================================
 screen_init:
-    frame save rbx, r12, r13, r14, r15, align 16
-        mov rbx, rdi                    // Screen*
-        mov r12d, esi                   // cols
-        mov r13d, edx                   // rows
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let scr @ abi.s0, cols @ abi.s1, rows @ abi.s2, pri_cap @ abi.s3, bytes @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            scr = a0
+            cols:32 = a1:32
+            rows:32 = a2:32
 
-        // Clamp cols to [1, MAX_COLS]
-        cmp r12d, 1
-        jae .cols_min_ok
-        mov r12d, 1
-.cols_min_ok:
-        cmp r12d, abi.MAX_COLS
-        jbe .cols_max_ok
-        mov r12d, abi.MAX_COLS
-.cols_max_ok:
-        // Clamp rows to [1, MAX_ROWS]
-        cmp r13d, 1
-        jae .rows_min_ok
-        mov r13d, 1
-.rows_min_ok:
-        cmp r13d, abi.MAX_ROWS
-        jbe .rows_max_ok
-        mov r13d, abi.MAX_ROWS
-.rows_max_ok:
+            // Clamp cols to [1, MAX_COLS]
+            if cols:32 <u 1 then
+                cols:32 = 1
+            end
+            if cols:32 >u abi.MAX_COLS then
+                cols:32 = abi.MAX_COLS
+            end
+            // Clamp rows to [1, MAX_ROWS]
+            if rows:32 <u 1 then
+                rows:32 = 1
+            end
+            if rows:32 >u abi.MAX_ROWS then
+                rows:32 = abi.MAX_ROWS
+            end
 
-        // Zero entire Screen struct
-        mov rdi, rbx
-        mov esi, Screen.SIZE
-        call linux.mem_zero
+            // Zero entire Screen struct
+            a0 = scr
+            a1 = Screen.SIZE
+            invoke linux.mem_zero
 
-        // pri_cap_rows = rows + HISTORY_LINES
-        mov r14d, r13d
-        add r14d, abi.HISTORY_LINES
+            // pri_cap_rows = rows + HISTORY_LINES
+            pri_cap:32 = rows:32
+            pri_cap:32 += abi.HISTORY_LINES
 
-        // Allocate pri_cells: pri_cap_rows * cols * 16
-        mov eax, r14d
-        imul rax, r12
-        shl rax, 4
-        mov r15, rax                    // pri_bytes
-        mov rdi, rax
-        call linux.sys_mmap_anon
-        test rax, rax
-        js .err_ret
-        mov qword [rbx + Screen.pri_cells], rax
-        mov qword [rbx + Screen.pri_bytes], r15
+            // Allocate pri_cells: pri_cap_rows * cols * 16
+            bytes = pri_cap
+            bytes *= cols
+            bytes <<= 4
+            a0 = bytes
+            invoke linux.sys_mmap_anon
+            if res >=s 0 then
+                mem64[scr + Screen.pri_cells] = res
+                mem64[scr + Screen.pri_bytes] = bytes
 
-        // Allocate alt_cells: rows * cols * 16
-        mov eax, r13d
-        imul rax, r12
-        shl rax, 4
-        mov r15, rax                    // alt_bytes
-        mov rdi, rax
-        call linux.sys_mmap_anon
-        test rax, rax
-        js .err_unmap_pri
-        mov qword [rbx + Screen.alt_cells], rax
-        mov qword [rbx + Screen.alt_bytes], r15
+                // Allocate alt_cells: rows * cols * 16
+                bytes = rows
+                bytes *= cols
+                bytes <<= 4
+                a0 = bytes
+                invoke linux.sys_mmap_anon
+                if res <s 0 then
+                    cols = res          // preserve -errno
+                    a0 = mem64[scr + Screen.pri_cells]
+                    a1 = mem64[scr + Screen.pri_bytes]
+                    invoke linux.sys_munmap
+                    t0 = 0
+                    mem64[scr + Screen.pri_cells] = t0
+                    mem64[scr + Screen.pri_bytes] = t0
+                    res = cols
+                else
+                    mem64[scr + Screen.alt_cells] = res
+                    mem64[scr + Screen.alt_bytes] = bytes
 
-        // Store dimensions & defaults
-        mov dword [rbx + Screen.cols], r12d
-        mov dword [rbx + Screen.rows], r13d
-        mov dword [rbx + Screen.pri_cap_rows], r14d
-        mov dword [rbx + Screen.scroll_top], 0
-        lea eax, [r13d - 1]
-        mov dword [rbx + Screen.scroll_bot], eax
+                    // Store dimensions & defaults
+                    mem32[scr + Screen.cols] = cols
+                    mem32[scr + Screen.rows] = rows
+                    mem32[scr + Screen.pri_cap_rows] = pri_cap
+                    t0:32 = 0
+                    mem32[scr + Screen.scroll_top] = t0
+                    t0:32 = rows:32
+                    t0:32 -= 1
+                    mem32[scr + Screen.scroll_bot] = t0
 
-        mov dword [rbx + Screen.pen_fg], abi.COLOR_DEFAULT
-        mov dword [rbx + Screen.pen_bg], abi.COLOR_DEFAULT
-        mov dword [rbx + Screen.modes], SCREEN_MODE_DECAWM | SCREEN_MODE_CURSOR_VISIBLE
-        mov dword [rbx + Screen.full_dirty], 1
+                    movi @t0, abi.COLOR_DEFAULT
+                    mem32[scr + Screen.pen_fg] = t0
+                    mem32[scr + Screen.pen_bg] = t0
+                    mem32[scr + Screen.save_pri + SavedCursor.fg] = t0
+                    mem32[scr + Screen.save_pri + SavedCursor.bg] = t0
+                    mem32[scr + Screen.save_alt + SavedCursor.fg] = t0
+                    mem32[scr + Screen.save_alt + SavedCursor.bg] = t0
 
-        // Default colors for saved cursors
-        mov dword [rbx + Screen.save_pri + SavedCursor.fg], abi.COLOR_DEFAULT
-        mov dword [rbx + Screen.save_pri + SavedCursor.bg], abi.COLOR_DEFAULT
-        mov dword [rbx + Screen.save_alt + SavedCursor.fg], abi.COLOR_DEFAULT
-        mov dword [rbx + Screen.save_alt + SavedCursor.bg], abi.COLOR_DEFAULT
+                    t0:32 = SCREEN_MODE_DECAWM | SCREEN_MODE_CURSOR_VISIBLE
+                    mem32[scr + Screen.modes] = t0
+                    t0:32 = 1
+                    mem32[scr + Screen.full_dirty] = t0
 
-        // Init pri_order[i] = i (0..pri_cap_rows-1)
-        xor ecx, ecx
-.init_pri_ord:
-        cmp ecx, r14d
-        jae .init_alt_ord_start
-        mov word [rbx + Screen.pri_order + rcx * 2], cx
-        add ecx, 1
-        jmp .init_pri_ord
+                    // Init pri_order[i] = i (0..pri_cap_rows-1)
+                    t1 = scr
+                    t1 += Screen.pri_order
+                    t0:32 = 0
+                    while t0:32 <u pri_cap:32 do
+                        mem16[t1 + t0 * 2] = t0
+                        t0:32 += 1
+                    end
 
-.init_alt_ord_start:
-        xor ecx, ecx
-.init_alt_ord:
-        cmp ecx, r13d
-        jae .fill_cells
-        mov word [rbx + Screen.alt_order + rcx * 2], cx
-        add ecx, 1
-        jmp .init_alt_ord
+                    // Init alt_order[i] = i (0..rows-1)
+                    t1 = scr
+                    t1 += Screen.alt_order
+                    t0:32 = 0
+                    while t0:32 <u rows:32 do
+                        mem16[t1 + t0 * 2] = t0
+                        t0:32 += 1
+                    end
 
-.fill_cells:
-        // Fill initial visible primary rows & alt rows with default spaces
-        mov esi, r13d
-        imul esi, r12d                  // rows * cols
-        mov rdi, qword [rbx + Screen.pri_cells]
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
+                    // Fill initial visible primary rows & alt rows with default spaces
+                    a1:32 = rows:32
+                    a1:32 *= cols:32
+                    a0 = mem64[scr + Screen.pri_cells]
+                    movi @a2, abi.COLOR_DEFAULT
+                    movi @a3, abi.COLOR_DEFAULT
+                    invoke _fill_cells_bce
 
-        mov esi, r13d
-        imul esi, r12d
-        mov rdi, qword [rbx + Screen.alt_cells]
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
+                    a1:32 = rows:32
+                    a1:32 *= cols:32
+                    a0 = mem64[scr + Screen.alt_cells]
+                    movi @a2, abi.COLOR_DEFAULT
+                    movi @a3, abi.COLOR_DEFAULT
+                    invoke _fill_cells_bce
 
-        xor eax, eax
-        jmp .done
-
-.err_unmap_pri:
-        mov r12, rax                    // preserve -errno
-        mov rdi, qword [rbx + Screen.pri_cells]
-        mov rsi, qword [rbx + Screen.pri_bytes]
-        call linux.sys_munmap
-        mov qword [rbx + Screen.pri_cells], 0
-        mov qword [rbx + Screen.pri_bytes], 0
-        mov rax, r12
-.err_ret:
-.done:
+                    res = 0
+                end
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 2. screen_destroy(rdi=Screen*)
+// 2. screen_destroy(arg0=Screen*)
 // ============================================================================
 screen_destroy:
-    frame save rbx, align 16
-        mov rbx, rdi
-        mov rdi, qword [rbx + Screen.pri_cells]
-        test rdi, rdi
-        jz .chk_alt
-        mov rsi, qword [rbx + Screen.pri_bytes]
-        call linux.sys_munmap
-        mov qword [rbx + Screen.pri_cells], 0
-        mov qword [rbx + Screen.pri_bytes], 0
-.chk_alt:
-        mov rdi, qword [rbx + Screen.alt_cells]
-        test rdi, rdi
-        jz .done
-        mov rsi, qword [rbx + Screen.alt_bytes]
-        call linux.sys_munmap
-        mov qword [rbx + Screen.alt_cells], 0
-        mov qword [rbx + Screen.alt_bytes], 0
-.done:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
+        let scr @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            scr = a0
+            a0 = mem64[scr + Screen.pri_cells]
+            if a0 ~= 0 then
+                a1 = mem64[scr + Screen.pri_bytes]
+                invoke linux.sys_munmap
+                t0 = 0
+                mem64[scr + Screen.pri_cells] = t0
+                mem64[scr + Screen.pri_bytes] = t0
+            end
+            a0 = mem64[scr + Screen.alt_cells]
+            if a0 ~= 0 then
+                a1 = mem64[scr + Screen.alt_bytes]
+                invoke linux.sys_munmap
+                t0 = 0
+                mem64[scr + Screen.alt_cells] = t0
+                mem64[scr + Screen.alt_bytes] = t0
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 3. screen_resize(rdi=Screen*, esi=new_cols, edx=new_rows) -> rax=0 or -errno
+// 3. screen_resize(arg0=Screen*, arg1=new_cols, arg2=new_rows) -> ret0=0 or -errno
 // ============================================================================
 screen_resize:
-    frame save rbx, r12, r13, r14, r15, locals(new_pri: u64, new_pri_sz: u64, new_alt: u64, new_alt_sz: u64, new_pri_cap: u32, copy_cols: u32, copy_rows: u32, copy_hist: u32, old_cols: u32, old_rows: u32, old_pri_cap: u32, old_vis_base: u32), align 16
-        mov rbx, rdi                    // Screen*
-        mov r12d, esi                   // new_cols
-        mov r13d, edx                   // new_rows
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let scr @ abi.s0, new_cols @ abi.s1, new_rows @ abi.s2
+        let dst_row @ abi.s3, idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(new_pri: u64, new_pri_sz: u64, new_alt: u64, new_alt_sz: u64, new_pri_cap: u32, copy_cols: u32, copy_rows: u32, copy_hist: u32, old_cols: u32, old_rows: u32, old_pri_cap: u32, old_vis_base: u32), align 16
+            scr = a0
+            new_cols:32 = a1:32
+            new_rows:32 = a2:32
 
-        // Clamp new_cols to [1, MAX_COLS]
-        cmp r12d, 1
-        jae .nc_min
-        mov r12d, 1
-.nc_min:
-        cmp r12d, abi.MAX_COLS
-        jbe .nc_max
-        mov r12d, abi.MAX_COLS
-.nc_max:
-        // Clamp new_rows to [1, MAX_ROWS]
-        cmp r13d, 1
-        jae .nr_min
-        mov r13d, 1
-.nr_min:
-        cmp r13d, abi.MAX_ROWS
-        jbe .nr_max
-        mov r13d, abi.MAX_ROWS
-.nr_max:
+            // Clamp new_cols to [1, MAX_COLS]
+            if new_cols:32 <u 1 then
+                new_cols:32 = 1
+            end
+            if new_cols:32 >u abi.MAX_COLS then
+                new_cols:32 = abi.MAX_COLS
+            end
+            // Clamp new_rows to [1, MAX_ROWS]
+            if new_rows:32 <u 1 then
+                new_rows:32 = 1
+            end
+            if new_rows:32 >u abi.MAX_ROWS then
+                new_rows:32 = abi.MAX_ROWS
+            end
 
-        // No-op if unchanged
-        mov eax, dword [rbx + Screen.cols]
-        mov ecx, dword [rbx + Screen.rows]
-        cmp r12d, eax
-        jne .do_resize
-        cmp r13d, ecx
-        jne .do_resize
-        xor eax, eax
-        jmp .done
+            // No-op if unchanged
+            t0:32 = mem32[scr + Screen.cols]
+            t1:32 = mem32[scr + Screen.rows]
+            a2:32 = 0                   // unchanged flag
+            if new_cols:32 == t0:32 then
+                if new_rows:32 == t1:32 then
+                    a2:32 = 1
+                end
+            end
+            if a2:32 ~= 0 then
+                res = 0
+            else
+                mem32[stack + frame.old_cols] = t0
+                mem32[stack + frame.old_rows] = t1
+                t0:32 = mem32[scr + Screen.pri_cap_rows]
+                mem32[stack + frame.old_pri_cap] = t0
+                t0:32 = mem32[scr + Screen.pri_vis_base]
+                mem32[stack + frame.old_vis_base] = t0
 
-.do_resize:
-        mov dword [rsp + frame.old_cols], eax
-        mov dword [rsp + frame.old_rows], ecx
-        mov edx, dword [rbx + Screen.pri_cap_rows]
-        mov dword [rsp + frame.old_pri_cap], edx
-        mov edx, dword [rbx + Screen.pri_vis_base]
-        mov dword [rsp + frame.old_vis_base], edx
+                // new_pri_cap = new_rows + HISTORY_LINES
+                t0:32 = new_rows:32
+                t0:32 += abi.HISTORY_LINES
+                mem32[stack + frame.new_pri_cap] = t0
 
-        // new_pri_cap = new_rows + HISTORY_LINES
-        mov r14d, r13d
-        add r14d, abi.HISTORY_LINES
-        mov dword [rsp + frame.new_pri_cap], r14d
+                // Allocate new_pri_cells
+                a0 = t0
+                a0 *= new_cols
+                a0 <<= 4
+                mem64[stack + frame.new_pri_sz] = a0
+                invoke linux.sys_mmap_anon
+                if res >=s 0 then
+                    mem64[stack + frame.new_pri] = res
 
-        // Allocate new_pri_cells
-        mov eax, r14d
-        imul rax, r12
-        shl rax, 4
-        mov qword [rsp + frame.new_pri_sz], rax
-        mov rdi, rax
-        call linux.sys_mmap_anon
-        test rax, rax
-        js .err_ret
-        mov qword [rsp + frame.new_pri], rax
+                    // Allocate new_alt_cells
+                    a0 = new_rows
+                    a0 *= new_cols
+                    a0 <<= 4
+                    mem64[stack + frame.new_alt_sz] = a0
+                    invoke linux.sys_mmap_anon
+                    if res <s 0 then
+                        new_cols = res          // preserve -errno
+                        a0 = mem64[stack + frame.new_pri]
+                        a1 = mem64[stack + frame.new_pri_sz]
+                        invoke linux.sys_munmap
+                        res = new_cols
+                    else
+                        mem64[stack + frame.new_alt] = res
 
-        // Allocate new_alt_cells
-        mov eax, r13d
-        imul rax, r12
-        shl rax, 4
-        mov qword [rsp + frame.new_alt_sz], rax
-        mov rdi, rax
-        call linux.sys_mmap_anon
-        test rax, rax
-        js .err_unmap_new_pri
-        mov qword [rsp + frame.new_alt], rax
+                        // copy_cols = min(old_cols, new_cols)
+                        t0:32 = mem32[stack + frame.old_cols]
+                        if t0:32 >u new_cols:32 then
+                            t0:32 = new_cols:32
+                        end
+                        mem32[stack + frame.copy_cols] = t0
 
-        // copy_cols = min(old_cols, new_cols)
-        mov eax, dword [rsp + frame.old_cols]
-        cmp eax, r12d
-        jbe .cc_ok
-        mov eax, r12d
-.cc_ok:
-        mov dword [rsp + frame.copy_cols], eax
+                        // copy_rows = min(old_rows, new_rows)
+                        t0:32 = mem32[stack + frame.old_rows]
+                        if t0:32 >u new_rows:32 then
+                            t0:32 = new_rows:32
+                        end
+                        mem32[stack + frame.copy_rows] = t0
 
-        // copy_rows = min(old_rows, new_rows)
-        mov eax, dword [rsp + frame.old_rows]
-        cmp eax, r13d
-        jbe .cr_ok
-        mov eax, r13d
-.cr_ok:
-        mov dword [rsp + frame.copy_rows], eax
+                        // copy_hist = min(old_hist_count, HISTORY_LINES)
+                        t0:32 = mem32[scr + Screen.hist_count]
+                        if t0:32 >u abi.HISTORY_LINES then
+                            t0:32 = abi.HISTORY_LINES
+                        end
+                        mem32[stack + frame.copy_hist] = t0
 
-        // copy_hist = min(old_hist_count, HISTORY_LINES)
-        mov eax, dword [rbx + Screen.hist_count]
-        cmp eax, abi.HISTORY_LINES
-        jbe .ch_ok
-        mov eax, abi.HISTORY_LINES
-.ch_ok:
-        mov dword [rsp + frame.copy_hist], eax
+                        // ---- Copy primary history rows 0..copy_hist-1 into new_pri rows 0..copy_hist-1 ----
+                        idx:32 = 0
+                        t0:32 = mem32[stack + frame.copy_hist]
+                        while idx:32 <u t0:32 do
+                            // old_slot = (old_vis_base + old_pri_cap - copy_hist + k) % old_pri_cap
+                            // Range is [0, 2*old_pri_cap - 2], so at most one subtraction needed.
+                            a1:32 = mem32[stack + frame.old_vis_base]
+                            t1:32 = mem32[stack + frame.old_pri_cap]
+                            a1:32 += t1:32
+                            a1:32 -= t0:32
+                            a1:32 += idx:32
+                            if a1:32 >=u t1:32 then
+                                a1:32 -= t1:32
+                            end
+                            t0 = scr
+                            t0 += Screen.pri_order
+                            a1:32 = mem16[t0 + a1 * 2]
+                            t1:32 = mem32[stack + frame.old_cols]
+                            a1 *= t1
+                            a1 <<= 4
+                            t0 = mem64[scr + Screen.pri_cells]
+                            a1 += t0                // a1 = old row ptr
 
-        // ---- Copy primary history rows 0..copy_hist-1 into new_pri rows 0..copy_hist-1 ----
-        xor r15d, r15d                  // k = 0
-.hist_lp:
-        cmp r15d, dword [rsp + frame.copy_hist]
-        jae .pri_vis_start
-        // old_slot = (old_vis_base + old_pri_cap - copy_hist + k) % old_pri_cap
-        mov eax, dword [rsp + frame.old_vis_base]
-        add eax, dword [rsp + frame.old_pri_cap]
-        sub eax, dword [rsp + frame.copy_hist]
-        add eax, r15d
-        xor edx, edx
-        div dword [rsp + frame.old_pri_cap]     // edx = old_slot
-        movzx eax, word [rbx + Screen.pri_order + rdx * 2]
-        mov ecx, dword [rsp + frame.old_cols]
-        imul rax, rcx
-        shl rax, 4
-        add rax, qword [rbx + Screen.pri_cells] // rsi = old row ptr
-        mov rsi, rax
+                            // dst = new_pri + k * new_cols * 16
+                            dst_row = idx
+                            dst_row *= new_cols
+                            dst_row <<= 4
+                            t0 = mem64[stack + frame.new_pri]
+                            dst_row += t0
+                            a0 = dst_row
 
-        // dst = new_pri + k * new_cols * 16
-        mov eax, r15d
-        imul rax, r12
-        shl rax, 4
-        add rax, qword [rsp + frame.new_pri]
-        mov rdi, rax
-        mov r14, rax                            // save dst row start
+                            a2:32 = mem32[stack + frame.copy_cols]
+                            a2 <<= 4
+                            invoke linux.mem_copy
 
-        mov edx, dword [rsp + frame.copy_cols]
-        shl rdx, 4
-        call linux.mem_copy
+                            // Fill extended columns if new_cols > copy_cols
+                            t0:32 = mem32[stack + frame.copy_cols]
+                            a1:32 = new_cols:32
+                            a1:32 -= t0:32
+                            if a1:32 ~= 0 then
+                                t0 <<= 4
+                                a0 = dst_row
+                                a0 += t0
+                                movi @a2, abi.COLOR_DEFAULT
+                                movi @a3, abi.COLOR_DEFAULT
+                                invoke _fill_cells_bce
+                            end
+                            idx:32 += 1
+                            t0:32 = mem32[stack + frame.copy_hist]
+                        end
 
-        // Fill extended columns if new_cols > copy_cols
-        mov esi, r12d
-        sub esi, dword [rsp + frame.copy_cols]
-        jz .hist_nx
-        mov eax, dword [rsp + frame.copy_cols]
-        shl rax, 4
-        lea rdi, [r14 + rax]
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
-.hist_nx:
-        add r15d, 1
-        jmp .hist_lp
+                        // ---- Copy primary visible rows 0..copy_rows-1 into new_pri rows copy_hist.. ----
+                        idx:32 = 0
+                        t0:32 = mem32[stack + frame.copy_rows]
+                        while idx:32 <u t0:32 do
+                            // old_slot = (old_vis_base + y) % old_pri_cap
+                            a1:32 = mem32[stack + frame.old_vis_base]
+                            a1:32 += idx:32
+                            t1:32 = mem32[stack + frame.old_pri_cap]
+                            if a1:32 >=u t1:32 then
+                                a1:32 -= t1:32
+                            end
+                            t0 = scr
+                            t0 += Screen.pri_order
+                            a1:32 = mem16[t0 + a1 * 2]
+                            t1:32 = mem32[stack + frame.old_cols]
+                            a1 *= t1
+                            a1 <<= 4
+                            t0 = mem64[scr + Screen.pri_cells]
+                            a1 += t0
 
-        // ---- Copy primary visible rows 0..copy_rows-1 into new_pri rows copy_hist.. ----
-.pri_vis_start:
-        xor r15d, r15d                  // y = 0
-.pri_vis_lp:
-        cmp r15d, dword [rsp + frame.copy_rows]
-        jae .pri_blank_start
-        // old_slot = (old_vis_base + y) % old_pri_cap
-        mov eax, dword [rsp + frame.old_vis_base]
-        add eax, r15d
-        mov ecx, dword [rsp + frame.old_pri_cap]
-        cmp eax, ecx
-        jb .pv_slot_ok
-        sub eax, ecx
-.pv_slot_ok:
-        movzx eax, word [rbx + Screen.pri_order + rax * 2]
-        mov ecx, dword [rsp + frame.old_cols]
-        imul rax, rcx
-        shl rax, 4
-        add rax, qword [rbx + Screen.pri_cells]
-        mov rsi, rax
+                            // dst = new_pri + (copy_hist + y) * new_cols * 16
+                            dst_row:32 = mem32[stack + frame.copy_hist]
+                            dst_row:32 += idx:32
+                            dst_row *= new_cols
+                            dst_row <<= 4
+                            t0 = mem64[stack + frame.new_pri]
+                            dst_row += t0
+                            a0 = dst_row
 
-        // dst = new_pri + (copy_hist + y) * new_cols * 16
-        mov eax, dword [rsp + frame.copy_hist]
-        add eax, r15d
-        imul rax, r12
-        shl rax, 4
-        add rax, qword [rsp + frame.new_pri]
-        mov rdi, rax
-        mov r14, rax
+                            a2:32 = mem32[stack + frame.copy_cols]
+                            a2 <<= 4
+                            invoke linux.mem_copy
 
-        mov edx, dword [rsp + frame.copy_cols]
-        shl rdx, 4
-        call linux.mem_copy
+                            t0:32 = mem32[stack + frame.copy_cols]
+                            a1:32 = new_cols:32
+                            a1:32 -= t0:32
+                            if a1:32 ~= 0 then
+                                t0 <<= 4
+                                a0 = dst_row
+                                a0 += t0
+                                movi @a2, abi.COLOR_DEFAULT
+                                movi @a3, abi.COLOR_DEFAULT
+                                invoke _fill_cells_bce
+                            end
+                            idx:32 += 1
+                            t0:32 = mem32[stack + frame.copy_rows]
+                        end
 
-        mov esi, r12d
-        sub esi, dword [rsp + frame.copy_cols]
-        jz .pv_nx
-        mov eax, dword [rsp + frame.copy_cols]
-        shl rax, 4
-        lea rdi, [r14 + rax]
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
-.pv_nx:
-        add r15d, 1
-        jmp .pri_vis_lp
+                        // ---- Fill new blank primary rows copy_rows..new_rows-1 ----
+                        while idx:32 <u new_rows:32 do
+                            a0:32 = mem32[stack + frame.copy_hist]
+                            a0:32 += idx:32
+                            a0 *= new_cols
+                            a0 <<= 4
+                            t0 = mem64[stack + frame.new_pri]
+                            a0 += t0
+                            a1:32 = new_cols:32
+                            movi @a2, abi.COLOR_DEFAULT
+                            movi @a3, abi.COLOR_DEFAULT
+                            invoke _fill_cells_bce
+                            idx:32 += 1
+                        end
 
-        // ---- Fill new blank primary rows copy_rows..new_rows-1 ----
-.pri_blank_start:
-        cmp r15d, r13d
-        jae .alt_copy_start
-        mov eax, dword [rsp + frame.copy_hist]
-        add eax, r15d
-        imul rax, r12
-        shl rax, 4
-        add rax, qword [rsp + frame.new_pri]
-        mov rdi, rax
-        mov esi, r12d
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
-        add r15d, 1
-        jmp .pri_blank_start
+                        // ---- Copy alt rows 0..copy_rows-1 ----
+                        idx:32 = 0
+                        t0:32 = mem32[stack + frame.copy_rows]
+                        while idx:32 <u t0:32 do
+                            t0 = scr
+                            t0 += Screen.alt_order
+                            a1:32 = mem16[t0 + idx * 2]
+                            t1:32 = mem32[stack + frame.old_cols]
+                            a1 *= t1
+                            a1 <<= 4
+                            t0 = mem64[scr + Screen.alt_cells]
+                            a1 += t0
 
-        // ---- Copy alt rows 0..copy_rows-1 ----
-.alt_copy_start:
-        xor r15d, r15d                  // y = 0
-.alt_lp:
-        cmp r15d, dword [rsp + frame.copy_rows]
-        jae .alt_blank_start
-        movzx eax, word [rbx + Screen.alt_order + r15 * 2]
-        mov ecx, dword [rsp + frame.old_cols]
-        imul rax, rcx
-        shl rax, 4
-        add rax, qword [rbx + Screen.alt_cells]
-        mov rsi, rax
+                            dst_row = idx
+                            dst_row *= new_cols
+                            dst_row <<= 4
+                            t0 = mem64[stack + frame.new_alt]
+                            dst_row += t0
+                            a0 = dst_row
 
-        mov eax, r15d
-        imul rax, r12
-        shl rax, 4
-        add rax, qword [rsp + frame.new_alt]
-        mov rdi, rax
-        mov r14, rax
+                            a2:32 = mem32[stack + frame.copy_cols]
+                            a2 <<= 4
+                            invoke linux.mem_copy
 
-        mov edx, dword [rsp + frame.copy_cols]
-        shl rdx, 4
-        call linux.mem_copy
+                            t0:32 = mem32[stack + frame.copy_cols]
+                            a1:32 = new_cols:32
+                            a1:32 -= t0:32
+                            if a1:32 ~= 0 then
+                                t0 <<= 4
+                                a0 = dst_row
+                                a0 += t0
+                                movi @a2, abi.COLOR_DEFAULT
+                                movi @a3, abi.COLOR_DEFAULT
+                                invoke _fill_cells_bce
+                            end
+                            idx:32 += 1
+                            t0:32 = mem32[stack + frame.copy_rows]
+                        end
 
-        mov esi, r12d
-        sub esi, dword [rsp + frame.copy_cols]
-        jz .alt_nx
-        mov eax, dword [rsp + frame.copy_cols]
-        shl rax, 4
-        lea rdi, [r14 + rax]
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
-.alt_nx:
-        add r15d, 1
-        jmp .alt_lp
+                        // ---- Fill new blank alt rows copy_rows..new_rows-1 ----
+                        while idx:32 <u new_rows:32 do
+                            a0 = idx
+                            a0 *= new_cols
+                            a0 <<= 4
+                            t0 = mem64[stack + frame.new_alt]
+                            a0 += t0
+                            a1:32 = new_cols:32
+                            movi @a2, abi.COLOR_DEFAULT
+                            movi @a3, abi.COLOR_DEFAULT
+                            invoke _fill_cells_bce
+                            idx:32 += 1
+                        end
 
-        // ---- Fill new blank alt rows copy_rows..new_rows-1 ----
-.alt_blank_start:
-        cmp r15d, r13d
-        jae .commit
-        mov eax, r15d
-        imul rax, r12
-        shl rax, 4
-        add rax, qword [rsp + frame.new_alt]
-        mov rdi, rax
-        mov esi, r12d
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
-        add r15d, 1
-        jmp .alt_blank_start
+                        // ---- Commit: unmap old buffers and swap in new state ----
+                        a0 = mem64[scr + Screen.pri_cells]
+                        a1 = mem64[scr + Screen.pri_bytes]
+                        invoke linux.sys_munmap
 
-        // ---- Commit: unmap old buffers and swap in new state ----
-.commit:
-        mov rdi, qword [rbx + Screen.pri_cells]
-        mov rsi, qword [rbx + Screen.pri_bytes]
-        call linux.sys_munmap
+                        a0 = mem64[scr + Screen.alt_cells]
+                        a1 = mem64[scr + Screen.alt_bytes]
+                        invoke linux.sys_munmap
 
-        mov rdi, qword [rbx + Screen.alt_cells]
-        mov rsi, qword [rbx + Screen.alt_bytes]
-        call linux.sys_munmap
+                        t0 = mem64[stack + frame.new_pri]
+                        mem64[scr + Screen.pri_cells] = t0
+                        t0 = mem64[stack + frame.new_pri_sz]
+                        mem64[scr + Screen.pri_bytes] = t0
+                        t0 = mem64[stack + frame.new_alt]
+                        mem64[scr + Screen.alt_cells] = t0
+                        t0 = mem64[stack + frame.new_alt_sz]
+                        mem64[scr + Screen.alt_bytes] = t0
 
-        mov rax, qword [rsp + frame.new_pri]
-        mov qword [rbx + Screen.pri_cells], rax
-        mov rax, qword [rsp + frame.new_pri_sz]
-        mov qword [rbx + Screen.pri_bytes], rax
-        mov rax, qword [rsp + frame.new_alt]
-        mov qword [rbx + Screen.alt_cells], rax
-        mov rax, qword [rsp + frame.new_alt_sz]
-        mov qword [rbx + Screen.alt_bytes], rax
+                        mem32[scr + Screen.cols] = new_cols
+                        mem32[scr + Screen.rows] = new_rows
+                        a2:32 = mem32[stack + frame.new_pri_cap]
+                        mem32[scr + Screen.pri_cap_rows] = a2
+                        t0:32 = 0
+                        mem32[scr + Screen.scroll_top] = t0
+                        t1:32 = new_rows:32
+                        t1:32 -= 1
+                        mem32[scr + Screen.scroll_bot] = t1
 
-        mov dword [rbx + Screen.cols], r12d
-        mov dword [rbx + Screen.rows], r13d
-        mov eax, dword [rsp + frame.new_pri_cap]
-        mov dword [rbx + Screen.pri_cap_rows], eax
-        mov dword [rbx + Screen.scroll_top], 0
-        lea ecx, [r13d - 1]
-        mov dword [rbx + Screen.scroll_bot], ecx
+                        t1:32 = mem32[stack + frame.copy_hist]
+                        mem32[scr + Screen.pri_vis_base] = t1
+                        mem32[scr + Screen.hist_count] = t1
+                        mem32[scr + Screen.scroll_offset] = t0
+                        mem8[scr + Screen.wrap_pending] = t0
+                        t1:32 = 1
+                        mem32[scr + Screen.full_dirty] = t1
 
-        mov edx, dword [rsp + frame.copy_hist]
-        mov dword [rbx + Screen.pri_vis_base], edx
-        mov dword [rbx + Screen.hist_count], edx
-        mov dword [rbx + Screen.scroll_offset], 0
-        mov byte [rbx + Screen.wrap_pending], 0
-        mov dword [rbx + Screen.full_dirty], 1
+                        // Reset identity order tables
+                        t1 = scr
+                        t1 += Screen.pri_order
+                        t0:32 = 0
+                        while t0:32 <u a2:32 do
+                            mem16[t1 + t0 * 2] = t0
+                            t0:32 += 1
+                        end
 
-        // Reset identity order tables
-        xor ecx, ecx
-.rst_pri_ord:
-        cmp ecx, eax
-        jae .rst_alt_ord_start
-        mov word [rbx + Screen.pri_order + rcx * 2], cx
-        add ecx, 1
-        jmp .rst_pri_ord
+                        t1 = scr
+                        t1 += Screen.alt_order
+                        t0:32 = 0
+                        while t0:32 <u new_rows:32 do
+                            mem16[t1 + t0 * 2] = t0
+                            t0:32 += 1
+                        end
 
-.rst_alt_ord_start:
-        xor ecx, ecx
-.rst_alt_ord:
-        cmp ecx, r13d
-        jae .clamp_cursors
-        mov word [rbx + Screen.alt_order + rcx * 2], cx
-        add ecx, 1
-        jmp .rst_alt_ord
+                        // Clamp active and saved cursors
+                        a2:32 = new_rows:32
+                        a2:32 -= 1                  // max_row
+                        a3:32 = new_cols:32
+                        a3:32 -= 1                  // max_col
 
-.clamp_cursors:
-        lea eax, [r13d - 1]             // max_row
-        lea ecx, [r12d - 1]             // max_col
-
-        cmp dword [rbx + Screen.cur_row], eax
-        jbe .cr1_ok
-        mov dword [rbx + Screen.cur_row], eax
-.cr1_ok:
-        cmp dword [rbx + Screen.cur_col], ecx
-        jbe .cc1_ok
-        mov dword [rbx + Screen.cur_col], ecx
-.cc1_ok:
-        cmp dword [rbx + Screen.save_pri + SavedCursor.row], eax
-        jbe .sr1_ok
-        mov dword [rbx + Screen.save_pri + SavedCursor.row], eax
-.sr1_ok:
-        cmp dword [rbx + Screen.save_pri + SavedCursor.col], ecx
-        jbe .sc1_ok
-        mov dword [rbx + Screen.save_pri + SavedCursor.col], ecx
-.sc1_ok:
-        cmp dword [rbx + Screen.save_alt + SavedCursor.row], eax
-        jbe .sr2_ok
-        mov dword [rbx + Screen.save_alt + SavedCursor.row], eax
-.sr2_ok:
-        cmp dword [rbx + Screen.save_alt + SavedCursor.col], ecx
-        jbe .sc2_ok
-        mov dword [rbx + Screen.save_alt + SavedCursor.col], ecx
-.sc2_ok:
-        xor eax, eax
-        jmp .done
-
-.err_unmap_new_pri:
-        mov r12, rax                    // preserve -errno
-        mov rdi, qword [rsp + frame.new_pri]
-        mov rsi, qword [rsp + frame.new_pri_sz]
-        call linux.sys_munmap
-        mov rax, r12
-.err_ret:
-.done:
+                        t0:32 = mem32[scr + Screen.cur_row]
+                        if t0:32 >u a2:32 then
+                            mem32[scr + Screen.cur_row] = a2
+                        end
+                        t0:32 = mem32[scr + Screen.cur_col]
+                        if t0:32 >u a3:32 then
+                            mem32[scr + Screen.cur_col] = a3
+                        end
+                        t0:32 = mem32[scr + Screen.save_pri + SavedCursor.row]
+                        if t0:32 >u a2:32 then
+                            mem32[scr + Screen.save_pri + SavedCursor.row] = a2
+                        end
+                        t0:32 = mem32[scr + Screen.save_pri + SavedCursor.col]
+                        if t0:32 >u a3:32 then
+                            mem32[scr + Screen.save_pri + SavedCursor.col] = a3
+                        end
+                        t0:32 = mem32[scr + Screen.save_alt + SavedCursor.row]
+                        if t0:32 >u a2:32 then
+                            mem32[scr + Screen.save_alt + SavedCursor.row] = a2
+                        end
+                        t0:32 = mem32[scr + Screen.save_alt + SavedCursor.col]
+                        if t0:32 >u a3:32 then
+                            mem32[scr + Screen.save_alt + SavedCursor.col] = a3
+                        end
+                        res = 0
+                    end
+                end
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 4. screen_reset(rdi=Screen*) — Full RIS reset
+// 4. screen_reset(arg0=Screen*) — Full RIS reset
 // ============================================================================
 screen_reset:
-    frame save rbx, align 16
-        mov rbx, rdi
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+        let scr @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            scr = a0
 
-        mov dword [rbx + Screen.scroll_top], 0
-        mov eax, dword [rbx + Screen.rows]
-        sub eax, 1
-        mov dword [rbx + Screen.scroll_bot], eax
+            t0:32 = 0
+            mem32[scr + Screen.scroll_top] = t0
+            t1:32 = mem32[scr + Screen.rows]
+            t1:32 -= 1
+            mem32[scr + Screen.scroll_bot] = t1
 
-        mov dword [rbx + Screen.pri_vis_base], 0
-        mov dword [rbx + Screen.hist_count], 0
-        mov dword [rbx + Screen.scroll_offset], 0
+            mem32[scr + Screen.pri_vis_base] = t0
+            mem32[scr + Screen.hist_count] = t0
+            mem32[scr + Screen.scroll_offset] = t0
 
-        mov dword [rbx + Screen.cur_row], 0
-        mov dword [rbx + Screen.cur_col], 0
-        mov dword [rbx + Screen.pen_fg], abi.COLOR_DEFAULT
-        mov dword [rbx + Screen.pen_bg], abi.COLOR_DEFAULT
-        mov word [rbx + Screen.pen_attrs], 0
-        mov byte [rbx + Screen.wrap_pending], 0
-        mov byte [rbx + Screen.cursor_style], abi.CURSOR_BLOCK
-        mov byte [rbx + Screen.charset_g0], 0
-        mov dword [rbx + Screen.modes], SCREEN_MODE_DECAWM | SCREEN_MODE_CURSOR_VISIBLE
-        mov dword [rbx + Screen.full_dirty], 1
+            mem32[scr + Screen.cur_row] = t0
+            mem32[scr + Screen.cur_col] = t0
+            mem16[scr + Screen.pen_attrs] = t0
+            mem8[scr + Screen.wrap_pending] = t0
+            mem8[scr + Screen.charset_g0] = t0
+            t1:32 = abi.CURSOR_BLOCK
+            mem8[scr + Screen.cursor_style] = t1
 
-        // Reset saved cursors
-        lea rdi, [rbx + Screen.save_pri]
-        mov esi, SavedCursor.SIZE * 2
-        call linux.mem_zero
-        mov dword [rbx + Screen.save_pri + SavedCursor.fg], abi.COLOR_DEFAULT
-        mov dword [rbx + Screen.save_pri + SavedCursor.bg], abi.COLOR_DEFAULT
-        mov dword [rbx + Screen.save_alt + SavedCursor.fg], abi.COLOR_DEFAULT
-        mov dword [rbx + Screen.save_alt + SavedCursor.bg], abi.COLOR_DEFAULT
+            movi @t0, abi.COLOR_DEFAULT
+            mem32[scr + Screen.pen_fg] = t0
+            mem32[scr + Screen.pen_bg] = t0
+            t0:32 = SCREEN_MODE_DECAWM | SCREEN_MODE_CURSOR_VISIBLE
+            mem32[scr + Screen.modes] = t0
+            t0:32 = 1
+            mem32[scr + Screen.full_dirty] = t0
 
-        // Reset identity order tables
-        mov edx, dword [rbx + Screen.pri_cap_rows]
-        xor ecx, ecx
-.pri_ord:
-        cmp ecx, edx
-        jae .alt_ord_start
-        mov word [rbx + Screen.pri_order + rcx * 2], cx
-        add ecx, 1
-        jmp .pri_ord
+            // Reset saved cursors
+            a0 = scr
+            a0 += Screen.save_pri
+            a1 = SavedCursor.SIZE * 2
+            invoke linux.mem_zero
+            movi @t0, abi.COLOR_DEFAULT
+            mem32[scr + Screen.save_pri + SavedCursor.fg] = t0
+            mem32[scr + Screen.save_pri + SavedCursor.bg] = t0
+            mem32[scr + Screen.save_alt + SavedCursor.fg] = t0
+            mem32[scr + Screen.save_alt + SavedCursor.bg] = t0
 
-.alt_ord_start:
-        mov edx, dword [rbx + Screen.rows]
-        xor ecx, ecx
-.alt_ord:
-        cmp ecx, edx
-        jae .fill_screens
-        mov word [rbx + Screen.alt_order + rcx * 2], cx
-        add ecx, 1
-        jmp .alt_ord
+            // Reset identity order tables
+            a2:32 = mem32[scr + Screen.pri_cap_rows]
+            t1 = scr
+            t1 += Screen.pri_order
+            t0:32 = 0
+            while t0:32 <u a2:32 do
+                mem16[t1 + t0 * 2] = t0
+                t0:32 += 1
+            end
 
-.fill_screens:
-        mov esi, dword [rbx + Screen.rows]
-        imul esi, dword [rbx + Screen.cols]
-        mov rdi, qword [rbx + Screen.pri_cells]
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
+            a2:32 = mem32[scr + Screen.rows]
+            t1 = scr
+            t1 += Screen.alt_order
+            t0:32 = 0
+            while t0:32 <u a2:32 do
+                mem16[t1 + t0 * 2] = t0
+                t0:32 += 1
+            end
 
-        mov esi, dword [rbx + Screen.rows]
-        imul esi, dword [rbx + Screen.cols]
-        mov rdi, qword [rbx + Screen.alt_cells]
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
+            // Fill primary and alt screens with default spaces
+            a1:32 = mem32[scr + Screen.rows]
+            t0:32 = mem32[scr + Screen.cols]
+            a1:32 *= t0:32
+            a0 = mem64[scr + Screen.pri_cells]
+            movi @a2, abi.COLOR_DEFAULT
+            movi @a3, abi.COLOR_DEFAULT
+            invoke _fill_cells_bce
+
+            a1:32 = mem32[scr + Screen.rows]
+            t0:32 = mem32[scr + Screen.cols]
+            a1:32 *= t0:32
+            a0 = mem64[scr + Screen.alt_cells]
+            movi @a2, abi.COLOR_DEFAULT
+            movi @a3, abi.COLOR_DEFAULT
+            invoke _fill_cells_bce
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 5. screen_row_ptr(rdi=Screen*, esi=vis_row_u32) -> rax=Cell*
+// 5. screen_row_ptr(arg0=Screen*, arg1=vis_row_u32) -> ret0=Cell*
 // ============================================================================
 screen_row_ptr:
-    mov eax, dword [rdi + Screen.rows]
-    cmp esi, eax
-    jb .row_ok
-    lea esi, [eax - 1]
-.row_ok:
-    mov eax, dword [rdi + Screen.modes]
-    test eax, SCREEN_MODE_ALT
-    jnz .alt
+    do
+        let scr @ abi.arg0, vis_row @ abi.arg1
+        let slot @ abi.arg2, cap @ abi.arg3, ptr @ abi.t0
+        let res @ abi.ret0
+        cap:32 = mem32[scr + Screen.rows]
+        if vis_row:32 >=u cap:32 then
+            vis_row:32 = cap:32
+            vis_row:32 -= 1
+        end
+        slot:32 = mem32[scr + Screen.modes]
+        slot:32 &= SCREEN_MODE_ALT
+        if slot:32 ~= 0 then
+            slot:32 = vis_row:32
+            ptr = scr
+            ptr += Screen.alt_order
+            slot:32 = mem16[ptr + slot * 2]
+            cap:32 = mem32[scr + Screen.cols]
+            slot *= cap
+            slot <<= 4
+            ptr = mem64[scr + Screen.alt_cells]
+            slot += ptr
+            res = slot
+            ret
+        end
 
-    // Primary: slot = (pri_vis_base + pri_cap_rows - scroll_offset + vis_row) % pri_cap_rows
-    mov ecx, dword [rdi + Screen.pri_cap_rows]
-    mov eax, dword [rdi + Screen.pri_vis_base]
-    add eax, ecx
-    sub eax, dword [rdi + Screen.scroll_offset]
-    add eax, esi
-    xor edx, edx
-    div ecx                             // edx = slot
-    movzx eax, word [rdi + Screen.pri_order + rdx * 2]
-    mov ecx, dword [rdi + Screen.cols]
-    imul rax, rcx
-    shl rax, 4
-    add rax, qword [rdi + Screen.pri_cells]
-    ret
-
-.alt:
-    movzx eax, word [rdi + Screen.alt_order + rsi * 2]
-    mov ecx, dword [rdi + Screen.cols]
-    imul rax, rcx
-    shl rax, 4
-    add rax, qword [rdi + Screen.alt_cells]
-    ret
+        // Primary: slot = (pri_vis_base + pri_cap_rows - scroll_offset + vis_row) % pri_cap_rows
+        // Bounded in [0, 3 * pri_cap_rows - 1], so while-subtract runs at most twice.
+        cap:32 = mem32[scr + Screen.pri_cap_rows]
+        slot:32 = mem32[scr + Screen.pri_vis_base]
+        slot:32 += cap:32
+        ptr:32 = mem32[scr + Screen.scroll_offset]
+        slot:32 -= ptr:32
+        slot:32 += vis_row:32
+        while slot:32 >=u cap:32 do
+            slot:32 -= cap:32
+        end
+        ptr = scr
+        ptr += Screen.pri_order
+        slot:32 = mem16[ptr + slot * 2]
+        cap:32 = mem32[scr + Screen.cols]
+        slot *= cap
+        slot <<= 4
+        ptr = mem64[scr + Screen.pri_cells]
+        slot += ptr
+        res = slot
+        ret
+    end
 
 // ============================================================================
-// 6. screen_put_char(rdi=Screen*, esi=cp_u32, edx=char_width_u32)
+// 6. screen_put_char(arg0=Screen*, arg1=cp_u32, arg2=char_width_u32)
 // ============================================================================
 screen_put_char:
-    frame save rbx, r12, r13, align 16
-        test edx, edx
-        jz .done
-        mov rbx, rdi                    // Screen*
-        mov r12d, esi                   // cp
-        mov r13d, edx                   // char_width
-        cmp r13d, 2
-        jbe .w_ok
-        mov r13d, 2
-.w_ok:
-        // Handle xenl pending wrap
-        cmp byte [rbx + Screen.wrap_pending], 0
-        je .check_wide
-        mov byte [rbx + Screen.wrap_pending], 0
-        test dword [rbx + Screen.modes], SCREEN_MODE_DECAWM
-        jz .check_wide
-        mov dword [rbx + Screen.cur_col], 0
-        mov rdi, rbx
-        call screen_newline
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let scr @ abi.s0, cp @ abi.s1, cw @ abi.s2
+        if a2:32 == 0 then
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            scr = a0
+            cp:32 = a1:32
+            cw:32 = a2:32
+            if cw:32 >u 2 then
+                cw:32 = 2
+            end
 
-.check_wide:
-        cmp r13d, 2
-        jne .write_cell
-        mov eax, dword [rbx + Screen.cols]
-        cmp eax, 1
-        ja .wide_check_last
-        mov r13d, 1                     // 1-col screen cannot hold width-2 cell
-        jmp .write_cell
+            // Handle xenl pending wrap
+            t0:32 = mem8[scr + Screen.wrap_pending]
+            if t0:32 ~= 0 then
+                t0:32 = 0
+                mem8[scr + Screen.wrap_pending] = t0
+                t1:32 = mem32[scr + Screen.modes]
+                t1:32 &= SCREEN_MODE_DECAWM
+                if t1:32 ~= 0 then
+                    mem32[scr + Screen.cur_col] = t0
+                    a0 = scr
+                    invoke screen_newline
+                end
+            end
 
-.wide_check_last:
-        sub eax, 1                      // cols - 1
-        cmp dword [rbx + Screen.cur_col], eax
-        jb .write_cell
-        test dword [rbx + Screen.modes], SCREEN_MODE_DECAWM
-        jz .write_cell
-        // Wide char at last col with DECAWM: clear last cell to space, wrap to next line
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.cur_row]
-        call _live_row_ptr
-        mov ecx, dword [rbx + Screen.cur_col]
-        shl rcx, 4
-        lea rdi, [rax + rcx]
-        mov esi, 1
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov eax, dword [rbx + Screen.cur_row]
-        mov byte [rbx + Screen.dirty_rows + rax], 1
-        mov dword [rbx + Screen.cur_col], 0
-        mov rdi, rbx
-        call screen_newline
+            // Wide char handling at last column
+            if cw:32 == 2 then
+                t0:32 = mem32[scr + Screen.cols]
+                if t0:32 <=u 1 then
+                    cw:32 = 1           // 1-col screen cannot hold width-2 cell
+                else
+                    t0:32 -= 1          // cols - 1
+                    t1:32 = mem32[scr + Screen.cur_col]
+                    if t1:32 >=u t0:32 then
+                        t1:32 = mem32[scr + Screen.modes]
+                        t1:32 &= SCREEN_MODE_DECAWM
+                        if t1:32 ~= 0 then
+                            // Wide char at last col with DECAWM: clear last cell, wrap to next line
+                            a0 = scr
+                            a1:32 = mem32[scr + Screen.cur_row]
+                            invoke _live_row_ptr
+                            t0:32 = mem32[scr + Screen.cur_col]
+                            t0 <<= 4
+                            a0 := res
+                            a0 += t0
+                            a1:32 = 1
+                            a2:32 = mem32[scr + Screen.pen_fg]
+                            a3:32 = mem32[scr + Screen.pen_bg]
+                            invoke _fill_cells_bce
+                            t0:32 = mem32[scr + Screen.cur_row]
+                            t1 = scr
+                            t1 += Screen.dirty_rows
+                            a1:32 = 1
+                            mem8[t1 + t0] = a1
+                            a1:32 = 0
+                            mem32[scr + Screen.cur_col] = a1
+                            a0 = scr
+                            invoke screen_newline
+                        end
+                    end
+                end
+            end
 
-.write_cell:
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.cur_row]
-        call _live_row_ptr
-        mov ecx, dword [rbx + Screen.cur_col]
-        shl rcx, 4
-        lea rdx, [rax + rcx]            // Cell* at (cur_row, cur_col)
+            // Write cell at (cur_row, cur_col)
+            a0 = scr
+            a1:32 = mem32[scr + Screen.cur_row]
+            invoke _live_row_ptr
+            t0:32 = mem32[scr + Screen.cur_col]
+            t0 <<= 4
+            a2 = res
+            a2 += t0                    // a2 = Cell* at (cur_row, cur_col)
 
-        mov dword [rdx + abi.Cell.cp], r12d
-        mov r8d, dword [rbx + Screen.pen_fg]
-        mov r9d, dword [rbx + Screen.pen_bg]
-        movzx r10d, word [rbx + Screen.pen_attrs]
-        mov dword [rdx + abi.Cell.fg], r8d
-        mov dword [rdx + abi.Cell.bg], r9d
-        mov word [rdx + abi.Cell.attrs], r10w
-        mov byte [rdx + abi.Cell.width], r13b
-        mov byte [rdx + abi.Cell._pad], 0
+            a3:32 = mem32[scr + Screen.pen_fg]
+            a4:32 = mem32[scr + Screen.pen_bg]
+            a5:32 = mem16[scr + Screen.pen_attrs]
+            t1:32 = 0
+            mem32[a2 + abi.Cell.cp] = cp
+            mem32[a2 + abi.Cell.fg] = a3
+            mem32[a2 + abi.Cell.bg] = a4
+            mem16[a2 + abi.Cell.attrs] = a5
+            mem8[a2 + abi.Cell.width] = cw
+            mem8[a2 + abi.Cell._pad] = t1
 
-        // Continuation cell for wide chars
-        cmp r13d, 2
-        jne .mark_dirty
-        mov eax, dword [rbx + Screen.cur_col]
-        add eax, 1
-        cmp eax, dword [rbx + Screen.cols]
-        jae .mark_dirty
-        add rdx, abi.Cell.SIZE
-        mov dword [rdx + abi.Cell.cp], 0
-        mov dword [rdx + abi.Cell.fg], r8d
-        mov dword [rdx + abi.Cell.bg], r9d
-        mov word [rdx + abi.Cell.attrs], r10w
-        mov byte [rdx + abi.Cell.width], 0
-        mov byte [rdx + abi.Cell._pad], 0
+            // Continuation cell for wide chars
+            if cw:32 == 2 then
+                t0:32 = mem32[scr + Screen.cur_col]
+                t0:32 += 1
+                a1:32 = mem32[scr + Screen.cols]
+                if t0:32 <u a1:32 then
+                    a2 += abi.Cell.SIZE
+                    mem32[a2 + abi.Cell.cp] = t1
+                    mem32[a2 + abi.Cell.fg] = a3
+                    mem32[a2 + abi.Cell.bg] = a4
+                    mem16[a2 + abi.Cell.attrs] = a5
+                    mem8[a2 + abi.Cell.width] = t1
+                    mem8[a2 + abi.Cell._pad] = t1
+                end
+            end
 
-.mark_dirty:
-        mov eax, dword [rbx + Screen.cur_row]
-        mov byte [rbx + Screen.dirty_rows + rax], 1
+            // Mark cur_row dirty
+            t0:32 = mem32[scr + Screen.cur_row]
+            t1 = scr
+            t1 += Screen.dirty_rows
+            a1:32 = 1
+            mem8[t1 + t0] = a1
 
-        // Advance cursor column
-        mov eax, dword [rbx + Screen.cur_col]
-        add eax, r13d
-        mov ecx, dword [rbx + Screen.cols]
-        cmp eax, ecx
-        jb .col_store
-        sub ecx, 1
-        mov dword [rbx + Screen.cur_col], ecx
-        test dword [rbx + Screen.modes], SCREEN_MODE_DECAWM
-        jz .done
-        mov byte [rbx + Screen.wrap_pending], 1
-        jmp .done
-
-.col_store:
-        mov dword [rbx + Screen.cur_col], eax
-.done:
+            // Advance cursor column
+            t0:32 = mem32[scr + Screen.cur_col]
+            t0:32 += cw:32
+            a2:32 = mem32[scr + Screen.cols]
+            if t0:32 <u a2:32 then
+                mem32[scr + Screen.cur_col] = t0
+            else
+                a2:32 -= 1
+                mem32[scr + Screen.cur_col] = a2
+                t1:32 = mem32[scr + Screen.modes]
+                t1:32 &= SCREEN_MODE_DECAWM
+                if t1:32 ~= 0 then
+                    mem8[scr + Screen.wrap_pending] = a1
+                end
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 7. screen_newline(rdi=Screen*)
+// 7. screen_newline(arg0=Screen*)
 // ============================================================================
 screen_newline:
-    frame align 16
-        mov byte [rdi + Screen.wrap_pending], 0
-        mov eax, dword [rdi + Screen.cur_row]
-        cmp eax, dword [rdi + Screen.scroll_bot]
-        je .do_scroll
-        add eax, 1
-        cmp eax, dword [rdi + Screen.rows]
-        jae .done
-        mov dword [rdi + Screen.cur_row], eax
-        jmp .done
-.do_scroll:
-        mov esi, 1
-        call screen_scroll_up
-.done:
+    do
+        let scr @ abi.arg0, a1 @ abi.arg1, r @ abi.t0, lim @ abi.t1
+        frame save abi.lr, align 16
+            r:32 = 0
+            mem8[scr + Screen.wrap_pending] = r
+            r:32 = mem32[scr + Screen.cur_row]
+            lim:32 = mem32[scr + Screen.scroll_bot]
+            if r:32 == lim:32 then
+                a1:32 = 1
+                invoke screen_scroll_up
+            else
+                r:32 += 1
+                lim:32 = mem32[scr + Screen.rows]
+                if r:32 <u lim:32 then
+                    mem32[scr + Screen.cur_row] = r
+                end
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 8. screen_reverse_index(rdi=Screen*)
+// 8. screen_reverse_index(arg0=Screen*)
 // ============================================================================
 screen_reverse_index:
-    frame align 16
-        mov byte [rdi + Screen.wrap_pending], 0
-        mov eax, dword [rdi + Screen.cur_row]
-        cmp eax, dword [rdi + Screen.scroll_top]
-        je .do_scroll
-        test eax, eax
-        jz .done
-        sub eax, 1
-        mov dword [rdi + Screen.cur_row], eax
-        jmp .done
-.do_scroll:
-        mov esi, 1
-        call screen_scroll_down
-.done:
+    do
+        let scr @ abi.arg0, a1 @ abi.arg1, r @ abi.t0, top @ abi.t1
+        frame save abi.lr, align 16
+            r:32 = 0
+            mem8[scr + Screen.wrap_pending] = r
+            r:32 = mem32[scr + Screen.cur_row]
+            top:32 = mem32[scr + Screen.scroll_top]
+            if r:32 == top:32 then
+                a1:32 = 1
+                invoke screen_scroll_down
+            else
+                if r:32 ~= 0 then
+                    r:32 -= 1
+                    mem32[scr + Screen.cur_row] = r
+                end
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 9. screen_scroll_up(rdi=Screen*, esi=n_u32)
+// 9. screen_scroll_up(arg0=Screen*, arg1=n_u32)
 // ============================================================================
 screen_scroll_up:
-    frame save rbx, r12, align 16
-        test esi, esi
-        jz .done
-        mov rbx, rdi                    // Screen*
-        mov r12d, esi                   // n
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let scr @ abi.s0, n @ abi.s1
+        if a1:32 == 0 then
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            scr = a0
+            n:32 = a1:32
 
-        // Clamp n to scroll_bot - scroll_top + 1
-        mov eax, dword [rbx + Screen.scroll_bot]
-        sub eax, dword [rbx + Screen.scroll_top]
-        add eax, 1
-        cmp r12d, eax
-        jbe .n_ok
-        mov r12d, eax
-.n_ok:
-        // Fast primary full-screen path?
-        test dword [rbx + Screen.modes], SCREEN_MODE_ALT
-        jnz .region_path
-        cmp dword [rbx + Screen.scroll_top], 0
-        jne .region_path
-        mov eax, dword [rbx + Screen.rows]
-        sub eax, 1
-        cmp dword [rbx + Screen.scroll_bot], eax
-        jne .region_path
+            // Clamp n to scroll_bot - scroll_top + 1
+            t0:32 = mem32[scr + Screen.scroll_bot]
+            t1:32 = mem32[scr + Screen.scroll_top]
+            t0:32 -= t1:32
+            t0:32 += 1
+            if n:32 >u t0:32 then
+                n:32 = t0:32
+            end
 
-        // Fast O(1) per line primary ring-buffer advance
-.fast_lp:
-        mov eax, dword [rbx + Screen.pri_vis_base]
-        add eax, 1
-        cmp eax, dword [rbx + Screen.pri_cap_rows]
-        jb .base_ok
-        xor eax, eax
-.base_ok:
-        mov dword [rbx + Screen.pri_vis_base], eax
+            // Check fast primary full-screen path: !ALT && scroll_top == 0 && scroll_bot == rows - 1
+            a2:32 = 0                   // fast_flag = 0
+            t0:32 = mem32[scr + Screen.modes]
+            t0:32 &= SCREEN_MODE_ALT
+            if t0:32 == 0 then
+                t0:32 = mem32[scr + Screen.scroll_top]
+                if t0:32 == 0 then
+                    t0:32 = mem32[scr + Screen.rows]
+                    t0:32 -= 1
+                    t1:32 = mem32[scr + Screen.scroll_bot]
+                    if t1:32 == t0:32 then
+                        a2:32 = 1
+                    end
+                end
+            end
 
-        mov eax, dword [rbx + Screen.hist_count]
-        cmp eax, abi.HISTORY_LINES
-        jae .hist_maxed
-        add eax, 1
-        mov dword [rbx + Screen.hist_count], eax
-.hist_maxed:
-        // Clear newly exposed bottom row (rows - 1) with BCE
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.rows]
-        sub esi, 1
-        call _live_row_ptr
-        mov rdi, rax
-        mov esi, dword [rbx + Screen.cols]
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
+            if a2:32 ~= 0 then
+                // Fast O(1) per line primary ring-buffer advance
+                while n:32 ~= 0 do
+                    t0:32 = mem32[scr + Screen.pri_vis_base]
+                    t0:32 += 1
+                    t1:32 = mem32[scr + Screen.pri_cap_rows]
+                    if t0:32 >=u t1:32 then
+                        t0:32 = 0
+                    end
+                    mem32[scr + Screen.pri_vis_base] = t0
 
-        sub r12d, 1
-        jnz .fast_lp
+                    t0:32 = mem32[scr + Screen.hist_count]
+                    if t0:32 <u abi.HISTORY_LINES then
+                        t0:32 += 1
+                        mem32[scr + Screen.hist_count] = t0
+                    end
 
-        // Mark all rows dirty + full_dirty
-        mov dword [rbx + Screen.full_dirty], 1
-        mov ecx, dword [rbx + Screen.rows]
-        xor eax, eax
-.fast_dirty:
-        cmp eax, ecx
-        jae .done
-        mov byte [rbx + Screen.dirty_rows + rax], 1
-        add eax, 1
-        jmp .fast_dirty
+                    // Clear newly exposed bottom row (rows - 1) with BCE
+                    a0 = scr
+                    a1:32 = mem32[scr + Screen.rows]
+                    a1:32 -= 1
+                    invoke _live_row_ptr
+                    a0 := res
+                    a1:32 = mem32[scr + Screen.cols]
+                    a2:32 = mem32[scr + Screen.pen_fg]
+                    a3:32 = mem32[scr + Screen.pen_bg]
+                    invoke _fill_cells_bce
 
-.region_path:
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.scroll_top]
-        mov edx, dword [rbx + Screen.scroll_bot]
-        mov ecx, r12d
-        call _rotate_region_up
-        cmp dword [rbx + Screen.scroll_top], 0
-        jne .done
-        mov eax, dword [rbx + Screen.rows]
-        sub eax, 1
-        cmp dword [rbx + Screen.scroll_bot], eax
-        jne .done
-        mov dword [rbx + Screen.full_dirty], 1
-.done:
+                    n:32 -= 1
+                end
+
+                // Mark all rows dirty + full_dirty
+                t1:32 = 1
+                mem32[scr + Screen.full_dirty] = t1
+                a2:32 = mem32[scr + Screen.rows]
+                a3 = scr
+                a3 += Screen.dirty_rows
+                t0:32 = 0
+                while t0:32 <u a2:32 do
+                    mem8[a3 + t0] = t1
+                    t0:32 += 1
+                end
+            else
+                a0 = scr
+                a1:32 = mem32[scr + Screen.scroll_top]
+                a2:32 = mem32[scr + Screen.scroll_bot]
+                a3:32 = n:32
+                invoke _rotate_region_up
+                t0:32 = mem32[scr + Screen.scroll_top]
+                if t0:32 == 0 then
+                    t0:32 = mem32[scr + Screen.rows]
+                    t0:32 -= 1
+                    t1:32 = mem32[scr + Screen.scroll_bot]
+                    if t1:32 == t0:32 then
+                        t0:32 = 1
+                        mem32[scr + Screen.full_dirty] = t0
+                    end
+                end
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 10. screen_scroll_down(rdi=Screen*, esi=n_u32)
+// 10. screen_scroll_down(arg0=Screen*, arg1=n_u32)
 // ============================================================================
 screen_scroll_down:
-    frame save rbx, align 16
-        test esi, esi
-        jz .done
-        mov rbx, rdi
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+        let scr @ abi.s0
+        if a1:32 == 0 then
+            ret
+        end
+        frame save abi.lr, abi.s0, align 16
+            scr = a0
 
-        mov eax, dword [rbx + Screen.scroll_bot]
-        sub eax, dword [rbx + Screen.scroll_top]
-        add eax, 1
-        cmp esi, eax
-        jbe .n_ok
-        mov esi, eax
-.n_ok:
-        mov ecx, esi
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.scroll_top]
-        mov edx, dword [rbx + Screen.scroll_bot]
-        call _rotate_region_down
+            t0:32 = mem32[scr + Screen.scroll_bot]
+            t1:32 = mem32[scr + Screen.scroll_top]
+            t0:32 -= t1:32
+            t0:32 += 1
+            if a1:32 >u t0:32 then
+                a1:32 = t0:32
+            end
 
-        cmp dword [rbx + Screen.scroll_top], 0
-        jne .done
-        mov eax, dword [rbx + Screen.rows]
-        sub eax, 1
-        cmp dword [rbx + Screen.scroll_bot], eax
-        jne .done
-        mov dword [rbx + Screen.full_dirty], 1
-.done:
+            a3:32 = a1:32
+            a0 = scr
+            a1:32 = mem32[scr + Screen.scroll_top]
+            a2:32 = mem32[scr + Screen.scroll_bot]
+            invoke _rotate_region_down
+
+            t0:32 = mem32[scr + Screen.scroll_top]
+            if t0:32 == 0 then
+                t0:32 = mem32[scr + Screen.rows]
+                t0:32 -= 1
+                t1:32 = mem32[scr + Screen.scroll_bot]
+                if t1:32 == t0:32 then
+                    t0:32 = 1
+                    mem32[scr + Screen.full_dirty] = t0
+                end
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 11. screen_erase_display(rdi=Screen*, esi=mode_u32)
+// 11. screen_erase_display(arg0=Screen*, arg1=mode_u32)
 //     0 = cursor..end, 1 = start..cursor, 2 = all visible, 3 = all + scrollback
 // ============================================================================
 screen_erase_display:
-    frame save rbx, r12, r13, align 16
-        mov rbx, rdi
-        mov byte [rbx + Screen.wrap_pending], 0
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let scr @ abi.s0, row @ abi.s1, lim @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            scr = a0
+            t0:32 = 0
+            mem8[scr + Screen.wrap_pending] = t0
 
-        cmp esi, 0
-        je .mode0
-        cmp esi, 1
-        je .mode1
-        cmp esi, 2
-        je .mode2
-        cmp esi, 3
-        je .mode3
-        jmp .done
+            if a1:32 == 0 then
+                // Cursor to end of current line
+                row:32 = mem32[scr + Screen.cur_row]
+                a0 = scr
+                a1:32 = row:32
+                invoke _live_row_ptr
+                t0:32 = mem32[scr + Screen.cur_col]
+                a1:32 = mem32[scr + Screen.cols]
+                a1:32 -= t0:32
+                t0 <<= 4
+                a0 := res
+                a0 += t0
+                a2:32 = mem32[scr + Screen.pen_fg]
+                a3:32 = mem32[scr + Screen.pen_bg]
+                invoke _fill_cells_bce
+                t0 = scr
+                t0 += Screen.dirty_rows
+                t1:32 = 1
+                mem8[t0 + row] = t1
 
-.mode0:
-        // Cursor to end of current line
-        mov r12d, dword [rbx + Screen.cur_row]
-        mov rdi, rbx
-        mov esi, r12d
-        call _live_row_ptr
-        mov ecx, dword [rbx + Screen.cur_col]
-        mov esi, dword [rbx + Screen.cols]
-        sub esi, ecx
-        shl rcx, 4
-        lea rdi, [rax + rcx]
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov byte [rbx + Screen.dirty_rows + r12], 1
-
-        // All rows below cur_row
-        add r12d, 1
-        mov r13d, dword [rbx + Screen.rows]
-.m0_lp:
-        cmp r12d, r13d
-        jae .done
-        mov rdi, rbx
-        mov esi, r12d
-        call _live_row_ptr
-        mov rdi, rax
-        mov esi, dword [rbx + Screen.cols]
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov byte [rbx + Screen.dirty_rows + r12], 1
-        add r12d, 1
-        jmp .m0_lp
-
-.mode1:
-        // All rows above cur_row
-        xor r12d, r12d
-        mov r13d, dword [rbx + Screen.cur_row]
-.m1_lp:
-        cmp r12d, r13d
-        jae .m1_cur
-        mov rdi, rbx
-        mov esi, r12d
-        call _live_row_ptr
-        mov rdi, rax
-        mov esi, dword [rbx + Screen.cols]
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov byte [rbx + Screen.dirty_rows + r12], 1
-        add r12d, 1
-        jmp .m1_lp
-.m1_cur:
-        mov rdi, rbx
-        mov esi, r13d
-        call _live_row_ptr
-        mov rdi, rax
-        mov esi, dword [rbx + Screen.cur_col]
-        add esi, 1
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov byte [rbx + Screen.dirty_rows + r13], 1
-        jmp .done
-
-.mode3:
-        mov dword [rbx + Screen.hist_count], 0
-        mov dword [rbx + Screen.scroll_offset], 0
-.mode2:
-        xor r12d, r12d
-        mov r13d, dword [rbx + Screen.rows]
-.m2_lp:
-        cmp r12d, r13d
-        jae .m2_done
-        mov rdi, rbx
-        mov esi, r12d
-        call _live_row_ptr
-        mov rdi, rax
-        mov esi, dword [rbx + Screen.cols]
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov byte [rbx + Screen.dirty_rows + r12], 1
-        add r12d, 1
-        jmp .m2_lp
-.m2_done:
-        mov dword [rbx + Screen.full_dirty], 1
-.done:
+                // All rows below cur_row
+                row:32 += 1
+                lim:32 = mem32[scr + Screen.rows]
+                while row:32 <u lim:32 do
+                    a0 = scr
+                    a1:32 = row:32
+                    invoke _live_row_ptr
+                    a0 := res
+                    a1:32 = mem32[scr + Screen.cols]
+                    a2:32 = mem32[scr + Screen.pen_fg]
+                    a3:32 = mem32[scr + Screen.pen_bg]
+                    invoke _fill_cells_bce
+                    t0 = scr
+                    t0 += Screen.dirty_rows
+                    t1:32 = 1
+                    mem8[t0 + row] = t1
+                    row:32 += 1
+                end
+            elseif a1:32 == 1 then
+                // All rows above cur_row
+                row:32 = 0
+                lim:32 = mem32[scr + Screen.cur_row]
+                while row:32 <u lim:32 do
+                    a0 = scr
+                    a1:32 = row:32
+                    invoke _live_row_ptr
+                    a0 := res
+                    a1:32 = mem32[scr + Screen.cols]
+                    a2:32 = mem32[scr + Screen.pen_fg]
+                    a3:32 = mem32[scr + Screen.pen_bg]
+                    invoke _fill_cells_bce
+                    t0 = scr
+                    t0 += Screen.dirty_rows
+                    t1:32 = 1
+                    mem8[t0 + row] = t1
+                    row:32 += 1
+                end
+                // Current row 0..cur_col inclusive
+                a0 = scr
+                a1:32 = lim:32
+                invoke _live_row_ptr
+                a0 := res
+                a1:32 = mem32[scr + Screen.cur_col]
+                a1:32 += 1
+                a2:32 = mem32[scr + Screen.pen_fg]
+                a3:32 = mem32[scr + Screen.pen_bg]
+                invoke _fill_cells_bce
+                t0 = scr
+                t0 += Screen.dirty_rows
+                t1:32 = 1
+                mem8[t0 + lim] = t1
+            elseif a1:32 <=u 3 then
+                if a1:32 == 3 then
+                    mem32[scr + Screen.hist_count] = t0
+                    mem32[scr + Screen.scroll_offset] = t0
+                end
+                row:32 = 0
+                lim:32 = mem32[scr + Screen.rows]
+                while row:32 <u lim:32 do
+                    a0 = scr
+                    a1:32 = row:32
+                    invoke _live_row_ptr
+                    a0 := res
+                    a1:32 = mem32[scr + Screen.cols]
+                    a2:32 = mem32[scr + Screen.pen_fg]
+                    a3:32 = mem32[scr + Screen.pen_bg]
+                    invoke _fill_cells_bce
+                    t0 = scr
+                    t0 += Screen.dirty_rows
+                    t1:32 = 1
+                    mem8[t0 + row] = t1
+                    row:32 += 1
+                end
+                t1:32 = 1
+                mem32[scr + Screen.full_dirty] = t1
+            end
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 12. screen_erase_line(rdi=Screen*, esi=mode_u32)
+// 12. screen_erase_line(arg0=Screen*, arg1=mode_u32)
 //     0 = cursor..eol, 1 = bol..cursor, 2 = whole line
 // ============================================================================
 screen_erase_line:
-    frame save rbx, align 16
-        mov rbx, rdi
-        mov byte [rbx + Screen.wrap_pending], 0
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let scr @ abi.s0, mode @ abi.s1
+        t0:32 = 0
+        mem8[a0 + Screen.wrap_pending] = t0
+        if a1:32 >u 2 then
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            scr = a0
+            mode:32 = a1:32
 
-        cmp esi, 0
-        je .mode0
-        cmp esi, 1
-        je .mode1
-        cmp esi, 2
-        je .mode2
-        jmp .done
+            a0 = scr
+            a1:32 = mem32[scr + Screen.cur_row]
+            invoke _live_row_ptr
 
-.mode0:
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.cur_row]
-        call _live_row_ptr
-        mov ecx, dword [rbx + Screen.cur_col]
-        mov esi, dword [rbx + Screen.cols]
-        sub esi, ecx
-        shl rcx, 4
-        lea rdi, [rax + rcx]
-        jmp .do_fill
+            if mode:32 == 0 then
+                t0:32 = mem32[scr + Screen.cur_col]
+                a1:32 = mem32[scr + Screen.cols]
+                a1:32 -= t0:32
+                t0 <<= 4
+                a0 := res
+                a0 += t0
+            elseif mode:32 == 1 then
+                a0 := res
+                a1:32 = mem32[scr + Screen.cur_col]
+                a1:32 += 1
+            else
+                a0 := res
+                a1:32 = mem32[scr + Screen.cols]
+            end
 
-.mode1:
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.cur_row]
-        call _live_row_ptr
-        mov rdi, rax
-        mov esi, dword [rbx + Screen.cur_col]
-        add esi, 1
-        jmp .do_fill
+            a2:32 = mem32[scr + Screen.pen_fg]
+            a3:32 = mem32[scr + Screen.pen_bg]
+            invoke _fill_cells_bce
 
-.mode2:
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.cur_row]
-        call _live_row_ptr
-        mov rdi, rax
-        mov esi, dword [rbx + Screen.cols]
-
-.do_fill:
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov eax, dword [rbx + Screen.cur_row]
-        mov byte [rbx + Screen.dirty_rows + rax], 1
-.done:
+            t0:32 = mem32[scr + Screen.cur_row]
+            t1 = scr
+            t1 += Screen.dirty_rows
+            a1:32 = 1
+            mem8[t1 + t0] = a1
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 13. screen_erase_chars(rdi=Screen*, esi=n_u32) — ECH CSI Ps X
+// 13. screen_erase_chars(arg0=Screen*, arg1=n_u32) — ECH CSI Ps X
 // ============================================================================
 screen_erase_chars:
-    frame save rbx, align 16
-        mov rbx, rdi
-        mov byte [rbx + Screen.wrap_pending], 0
-        test esi, esi
-        jz .done
-        mov eax, dword [rbx + Screen.cols]
-        sub eax, dword [rbx + Screen.cur_col]
-        cmp esi, eax
-        jbe .cnt_ok
-        mov esi, eax
-.cnt_ok:
-        mov r8d, esi                    // save count
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.cur_row]
-        call _live_row_ptr
-        mov ecx, dword [rbx + Screen.cur_col]
-        shl rcx, 4
-        lea rdi, [rax + rcx]
-        mov esi, r8d
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov eax, dword [rbx + Screen.cur_row]
-        mov byte [rbx + Screen.dirty_rows + rax], 1
-.done:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let scr @ abi.s0, cnt @ abi.s1
+        t0:32 = 0
+        mem8[a0 + Screen.wrap_pending] = t0
+        if a1:32 == 0 then
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            scr = a0
+            cnt:32 = a1:32
+            t0:32 = mem32[scr + Screen.cols]
+            t1:32 = mem32[scr + Screen.cur_col]
+            t0:32 -= t1:32
+            if cnt:32 >u t0:32 then
+                cnt:32 = t0:32
+            end
+
+            a0 = scr
+            a1:32 = mem32[scr + Screen.cur_row]
+            invoke _live_row_ptr
+            t0:32 = mem32[scr + Screen.cur_col]
+            t0 <<= 4
+            a0 := res
+            a0 += t0
+            a1:32 = cnt:32
+            a2:32 = mem32[scr + Screen.pen_fg]
+            a3:32 = mem32[scr + Screen.pen_bg]
+            invoke _fill_cells_bce
+
+            t0:32 = mem32[scr + Screen.cur_row]
+            t1 = scr
+            t1 += Screen.dirty_rows
+            a1:32 = 1
+            mem8[t1 + t0] = a1
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 14a. screen_insert_chars(rdi=Screen*, esi=n_u32) — ICH CSI Ps @
+// 14a. screen_insert_chars(arg0=Screen*, arg1=n_u32) — ICH CSI Ps @
 // ============================================================================
 screen_insert_chars:
-    frame save rbx, r12, align 16
-        mov rbx, rdi
-        mov byte [rbx + Screen.wrap_pending], 0
-        test esi, esi
-        jz .done
-        mov eax, dword [rbx + Screen.cols]
-        sub eax, dword [rbx + Screen.cur_col]   // rem = cols - cur_col
-        cmp esi, eax
-        jbe .n_ok
-        mov esi, eax
-.n_ok:
-        mov r12d, esi                   // n
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.cur_row]
-        call _live_row_ptr              // rax = row_ptr
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let scr @ abi.s0, n @ abi.s1
+        t0:32 = 0
+        mem8[a0 + Screen.wrap_pending] = t0
+        if a1:32 == 0 then
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            scr = a0
+            n:32 = a1:32
+            t0:32 = mem32[scr + Screen.cols]
+            t1:32 = mem32[scr + Screen.cur_col]
+            t0:32 -= t1:32
+            if n:32 >u t0:32 then
+                n:32 = t0:32
+            end
 
-        // move_cnt = cols - cur_col - n
-        mov ecx, dword [rbx + Screen.cols]
-        sub ecx, dword [rbx + Screen.cur_col]
-        sub ecx, r12d
-        jz .fill_vacated
+            a0 = scr
+            a1:32 = mem32[scr + Screen.cur_row]
+            invoke _live_row_ptr        // res = row_ptr
 
-        // Copy backwards: i = move_cnt - 1 down to 0
-        // src = row_ptr + (cur_col + i) * 16
-        // dst = row_ptr + (cur_col + n + i) * 16
-        mov r8d, dword [rbx + Screen.cur_col]
-        add r8d, ecx
-        sub r8d, 1                      // src_idx = cur_col + move_cnt - 1
-        mov r9d, r8d
-        add r9d, r12d                   // dst_idx = src_idx + n
-        shl r8, 4
-        shl r9, 4
-        add r8, rax
-        add r9, rax
-.shift_r:
-        mov r10, qword [r8]
-        mov r11, qword [r8 + 8]
-        mov qword [r9], r10
-        mov qword [r9 + 8], r11
-        sub r8, abi.Cell.SIZE
-        sub r9, abi.Cell.SIZE
-        sub ecx, 1
-        jnz .shift_r
+            // move_cnt = cols - cur_col - n
+            a3:32 = mem32[scr + Screen.cols]
+            t0:32 = mem32[scr + Screen.cur_col]
+            a3:32 -= t0:32
+            a3:32 -= n:32
+            if a3:32 ~= 0 then
+                // Copy backwards: src = row_ptr + (cur_col + move_cnt - 1) * 16
+                a4:32 = t0:32
+                a4:32 += a3:32
+                a4:32 -= 1
+                a5:32 = a4:32
+                a5:32 += n:32
+                a4 <<= 4
+                a5 <<= 4
+                a4 += res
+                a5 += res
+                while a3:32 ~= 0 do
+                    t0 = mem64[a4]
+                    t1 = mem64[a4 + 8]
+                    mem64[a5] = t0
+                    mem64[a5 + 8] = t1
+                    a4 -= abi.Cell.SIZE
+                    a5 -= abi.Cell.SIZE
+                    a3:32 -= 1
+                end
+            end
 
-.fill_vacated:
-        mov ecx, dword [rbx + Screen.cur_col]
-        shl rcx, 4
-        lea rdi, [rax + rcx]
-        mov esi, r12d
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov eax, dword [rbx + Screen.cur_row]
-        mov byte [rbx + Screen.dirty_rows + rax], 1
-.done:
+            // Fill vacated n cells starting at cur_col
+            t0:32 = mem32[scr + Screen.cur_col]
+            t0 <<= 4
+            a0 := res
+            a0 += t0
+            a1:32 = n:32
+            a2:32 = mem32[scr + Screen.pen_fg]
+            a3:32 = mem32[scr + Screen.pen_bg]
+            invoke _fill_cells_bce
+
+            t0:32 = mem32[scr + Screen.cur_row]
+            t1 = scr
+            t1 += Screen.dirty_rows
+            a1:32 = 1
+            mem8[t1 + t0] = a1
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 14b. screen_delete_chars(rdi=Screen*, esi=n_u32) — DCH CSI Ps P
+// 14b. screen_delete_chars(arg0=Screen*, arg1=n_u32) — DCH CSI Ps P
 // ============================================================================
 screen_delete_chars:
-    frame save rbx, r12, align 16
-        mov rbx, rdi
-        mov byte [rbx + Screen.wrap_pending], 0
-        test esi, esi
-        jz .done
-        mov eax, dword [rbx + Screen.cols]
-        sub eax, dword [rbx + Screen.cur_col]   // rem = cols - cur_col
-        cmp esi, eax
-        jbe .n_ok
-        mov esi, eax
-.n_ok:
-        mov r12d, esi                   // n
-        mov rdi, rbx
-        mov esi, dword [rbx + Screen.cur_row]
-        call _live_row_ptr              // rax = row_ptr
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let scr @ abi.s0, n @ abi.s1
+        t0:32 = 0
+        mem8[a0 + Screen.wrap_pending] = t0
+        if a1:32 == 0 then
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            scr = a0
+            n:32 = a1:32
+            t0:32 = mem32[scr + Screen.cols]
+            t1:32 = mem32[scr + Screen.cur_col]
+            t0:32 -= t1:32
+            if n:32 >u t0:32 then
+                n:32 = t0:32
+            end
 
-        // move_cnt = cols - cur_col - n
-        mov ecx, dword [rbx + Screen.cols]
-        sub ecx, dword [rbx + Screen.cur_col]
-        sub ecx, r12d
-        jz .fill_vacated
+            a0 = scr
+            a1:32 = mem32[scr + Screen.cur_row]
+            invoke _live_row_ptr        // res = row_ptr
 
-        // Copy forwards: dst = cur_col + i, src = cur_col + n + i
-        mov r9d, dword [rbx + Screen.cur_col]
-        mov r8d, r9d
-        add r8d, r12d
-        shl r8, 4
-        shl r9, 4
-        add r8, rax
-        add r9, rax
-.shift_l:
-        mov r10, qword [r8]
-        mov r11, qword [r8 + 8]
-        mov qword [r9], r10
-        mov qword [r9 + 8], r11
-        add r8, abi.Cell.SIZE
-        add r9, abi.Cell.SIZE
-        sub ecx, 1
-        jnz .shift_l
+            // move_cnt = cols - cur_col - n
+            a3:32 = mem32[scr + Screen.cols]
+            t0:32 = mem32[scr + Screen.cur_col]
+            a3:32 -= t0:32
+            a3:32 -= n:32
+            if a3:32 ~= 0 then
+                // Copy forwards: dst = cur_col + i, src = cur_col + n + i
+                a5:32 = t0:32
+                a4:32 = t0:32
+                a4:32 += n:32
+                a4 <<= 4
+                a5 <<= 4
+                a4 += res
+                a5 += res
+                while a3:32 ~= 0 do
+                    t0 = mem64[a4]
+                    t1 = mem64[a4 + 8]
+                    mem64[a5] = t0
+                    mem64[a5 + 8] = t1
+                    a4 += abi.Cell.SIZE
+                    a5 += abi.Cell.SIZE
+                    a3:32 -= 1
+                end
+            end
 
-.fill_vacated:
-        mov ecx, dword [rbx + Screen.cols]
-        sub ecx, r12d
-        shl rcx, 4
-        lea rdi, [rax + rcx]
-        mov esi, r12d
-        mov edx, dword [rbx + Screen.pen_fg]
-        mov ecx, dword [rbx + Screen.pen_bg]
-        call _fill_cells_bce
-        mov eax, dword [rbx + Screen.cur_row]
-        mov byte [rbx + Screen.dirty_rows + rax], 1
-.done:
+            // Fill vacated n cells at end of line (cols - n)
+            t0:32 = mem32[scr + Screen.cols]
+            t0:32 -= n:32
+            t0 <<= 4
+            a0 := res
+            a0 += t0
+            a1:32 = n:32
+            a2:32 = mem32[scr + Screen.pen_fg]
+            a3:32 = mem32[scr + Screen.pen_bg]
+            invoke _fill_cells_bce
+
+            t0:32 = mem32[scr + Screen.cur_row]
+            t1 = scr
+            t1 += Screen.dirty_rows
+            a1:32 = 1
+            mem8[t1 + t0] = a1
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 15a. screen_insert_lines(rdi=Screen*, esi=n_u32) — IL CSI Ps L
+// 15a. screen_insert_lines(arg0=Screen*, arg1=n_u32) — IL CSI Ps L
 // ============================================================================
 screen_insert_lines:
-    frame align 16
-        mov byte [rdi + Screen.wrap_pending], 0
-        test esi, esi
-        jz .done
-        mov eax, dword [rdi + Screen.cur_row]
-        cmp eax, dword [rdi + Screen.scroll_top]
-        jb .done
-        mov edx, dword [rdi + Screen.scroll_bot]
-        cmp eax, edx
-        ja .done
-
-        // Clamp n to scroll_bot - cur_row + 1
-        mov ecx, edx
-        sub ecx, eax
-        add ecx, 1
-        cmp esi, ecx
-        jbe .n_ok
-        mov esi, ecx
-.n_ok:
-        mov ecx, esi
-        mov esi, eax                    // top = cur_row, edx = scroll_bot
-        call _rotate_region_down
-.done:
+    do
+        let scr @ abi.arg0, n @ abi.arg1, bot @ abi.arg2, cnt @ abi.arg3
+        let cur @ abi.t0, lim @ abi.t1
+        cur:32 = 0
+        mem8[scr + Screen.wrap_pending] = cur
+        if n:32 == 0 then
+            ret
+        end
+        cur:32 = mem32[scr + Screen.cur_row]
+        lim:32 = mem32[scr + Screen.scroll_top]
+        if cur:32 <u lim:32 then
+            ret
+        end
+        bot:32 = mem32[scr + Screen.scroll_bot]
+        if cur:32 >u bot:32 then
+            ret
+        end
+        frame save abi.lr, align 16
+            // Clamp n to scroll_bot - cur_row + 1
+            cnt:32 = bot:32
+            cnt:32 -= cur:32
+            cnt:32 += 1
+            if n:32 <u cnt:32 then
+                cnt:32 = n:32
+            end
+            n:32 = cur:32               // top = cur_row, bot = scroll_bot, cnt = n
+            invoke _rotate_region_down
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 15b. screen_delete_lines(rdi=Screen*, esi=n_u32) — DL CSI Ps M
+// 15b. screen_delete_lines(arg0=Screen*, arg1=n_u32) — DL CSI Ps M
 // ============================================================================
 screen_delete_lines:
-    frame align 16
-        mov byte [rdi + Screen.wrap_pending], 0
-        test esi, esi
-        jz .done
-        mov eax, dword [rdi + Screen.cur_row]
-        cmp eax, dword [rdi + Screen.scroll_top]
-        jb .done
-        mov edx, dword [rdi + Screen.scroll_bot]
-        cmp eax, edx
-        ja .done
-
-        // Clamp n to scroll_bot - cur_row + 1
-        mov ecx, edx
-        sub ecx, eax
-        add ecx, 1
-        cmp esi, ecx
-        jbe .n_ok
-        mov esi, ecx
-.n_ok:
-        mov ecx, esi
-        mov esi, eax                    // top = cur_row, edx = scroll_bot
-        call _rotate_region_up
-.done:
+    do
+        let scr @ abi.arg0, n @ abi.arg1, bot @ abi.arg2, cnt @ abi.arg3
+        let cur @ abi.t0, lim @ abi.t1
+        cur:32 = 0
+        mem8[scr + Screen.wrap_pending] = cur
+        if n:32 == 0 then
+            ret
+        end
+        cur:32 = mem32[scr + Screen.cur_row]
+        lim:32 = mem32[scr + Screen.scroll_top]
+        if cur:32 <u lim:32 then
+            ret
+        end
+        bot:32 = mem32[scr + Screen.scroll_bot]
+        if cur:32 >u bot:32 then
+            ret
+        end
+        frame save abi.lr, align 16
+            // Clamp n to scroll_bot - cur_row + 1
+            cnt:32 = bot:32
+            cnt:32 -= cur:32
+            cnt:32 += 1
+            if n:32 <u cnt:32 then
+                cnt:32 = n:32
+            end
+            n:32 = cur:32               // top = cur_row, bot = scroll_bot, cnt = n
+            invoke _rotate_region_up
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 16. screen_set_cursor(rdi=Screen*, esi=row_i32, edx=col_i32)
+// 16. screen_set_cursor(arg0=Screen*, arg1=row_i32, arg2=col_i32)
 // ============================================================================
 screen_set_cursor:
-    mov byte [rdi + Screen.wrap_pending], 0
+    do
+        let scr @ abi.arg0, row @ abi.arg1, col @ abi.arg2
+        let lim @ abi.arg3, t0 @ abi.t0
+        t0:32 = 0
+        mem8[scr + Screen.wrap_pending] = t0
 
-    // Clamp col (edx) to [0, cols - 1]
-    test edx, edx
-    jns .col_ge0
-    xor edx, edx
-.col_ge0:
-    mov eax, dword [rdi + Screen.cols]
-    sub eax, 1
-    cmp edx, eax
-    jbe .col_ok
-    mov edx, eax
-.col_ok:
-    mov dword [rdi + Screen.cur_col], edx
+        // Clamp col to [0, cols - 1]
+        if col:32 <s 0 then
+            col:32 = 0
+        end
+        lim:32 = mem32[scr + Screen.cols]
+        lim:32 -= 1
+        if col:32 >u lim:32 then
+            col:32 = lim:32
+        end
+        mem32[scr + Screen.cur_col] = col
 
-    // Handle DECOM origin mode vs absolute row
-    test dword [rdi + Screen.modes], SCREEN_MODE_DECOM
-    jnz .decom
+        // Handle DECOM origin mode vs absolute row
+        t0:32 = mem32[scr + Screen.modes]
+        t0:32 &= SCREEN_MODE_DECOM
+        if t0:32 ~= 0 then
+            if row:32 <s 0 then
+                row:32 = 0
+            end
+            t0:32 = mem32[scr + Screen.scroll_top]
+            lim:32 = mem32[scr + Screen.scroll_bot]
+            row:32 += t0:32
+            if row:32 >u lim:32 then
+                row:32 = lim:32
+            end
+            mem32[scr + Screen.cur_row] = row
+            ret
+        end
 
-    test esi, esi
-    jns .row_ge0
-    xor esi, esi
-.row_ge0:
-    mov eax, dword [rdi + Screen.rows]
-    sub eax, 1
-    cmp esi, eax
-    jbe .row_store
-    mov esi, eax
-.row_store:
-    mov dword [rdi + Screen.cur_row], esi
-    ret
-
-.decom:
-    mov eax, dword [rdi + Screen.scroll_top]
-    mov ecx, dword [rdi + Screen.scroll_bot]
-    test esi, esi
-    jns .decom_ge0
-    xor esi, esi
-.decom_ge0:
-    add esi, eax
-    cmp esi, ecx
-    jbe .row_store
-    mov esi, ecx
-    jmp .row_store
+        if row:32 <s 0 then
+            row:32 = 0
+        end
+        lim:32 = mem32[scr + Screen.rows]
+        lim:32 -= 1
+        if row:32 >u lim:32 then
+            row:32 = lim:32
+        end
+        mem32[scr + Screen.cur_row] = row
+        ret
+    end
 
 // ============================================================================
-// 17. screen_set_margins(rdi=Screen*, esi=top_u32, edx=bot_u32)
+// 17. screen_set_margins(arg0=Screen*, arg1=top_u32, arg2=bot_u32)
 // ============================================================================
 screen_set_margins:
-    cmp esi, edx
-    jae .done
-    cmp edx, dword [rdi + Screen.rows]
-    jae .done
-    mov dword [rdi + Screen.scroll_top], esi
-    mov dword [rdi + Screen.scroll_bot], edx
-    mov byte [rdi + Screen.wrap_pending], 0
-    mov dword [rdi + Screen.cur_col], 0
-    xor eax, eax
-    test dword [rdi + Screen.modes], SCREEN_MODE_DECOM
-    jz .home_row
-    mov eax, esi
-.home_row:
-    mov dword [rdi + Screen.cur_row], eax
-.done:
-    ret
+    do
+        let scr @ abi.arg0, top @ abi.arg1, bot @ abi.arg2
+        let rows @ abi.arg3, t0 @ abi.t0
+        if top:32 >=u bot:32 then
+            ret
+        end
+        rows:32 = mem32[scr + Screen.rows]
+        if bot:32 >=u rows:32 then
+            ret
+        end
+        mem32[scr + Screen.scroll_top] = top
+        mem32[scr + Screen.scroll_bot] = bot
+        t0:32 = 0
+        mem8[scr + Screen.wrap_pending] = t0
+        mem32[scr + Screen.cur_col] = t0
+        rows:32 = mem32[scr + Screen.modes]
+        rows:32 &= SCREEN_MODE_DECOM
+        if rows:32 ~= 0 then
+            t0:32 = top:32
+        end
+        mem32[scr + Screen.cur_row] = t0
+        ret
+    end
 
 // ============================================================================
-// 18a. screen_save_cursor(rdi=Screen*) — DECSC
+// 18a. screen_save_cursor(arg0=Screen*) — DECSC
 // ============================================================================
 screen_save_cursor:
-    lea rsi, [rdi + Screen.save_pri]
-    test dword [rdi + Screen.modes], SCREEN_MODE_ALT
-    jz .do_save
-    lea rsi, [rdi + Screen.save_alt]
-.do_save:
-    mov eax, dword [rdi + Screen.cur_row]
-    mov dword [rsi + SavedCursor.row], eax
-    mov eax, dword [rdi + Screen.cur_col]
-    mov dword [rsi + SavedCursor.col], eax
-    mov eax, dword [rdi + Screen.pen_fg]
-    mov dword [rsi + SavedCursor.fg], eax
-    mov eax, dword [rdi + Screen.pen_bg]
-    mov dword [rsi + SavedCursor.bg], eax
-    mov ax, word [rdi + Screen.pen_attrs]
-    mov word [rsi + SavedCursor.attrs], ax
-    mov al, byte [rdi + Screen.wrap_pending]
-    mov byte [rsi + SavedCursor.wrap_pending], al
-    xor eax, eax
-    test dword [rdi + Screen.modes], SCREEN_MODE_DECOM
-    setnz al
-    mov byte [rsi + SavedCursor.decom], al
-    mov al, byte [rdi + Screen.charset_g0]
-    mov byte [rsi + SavedCursor.charset_g0], al
-    ret
+    do
+        let scr @ abi.arg0, dst @ abi.arg1, val @ abi.arg2
+        val:32 = mem32[scr + Screen.modes]
+        val:32 &= SCREEN_MODE_ALT
+        dst = scr
+        if val:32 == 0 then
+            dst += Screen.save_pri
+        else
+            dst += Screen.save_alt
+        end
+        val:32 = mem32[scr + Screen.cur_row]
+        mem32[dst + SavedCursor.row] = val
+        val:32 = mem32[scr + Screen.cur_col]
+        mem32[dst + SavedCursor.col] = val
+        val:32 = mem32[scr + Screen.pen_fg]
+        mem32[dst + SavedCursor.fg] = val
+        val:32 = mem32[scr + Screen.pen_bg]
+        mem32[dst + SavedCursor.bg] = val
+        val:32 = mem16[scr + Screen.pen_attrs]
+        mem16[dst + SavedCursor.attrs] = val
+        val:32 = mem8[scr + Screen.wrap_pending]
+        mem8[dst + SavedCursor.wrap_pending] = val
+        val:32 = mem32[scr + Screen.modes]
+        val:32 &= SCREEN_MODE_DECOM
+        if val:32 ~= 0 then
+            val:32 = 1
+        end
+        mem8[dst + SavedCursor.decom] = val
+        val:32 = mem8[scr + Screen.charset_g0]
+        mem8[dst + SavedCursor.charset_g0] = val
+        ret
+    end
 
 // ============================================================================
-// 18b. screen_restore_cursor(rdi=Screen*) — DECRC
+// 18b. screen_restore_cursor(arg0=Screen*) — DECRC
 // ============================================================================
 screen_restore_cursor:
-    lea rsi, [rdi + Screen.save_pri]
-    test dword [rdi + Screen.modes], SCREEN_MODE_ALT
-    jz .do_restore
-    lea rsi, [rdi + Screen.save_alt]
-.do_restore:
-    mov eax, dword [rsi + SavedCursor.row]
-    mov ecx, dword [rdi + Screen.rows]
-    sub ecx, 1
-    cmp eax, ecx
-    jbe .r_ok
-    mov eax, ecx
-.r_ok:
-    mov dword [rdi + Screen.cur_row], eax
+    do
+        let scr @ abi.arg0, src @ abi.arg1, val @ abi.arg2, lim @ abi.arg3
+        val:32 = mem32[scr + Screen.modes]
+        val:32 &= SCREEN_MODE_ALT
+        src = scr
+        if val:32 == 0 then
+            src += Screen.save_pri
+        else
+            src += Screen.save_alt
+        end
 
-    mov eax, dword [rsi + SavedCursor.col]
-    mov ecx, dword [rdi + Screen.cols]
-    sub ecx, 1
-    cmp eax, ecx
-    jbe .c_ok
-    mov eax, ecx
-.c_ok:
-    mov dword [rdi + Screen.cur_col], eax
+        val:32 = mem32[src + SavedCursor.row]
+        lim:32 = mem32[scr + Screen.rows]
+        lim:32 -= 1
+        if val:32 >u lim:32 then
+            val:32 = lim:32
+        end
+        mem32[scr + Screen.cur_row] = val
 
-    mov eax, dword [rsi + SavedCursor.fg]
-    mov dword [rdi + Screen.pen_fg], eax
-    mov eax, dword [rsi + SavedCursor.bg]
-    mov dword [rdi + Screen.pen_bg], eax
-    mov ax, word [rsi + SavedCursor.attrs]
-    mov word [rdi + Screen.pen_attrs], ax
-    mov al, byte [rsi + SavedCursor.wrap_pending]
-    mov byte [rdi + Screen.wrap_pending], al
-    mov al, byte [rsi + SavedCursor.charset_g0]
-    mov byte [rdi + Screen.charset_g0], al
+        val:32 = mem32[src + SavedCursor.col]
+        lim:32 = mem32[scr + Screen.cols]
+        lim:32 -= 1
+        if val:32 >u lim:32 then
+            val:32 = lim:32
+        end
+        mem32[scr + Screen.cur_col] = val
 
-    and dword [rdi + Screen.modes], ~SCREEN_MODE_DECOM
-    cmp byte [rsi + SavedCursor.decom], 0
-    je .done
-    or dword [rdi + Screen.modes], SCREEN_MODE_DECOM
-.done:
-    ret
+        val:32 = mem32[src + SavedCursor.fg]
+        mem32[scr + Screen.pen_fg] = val
+        val:32 = mem32[src + SavedCursor.bg]
+        mem32[scr + Screen.pen_bg] = val
+        val:32 = mem16[src + SavedCursor.attrs]
+        mem16[scr + Screen.pen_attrs] = val
+        val:32 = mem8[src + SavedCursor.wrap_pending]
+        mem8[scr + Screen.wrap_pending] = val
+        val:32 = mem8[src + SavedCursor.charset_g0]
+        mem8[scr + Screen.charset_g0] = val
+
+        val:32 = mem32[scr + Screen.modes]
+        val:32 &= ~SCREEN_MODE_DECOM
+        lim:32 = mem8[src + SavedCursor.decom]
+        if lim:32 ~= 0 then
+            val:32 |= SCREEN_MODE_DECOM
+        end
+        mem32[scr + Screen.modes] = val
+        ret
+    end
 
 // ============================================================================
-// 19a. screen_enter_alt(rdi=Screen*) — ?1049h
+// 19a. screen_enter_alt(arg0=Screen*) — ?1049h
 // ============================================================================
 screen_enter_alt:
-    frame save rbx, align 16
-        mov rbx, rdi
-        test dword [rbx + Screen.modes], SCREEN_MODE_ALT
-        jnz .done
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+        let scr @ abi.s0
+        t0:32 = mem32[a0 + Screen.modes]
+        t0:32 &= SCREEN_MODE_ALT
+        if t0:32 ~= 0 then
+            ret
+        end
+        frame save abi.lr, abi.s0, align 16
+            scr = a0
 
-        // Save primary cursor into save_pri before flipping MODE_ALT
-        call screen_save_cursor
+            // Save primary cursor into save_pri before flipping MODE_ALT
+            invoke screen_save_cursor
 
-        or dword [rbx + Screen.modes], SCREEN_MODE_ALT
-        mov dword [rbx + Screen.scroll_top], 0
-        mov eax, dword [rbx + Screen.rows]
-        sub eax, 1
-        mov dword [rbx + Screen.scroll_bot], eax
-        mov dword [rbx + Screen.cur_row], 0
-        mov dword [rbx + Screen.cur_col], 0
-        mov byte [rbx + Screen.wrap_pending], 0
+            t0:32 = mem32[scr + Screen.modes]
+            t0:32 |= SCREEN_MODE_ALT
+            mem32[scr + Screen.modes] = t0
+            t0:32 = 0
+            mem32[scr + Screen.scroll_top] = t0
+            t1:32 = mem32[scr + Screen.rows]
+            t1:32 -= 1
+            mem32[scr + Screen.scroll_bot] = t1
+            mem32[scr + Screen.cur_row] = t0
+            mem32[scr + Screen.cur_col] = t0
+            mem8[scr + Screen.wrap_pending] = t0
 
-        // Reset alt_order to identity
-        mov edx, dword [rbx + Screen.rows]
-        xor ecx, ecx
-.ord_lp:
-        cmp ecx, edx
-        jae .clr_alt
-        mov word [rbx + Screen.alt_order + rcx * 2], cx
-        add ecx, 1
-        jmp .ord_lp
+            // Reset alt_order to identity
+            a2:32 = mem32[scr + Screen.rows]
+            t1 = scr
+            t1 += Screen.alt_order
+            t0:32 = 0
+            while t0:32 <u a2:32 do
+                mem16[t1 + t0 * 2] = t0
+                t0:32 += 1
+            end
 
-.clr_alt:
-        mov esi, dword [rbx + Screen.rows]
-        imul esi, dword [rbx + Screen.cols]
-        mov rdi, qword [rbx + Screen.alt_cells]
-        mov edx, abi.COLOR_DEFAULT
-        mov ecx, abi.COLOR_DEFAULT
-        call _fill_cells_bce
+            // Clear alt screen cells
+            a1:32 = mem32[scr + Screen.rows]
+            t0:32 = mem32[scr + Screen.cols]
+            a1:32 *= t0:32
+            a0 = mem64[scr + Screen.alt_cells]
+            movi @a2, abi.COLOR_DEFAULT
+            movi @a3, abi.COLOR_DEFAULT
+            invoke _fill_cells_bce
 
-        mov dword [rbx + Screen.full_dirty], 1
-.done:
+            t0:32 = 1
+            mem32[scr + Screen.full_dirty] = t0
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 19b. screen_leave_alt(rdi=Screen*) — ?1049l
+// 19b. screen_leave_alt(arg0=Screen*) — ?1049l
 // ============================================================================
 screen_leave_alt:
-    frame save rbx, align 16
-        mov rbx, rdi
-        test dword [rbx + Screen.modes], SCREEN_MODE_ALT
-        jz .done
+    do
+        let a0 @ abi.arg0, t0 @ abi.t0
+        let scr @ abi.s0
+        t0:32 = mem32[a0 + Screen.modes]
+        t0:32 &= SCREEN_MODE_ALT
+        if t0:32 == 0 then
+            ret
+        end
+        frame save abi.lr, abi.s0, align 16
+            scr = a0
 
-        and dword [rbx + Screen.modes], ~SCREEN_MODE_ALT
-        mov dword [rbx + Screen.scroll_top], 0
-        mov eax, dword [rbx + Screen.rows]
-        sub eax, 1
-        mov dword [rbx + Screen.scroll_bot], eax
+            t0:32 = mem32[scr + Screen.modes]
+            t0:32 &= ~SCREEN_MODE_ALT
+            mem32[scr + Screen.modes] = t0
+            t0:32 = 0
+            mem32[scr + Screen.scroll_top] = t0
+            t0:32 = mem32[scr + Screen.rows]
+            t0:32 -= 1
+            mem32[scr + Screen.scroll_bot] = t0
 
-        // Restore primary cursor from save_pri
-        mov rdi, rbx
-        call screen_restore_cursor
+            // Restore primary cursor from save_pri
+            a0 = scr
+            invoke screen_restore_cursor
 
-        mov dword [rbx + Screen.full_dirty], 1
-.done:
+            t0:32 = 1
+            mem32[scr + Screen.full_dirty] = t0
+        end
+        ret
     end
-    ret
 
 // ============================================================================
-// 20. screen_scroll_view(rdi=Screen*, esi=delta_i32)
+// 20. screen_scroll_view(arg0=Screen*, arg1=delta_i32)
 //     positive = scroll UP into history, negative = scroll DOWN toward live
 // ============================================================================
 screen_scroll_view:
-    test dword [rdi + Screen.modes], SCREEN_MODE_ALT
-    jnz .done
-    mov eax, dword [rdi + Screen.scroll_offset]
-    mov ecx, eax
-    add eax, esi                        // signed 32-bit addition
-    test eax, eax
-    jns .ge0
-    xor eax, eax
-.ge0:
-    cmp eax, dword [rdi + Screen.hist_count]
-    jbe .le_hist
-    mov eax, dword [rdi + Screen.hist_count]
-.le_hist:
-    cmp eax, ecx
-    je .done
-    mov dword [rdi + Screen.scroll_offset], eax
-    mov dword [rdi + Screen.full_dirty], 1
-.done:
-    ret
+    do
+        let scr @ abi.arg0, delta @ abi.arg1
+        let cur @ abi.arg2, old @ abi.arg3, lim @ abi.t0
+        cur:32 = mem32[scr + Screen.modes]
+        cur:32 &= SCREEN_MODE_ALT
+        if cur:32 ~= 0 then
+            ret
+        end
+        old:32 = mem32[scr + Screen.scroll_offset]
+        cur:32 = old:32
+        cur:32 += delta:32
+        if cur:32 <s 0 then
+            cur:32 = 0
+        end
+        lim:32 = mem32[scr + Screen.hist_count]
+        if cur:32 >u lim:32 then
+            cur:32 = lim:32
+        end
+        if cur:32 ~= old:32 then
+            mem32[scr + Screen.scroll_offset] = cur
+            lim:32 = 1
+            mem32[scr + Screen.full_dirty] = lim
+        end
+        ret
+    end
 
 // ============================================================================
-// 21. screen_set_title(rdi=Screen*, rsi=buf, edx=len)
+// 21. screen_set_title(arg0=Screen*, arg1=buf, arg2=len)
 //     Copies sanitized title (strips < 0x20 and 0x7F) up to TITLE_CAP - 1 + NUL
 // ============================================================================
 screen_set_title:
-    xor ecx, ecx                        // written = 0
-    xor r8d, r8d                        // read_idx = 0
-    lea r9, [rdi + Screen.title]
-.lp:
-    cmp r8d, edx
-    jae .finish
-    cmp ecx, abi.TITLE_CAP - 1
-    jae .finish
-    movzx eax, byte [rsi + r8]
-    add r8d, 1
-    cmp al, 0x20
-    jb .lp
-    cmp al, 0x7F
-    je .lp
-    mov byte [r9 + rcx], al
-    add ecx, 1
-    jmp .lp
-.finish:
-    mov byte [r9 + rcx], 0
-    mov dword [rdi + Screen.title_len], ecx
-    mov dword [rdi + Screen.title_dirty], 1
-    ret
+    do
+        let scr @ abi.arg0, buf @ abi.arg1, len @ abi.arg2
+        let written @ abi.arg3, ridx @ abi.arg4, dst @ abi.arg5, ch_v @ abi.t0
+        written:32 = 0
+        ridx:32 = 0
+        dst = scr
+        dst += Screen.title
+        while ridx:32 <u len:32 do
+            if written:32 >=u abi.TITLE_CAP - 1 then
+                break
+            end
+            ch_v:32 = mem8[buf + ridx]
+            ridx:32 += 1
+            if ch_v:32 >=u 0x20 then
+                if ch_v:32 ~= 0x7F then
+                    mem8[dst + written] = ch_v
+                    written:32 += 1
+                end
+            end
+        end
+        ch_v:32 = 0
+        mem8[dst + written] = ch_v
+        mem32[scr + Screen.title_len] = written
+        ch_v:32 = 1
+        mem32[scr + Screen.title_dirty] = ch_v
+        ret
+    end
 
 // ============================================================================
-// 22. screen_push_reply(rdi=Screen*, rsi=buf, edx=len)
+// 22. screen_push_reply(arg0=Screen*, arg1=buf, arg2=len)
 // ============================================================================
 screen_push_reply:
-    test edx, edx
-    jz .done
-    mov eax, dword [rdi + Screen.reply_len]
-    cmp eax, 64
-    jae .done
-    mov ecx, 64
-    sub ecx, eax                        // avail
-    cmp edx, ecx
-    jbe .len_ok
-    mov edx, ecx
-.len_ok:
-    lea r8, [rdi + Screen.reply_buf]
-    add r8, rax
-    xor ecx, ecx
-.cp:
-    cmp ecx, edx
-    jae .finish
-    mov al, byte [rsi + rcx]
-    mov byte [r8 + rcx], al
-    add ecx, 1
-    jmp .cp
-.finish:
-    add dword [rdi + Screen.reply_len], edx
-.done:
-    ret
+    do
+        let scr @ abi.arg0, buf @ abi.arg1, len @ abi.arg2
+        let cur_len @ abi.arg3, avail @ abi.arg4, dst @ abi.arg5, ch_v @ abi.t0
+        if len:32 == 0 then
+            ret
+        end
+        cur_len:32 = mem32[scr + Screen.reply_len]
+        if cur_len:32 >=u 64 then
+            ret
+        end
+        avail:32 = 64
+        avail:32 -= cur_len:32
+        if len:32 >u avail:32 then
+            len:32 = avail:32
+        end
+        dst = scr
+        dst += Screen.reply_buf
+        dst += cur_len
+        avail:32 = 0
+        while avail:32 <u len:32 do
+            ch_v:32 = mem8[buf + avail]
+            mem8[dst + avail] = ch_v
+            avail:32 += 1
+        end
+        cur_len:32 += len:32
+        mem32[scr + Screen.reply_len] = cur_len
+        ret
+    end
 
 // ============================================================================
-// 23. screen_clear_dirty(rdi=Screen*)
+// 23. screen_clear_dirty(arg0=Screen*)
 // ============================================================================
 screen_clear_dirty:
-    mov dword [rdi + Screen.full_dirty], 0
-    mov ecx, dword [rdi + Screen.rows]
-    lea rdi, [rdi + Screen.dirty_rows]
-    xor eax, eax
-    rep stosb
-    ret
+    do
+        let scr @ abi.arg0, rows @ abi.arg1, ptr @ abi.arg2, idx @ abi.arg3, z @ abi.t0
+        z:32 = 0
+        mem32[scr + Screen.full_dirty] = z
+        rows:32 = mem32[scr + Screen.rows]
+        ptr = scr
+        ptr += Screen.dirty_rows
+        idx:32 = 0
+        while idx:32 <u rows:32 do
+            mem8[ptr + idx] = z
+            idx:32 += 1
+        end
+        ret
+    end
 
 end
