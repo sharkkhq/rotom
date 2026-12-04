@@ -32,4 +32,9 @@ Synthesized from Apple macOS 27 Golden Gate HIG (`github/awesome-copilot`), `ceo
 - **Outer window radius**: `12px` (`tahoe`/`minimal`), `10px` (`classic`), `0px` (tiled/maximized/fullscreen/24-bit)
 - **Inner control radius**: `6px` (concentric with `12px - 6px` inset)
 - **Resize edge band**: `6px` (floating CSD only)
+- **Iconography**: Vendored [Phosphor Icons](https://phosphoricons.com) (MIT, `assets/icons/phosphor/`) rasterized at 16×16 SSAA into `src/icons.asm` via `tools/gen_icons.py`:
+  - `7×7` bold (`x-bold`, `minus-bold`, `plus-bold`) for macOS traffic-light hover controls
+  - `11×11` regular (`x`, `corners-out`) for tab close and zoomed-pane badge
+  - `13×13` regular (`plus`, `terminal`, `columns`, `rows`) for new-tab button and chrome emblems
+- **Typography**: Uses the system's configured monospace font by default (pure-assembly TrueType `.ttf`/`.ttc` 8×8 SSAA rasterizer in `src/ttf.asm` + zero-dependency Linux discovery in `src/sysfont.asm` via `fc-match`, Fontconfig XML, KDE `kdeglobals`, and standard font directories), falling back seamlessly to embedded JetBrains Mono (`--font <path|builtin>` to override).
 - **Premultiplied ARGB8888 invariant**: Every pixel written to `Surface` must satisfy `R <= A && G <= A && B <= A` (enforced by `test_paint`'s 480,000-pixel sweep).
