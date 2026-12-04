@@ -402,6 +402,183 @@ _start:
     test eax, eax
     jnz .fail
 
+    // ------------------------------------------------------------------------
+    // 15. Prompt/UI/Powerline: all 27 new codepoints are procedural & non-empty
+    // ------------------------------------------------------------------------
+    xor r12d, r12d
+.prompt_lp:
+    cmp r12d, 27
+    jge .prompt_neg
+    lea rbx, [prompt_cps]
+    mov edi, dword [rbx + r12 * 4]
+    call font.font_is_procedural
+    cmp eax, 1
+    jne .fail
+
+    // Rasterize at 9x20 and verify non-empty
+    lea rbx, [prompt_cps]
+    mov edi, dword [rbx + r12 * 4]
+    lea rsi, [cell_buf]
+    mov edx, 9
+    mov ecx, 20
+    call font.font_rasterize_procedural
+    cmp eax, 1
+    jne .fail
+    lea rbx, [cell_buf]
+    xor ecx, ecx
+    xor edx, edx
+.p9_sum:
+    movzx eax, byte [rbx + rcx]
+    add edx, eax
+    add ecx, 1
+    cmp ecx, 180
+    jl .p9_sum
+    test edx, edx
+    jz .fail
+
+    // Rasterize at 18x40 and verify non-empty
+    lea rbx, [prompt_cps]
+    mov edi, dword [rbx + r12 * 4]
+    lea rsi, [cell_buf_big]
+    mov edx, 18
+    mov ecx, 40
+    call font.font_rasterize_procedural
+    cmp eax, 1
+    jne .fail
+    lea rbx, [cell_buf_big]
+    xor ecx, ecx
+    xor edx, edx
+.p18_sum:
+    movzx eax, byte [rbx + rcx]
+    add edx, eax
+    add ecx, 1
+    cmp ecx, 720
+    jl .p18_sum
+    test edx, edx
+    jz .fail
+
+    add r12d, 1
+    jmp .prompt_lp
+
+.prompt_neg:
+    // Adjacent non-procedural codepoints must return 0
+    mov edi, 0xE0AF
+    call font.font_is_procedural
+    test eax, eax
+    jnz .fail
+    mov edi, 0xE0B4
+    call font.font_is_procedural
+    test eax, eax
+    jnz .fail
+    mov edi, 0x2770
+    call font.font_is_procedural
+    test eax, eax
+    jnz .fail
+
+    // ------------------------------------------------------------------------
+    // 16. Prompt chevron '❯' (U+276F) at 9x20
+    // ------------------------------------------------------------------------
+    mov edi, 0x276F
+    lea rsi, [cell_buf]
+    mov edx, 9
+    mov ecx, 20
+    call font.font_rasterize_procedural
+    cmp eax, 1
+    jne .fail
+    cmp byte [cell_buf + 5 * 9 + 1], 255        // top-left arm
+    jne .fail
+    cmp byte [cell_buf + 9 * 9 + 6], 255        // right tip at mid-height
+    jne .fail
+    cmp byte [cell_buf + 5 * 9 + 7], 0          // top-right empty
+    jne .fail
+    cmp byte [cell_buf + 9 * 9 + 1], 0          // left-mid hollow
+    jne .fail
+
+    // ------------------------------------------------------------------------
+    // 17. Right arrow '→' (U+2192) at 9x20
+    // ------------------------------------------------------------------------
+    mov edi, 0x2192
+    lea rsi, [cell_buf]
+    mov edx, 9
+    mov ecx, 20
+    call font.font_rasterize_procedural
+    cmp eax, 1
+    jne .fail
+    cmp byte [cell_buf + 10 * 9 + 1], 255       // shaft left
+    jne .fail
+    cmp byte [cell_buf + 10 * 9 + 4], 255       // shaft center
+    jne .fail
+    cmp byte [cell_buf + 10 * 9 + 7], 255       // shaft tip
+    jne .fail
+    cmp byte [cell_buf + 9 * 9 + 6], 255        // upper arrowhead wing
+    jne .fail
+    cmp byte [cell_buf + 11 * 9 + 6], 255       // lower arrowhead wing
+    jne .fail
+    cmp byte [cell_buf + 0], 0                  // top-left empty
+    jne .fail
+
+    // ------------------------------------------------------------------------
+    // 18. Checkmark '✓' (U+2713) at 9x20
+    // ------------------------------------------------------------------------
+    mov edi, 0x2713
+    lea rsi, [cell_buf]
+    mov edx, 9
+    mov ecx, 20
+    call font.font_rasterize_procedural
+    cmp eax, 1
+    jne .fail
+    cmp byte [cell_buf + 10 * 9 + 1], 255       // left-mid start
+    jne .fail
+    cmp byte [cell_buf + 15 * 9 + 3], 255       // bottom vertex
+    jne .fail
+    cmp byte [cell_buf + 5 * 9 + 7], 255        // top-right tip
+    jne .fail
+    cmp byte [cell_buf + 5 * 9 + 1], 0          // top-left empty
+    jne .fail
+
+    // ------------------------------------------------------------------------
+    // 19. Powerline right triangle U+E0B0 & left triangle U+E0B2 at 9x20
+    // ------------------------------------------------------------------------
+    mov edi, 0xE0B0
+    lea rsi, [cell_buf]
+    mov edx, 9
+    mov ecx, 20
+    call font.font_rasterize_procedural
+    cmp eax, 1
+    jne .fail
+    cmp byte [cell_buf + 0 * 9 + 0], 255        // top-left filled
+    jne .fail
+    cmp byte [cell_buf + 0 * 9 + 8], 0          // top-right empty
+    jne .fail
+    cmp byte [cell_buf + 9 * 9 + 0], 255        // mid-left filled
+    jne .fail
+    cmp byte [cell_buf + 9 * 9 + 8], 255        // mid-right tip reaches cell_w-1
+    jne .fail
+    cmp byte [cell_buf + 19 * 9 + 0], 255       // bottom-left filled
+    jne .fail
+    cmp byte [cell_buf + 19 * 9 + 8], 0         // bottom-right empty
+    jne .fail
+
+    mov edi, 0xE0B2
+    lea rsi, [cell_buf]
+    mov edx, 9
+    mov ecx, 20
+    call font.font_rasterize_procedural
+    cmp eax, 1
+    jne .fail
+    cmp byte [cell_buf + 0 * 9 + 8], 255        // top-right filled
+    jne .fail
+    cmp byte [cell_buf + 0 * 9 + 0], 0          // top-left empty
+    jne .fail
+    cmp byte [cell_buf + 9 * 9 + 0], 255        // mid-left tip reaches 0
+    jne .fail
+    cmp byte [cell_buf + 9 * 9 + 8], 255        // mid-right filled
+    jne .fail
+    cmp byte [cell_buf + 19 * 9 + 8], 255       // bottom-right filled
+    jne .fail
+    cmp byte [cell_buf + 19 * 9 + 0], 0         // bottom-left empty
+    jne .fail
+
     // Print PASS and exit 0
     mov edi, abi.STDOUT
     lea rsi, [msg_pass]
@@ -423,7 +600,13 @@ emit linux.text
 emit font.text
 
 align 16
-msg_pass:     byte "PASS test_font (atlas + gamma + procedural box/block/braille)\n"
+prompt_cps:
+    dword 0x276F, 0x276E, 0x279C, 0x2192, 0x2190, 0x2191, 0x2193, 0x00BB, 0x00AB
+    dword 0x2713, 0x2714, 0x2717, 0x2718, 0x2022, 0x25CF, 0x25C6, 0x25C7, 0x00B7
+    dword 0x2026, 0x25B8, 0x25B6, 0x25BE, 0x25BC, 0xE0B0, 0xE0B1, 0xE0B2, 0xE0B3
+
+align 16
+msg_pass:     byte "PASS test_font (atlas + gamma + procedural box/block/braille/prompt/powerline)\n"
 msg_pass_end:
 msg_fail:     byte "FAIL test_font\n"
 msg_fail_end:

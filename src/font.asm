@@ -95,7 +95,8 @@ font_gamma_apply:
 
 // ----------------------------------------------------------------------------
 // font_is_procedural(edi=cp_u32) -> eax=u32
-// Returns 1 if cp is in U+2500..U+259F or U+2800..U+28FF, else 0.
+// Returns 1 if cp is procedurally rasterized (Box Drawing, Block Elements,
+// Braille, Powerline, prompt chevrons/arrows, and status/UI symbols), else 0.
 // ----------------------------------------------------------------------------
 font_is_procedural:
     mov eax, edi
@@ -106,6 +107,52 @@ font_is_procedural:
     sub eax, 0x2800
     cmp eax, 0x100
     jb .yes
+    mov eax, edi
+    sub eax, 0xE0B0
+    cmp eax, 4
+    jb .yes
+    mov eax, edi
+    sub eax, 0x2190
+    cmp eax, 4
+    jb .yes
+    cmp edi, 0x276F
+    je .yes
+    cmp edi, 0x276E
+    je .yes
+    cmp edi, 0x279C
+    je .yes
+    cmp edi, 0x2713
+    je .yes
+    cmp edi, 0x2714
+    je .yes
+    cmp edi, 0x2717
+    je .yes
+    cmp edi, 0x2718
+    je .yes
+    cmp edi, 0x25C6
+    je .yes
+    cmp edi, 0x25C7
+    je .yes
+    cmp edi, 0x25CF
+    je .yes
+    cmp edi, 0x25B6
+    je .yes
+    cmp edi, 0x25B8
+    je .yes
+    cmp edi, 0x25BC
+    je .yes
+    cmp edi, 0x25BE
+    je .yes
+    cmp edi, 0x2022
+    je .yes
+    cmp edi, 0x2026
+    je .yes
+    cmp edi, 0x00AB
+    je .yes
+    cmp edi, 0x00B7
+    je .yes
+    cmp edi, 0x00BB
+    je .yes
     xor eax, eax
     ret
 .yes:
@@ -228,6 +275,62 @@ font_rasterize_procedural:
     sub eax, 0x2800
     cmp eax, 0x100
     jb .do_braille
+
+    mov eax, r14d
+    sub eax, 0xE0B0
+    cmp eax, 4
+    jb .do_powerline
+
+    mov eax, r14d
+    sub eax, 0x2190
+    cmp eax, 4
+    jb .do_arrow
+    cmp r14d, 0x279C
+    je .do_arrow
+
+    cmp r14d, 0x276E
+    je .do_chevron
+    cmp r14d, 0x276F
+    je .do_chevron
+
+    cmp r14d, 0x00AB
+    je .do_dchevron
+    cmp r14d, 0x00BB
+    je .do_dchevron
+
+    cmp r14d, 0x2713
+    je .do_check
+    cmp r14d, 0x2714
+    je .do_check
+
+    cmp r14d, 0x2717
+    je .do_cross
+    cmp r14d, 0x2718
+    je .do_cross
+
+    cmp r14d, 0x00B7
+    je .do_dot
+    cmp r14d, 0x2022
+    je .do_dot
+    cmp r14d, 0x25CF
+    je .do_dot
+
+    cmp r14d, 0x2026
+    je .do_ellipsis
+
+    cmp r14d, 0x25C6
+    je .do_diamond
+    cmp r14d, 0x25C7
+    je .do_diamond
+
+    cmp r14d, 0x25B6
+    je .do_triangle
+    cmp r14d, 0x25B8
+    je .do_triangle
+    cmp r14d, 0x25BC
+    je .do_triangle
+    cmp r14d, 0x25BE
+    je .do_triangle
 
 .ret_zero:
     xor eax, eax
@@ -1240,6 +1343,1590 @@ font_rasterize_procedural:
 .br_next:
     add r15d, 1
     jmp .br_lp
+
+// ============================================================================
+// Powerline Separators (U+E0B0..U+E0B3)
+// ============================================================================
+.do_powerline:
+    // ebp = (t << 16) | half, where t = max(1, cell_w / 9), half = max(1, (cell_h - 1) / 2)
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 9
+    div ecx
+    test eax, eax
+    jnz .pl_t_ok
+    mov eax, 1
+.pl_t_ok:
+    shl eax, 16
+    mov ecx, r13d
+    sub ecx, 1
+    shr ecx, 1
+    test ecx, ecx
+    jnz .pl_h_ok
+    mov ecx, 1
+.pl_h_ok:
+    or eax, ecx
+    mov ebp, eax
+
+    xor r15d, r15d              // r15d = y (0..cell_h-1)
+.pl_lp:
+    cmp r15d, r13d
+    jge .ret_one
+
+    // d = min(y, cell_h - 1 - y)
+    mov eax, r13d
+    sub eax, 1
+    sub eax, r15d
+    cmp eax, r15d
+    jle .pl_d_ok
+    mov eax, r15d
+.pl_d_ok:
+    // x_tip = (d * (cell_w - 1) + half/2) / half
+    mov ecx, r12d
+    sub ecx, 1
+    imul eax, ecx
+    mov ecx, ebp
+    and ecx, 0xFFFF             // half >= 1
+    mov edx, ecx
+    shr edx, 1
+    add eax, edx
+    xor edx, edx
+    div ecx
+    cmp eax, r12d
+    jl .pl_xtip_ok
+    mov eax, r12d
+    sub eax, 1
+.pl_xtip_ok:
+    // Dispatch on r14d & 3: 0=E0B0, 1=E0B1, 2=E0B2, 3=E0B3
+    mov edx, r14d
+    and edx, 3
+    test edx, edx
+    jz .pl_e0b0
+    cmp edx, 1
+    je .pl_e0b1
+    cmp edx, 2
+    je .pl_e0b2
+
+    // E0B3: thin left angle [cell_w - x_tip - t, cell_w - x_tip)
+    mov ecx, r12d
+    sub ecx, eax                // x1 = cell_w - x_tip
+    mov eax, ecx
+    mov edx, ebp
+    shr edx, 16                 // t
+    sub eax, edx                // x0 = x1 - t
+    jmp .pl_fill
+
+.pl_e0b0:
+    // E0B0: filled right triangle [0, x_tip + 1)
+    lea ecx, [eax + 1]          // x1 = x_tip + 1
+    xor eax, eax                // x0 = 0
+    jmp .pl_fill
+
+.pl_e0b1:
+    // E0B1: thin right angle [x_tip, x_tip + t)
+    mov edx, ebp
+    shr edx, 16                 // t
+    lea ecx, [eax + edx]        // x1 = x_tip + t
+    jmp .pl_fill
+
+.pl_e0b2:
+    // E0B2: filled left triangle [cell_w - 1 - x_tip, cell_w)
+    mov ecx, r12d
+    sub ecx, 1
+    sub ecx, eax                // x0 = cell_w - 1 - x_tip
+    mov eax, ecx
+    mov ecx, r12d               // x1 = cell_w
+
+.pl_fill:
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax                 // ecx = pack(x0, x1)
+    lea r8d, [r15d + 1]
+    shl r8d, 16
+    mov eax, r15d
+    and eax, 0xFFFF
+    or r8d, eax                 // r8d = pack(y, y + 1)
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    add r15d, 1
+    jmp .pl_lp
+
+// ============================================================================
+// Prompt Chevrons: ❮ (U+276E), ❯ (U+276F)
+// ============================================================================
+.do_chevron:
+    // ebp = (thick << 16) | x_pad
+    // thick = max(2, (cell_w + 2) / 5), x_pad = cell_w / 5
+    mov eax, r12d
+    add eax, 2
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    cmp eax, 2
+    jge .chv_tk_ok
+    mov eax, 2
+.chv_tk_ok:
+    shl eax, 16
+    mov ebp, eax
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    or ebp, eax
+
+    mov r15d, r13d
+    shr r15d, 2                 // y0 = cell_h / 4
+.chv_lp:
+    mov eax, r13d
+    shr eax, 2
+    mov ecx, r13d
+    sub ecx, 1
+    sub ecx, eax                // y1 = cell_h - 1 - y0
+    cmp r15d, ecx
+    jg .ret_one
+
+    // d = min(y - y0, y1 - y)
+    mov edx, r15d
+    sub edx, eax                // y - y0
+    mov r10d, ecx
+    sub r10d, r15d              // y1 - y
+    cmp r10d, edx
+    jge .chv_d_ok
+    mov edx, r10d
+.chv_d_ok:
+    // half = max(1, (y1 - y0) / 2)
+    sub ecx, eax
+    shr ecx, 1
+    test ecx, ecx
+    jnz .chv_h_ok
+    mov ecx, 1
+.chv_h_ok:
+    // span = max(1, cell_w - 2*x_pad - thick)
+    mov eax, ebp
+    and eax, 0xFFFF             // x_pad
+    shl eax, 1
+    mov r10d, ebp
+    shr r10d, 16                // thick
+    add eax, r10d
+    mov r11d, r12d
+    sub r11d, eax
+    cmp r11d, 1
+    jge .chv_sp_ok
+    mov r11d, 1
+.chv_sp_ok:
+    // dx = (d * span + half/2) / half
+    mov eax, edx
+    imul eax, r11d
+    mov edx, ecx
+    shr edx, 1
+    add eax, edx
+    xor edx, edx
+    div ecx                     // eax = dx
+
+    mov r10d, ebp
+    shr r10d, 16                // thick
+    mov ecx, ebp
+    and ecx, 0xFFFF             // x_pad
+    cmp r14d, 0x276F
+    je .chv_right
+    // Left chevron ❮: x0 = cell_w - x_pad - thick - dx
+    mov edx, r12d
+    sub edx, ecx
+    sub edx, r10d
+    sub edx, eax
+    mov eax, edx
+    jmp .chv_draw
+.chv_right:
+    // Right chevron ❯: x0 = x_pad + dx
+    add eax, ecx
+.chv_draw:
+    lea ecx, [eax + r10d]       // x1 = x0 + thick
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    lea r8d, [r15d + 1]
+    shl r8d, 16
+    mov eax, r15d
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    add r15d, 1
+    jmp .chv_lp
+
+// ============================================================================
+// Double Chevrons: « (U+00AB), » (U+00BB)
+// ============================================================================
+.do_dchevron:
+    // ebp = (t << 16) | shift, where t = max(1, cell_w / 9), shift = max(2, cell_w / 3)
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 9
+    div ecx
+    test eax, eax
+    jnz .dc_t_ok
+    mov eax, 1
+.dc_t_ok:
+    shl eax, 16
+    mov ebp, eax
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 3
+    div ecx
+    cmp eax, 2
+    jge .dc_sh_ok
+    mov eax, 2
+.dc_sh_ok:
+    or ebp, eax
+
+    // y0 = (cell_h * 5) / 16
+    mov r15d, r13d
+    imul r15d, 5
+    shr r15d, 4
+.dc_lp:
+    mov eax, r13d
+    imul eax, 5
+    shr eax, 4                  // y0
+    mov ecx, r13d
+    sub ecx, 1
+    sub ecx, eax                // y1 = cell_h - 1 - y0
+    cmp r15d, ecx
+    jg .ret_one
+
+    // d = min(y - y0, y1 - y)
+    mov edx, r15d
+    sub edx, eax
+    mov r10d, ecx
+    sub r10d, r15d
+    cmp r10d, edx
+    jge .dc_d_ok
+    mov edx, r10d
+.dc_d_ok:
+    // half = max(1, (y1 - y0) / 2)
+    sub ecx, eax
+    shr ecx, 1
+    test ecx, ecx
+    jnz .dc_h_ok
+    mov ecx, 1
+.dc_h_ok:
+    // x_pad = t; span = max(1, cell_w - 2*t - shift - t)
+    mov r10d, ebp
+    shr r10d, 16                // t
+    mov r11d, ebp
+    and r11d, 0xFFFF            // shift
+    mov eax, r12d
+    sub eax, r10d
+    sub eax, r10d
+    sub eax, r10d
+    sub eax, r11d
+    cmp eax, 1
+    jge .dc_sp_ok
+    mov eax, 1
+.dc_sp_ok:
+    mov r11d, eax               // r11d = span
+    mov eax, edx
+    imul eax, r11d
+    mov edx, ecx
+    shr edx, 1
+    add eax, edx
+    xor edx, edx
+    div ecx                     // eax = dx
+
+    cmp r14d, 0x00BB
+    je .dc_is_right
+    // Left «: dx = span - dx
+    mov ecx, r11d
+    sub ecx, eax
+    mov eax, ecx
+.dc_is_right:
+    // First chevron at x0 = t + dx; pack x0_first in upper 16 bits of r15d across call
+    add eax, r10d               // eax = x0_first
+    mov ecx, eax
+    shl ecx, 16
+    and r15d, 0xFFFF
+    or r15d, ecx                // r15d = (x0_first << 16) | y
+
+    lea ecx, [eax + r10d]       // x1 = x0 + t
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov eax, r15d
+    and eax, 0xFFFF
+    lea r8d, [eax + 1]
+    shl r8d, 16
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    // Second chevron at x0_second = x0_first + shift
+    mov eax, r15d
+    shr eax, 16                 // x0_first
+    and r15d, 0xFFFF            // restore y
+    mov ecx, ebp
+    and ecx, 0xFFFF             // shift
+    add eax, ecx                // x0_second
+    mov edx, ebp
+    shr edx, 16                 // t
+    lea ecx, [eax + edx]        // x1 = x0_second + t
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    lea r8d, [r15d + 1]
+    shl r8d, 16
+    mov eax, r15d
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    add r15d, 1
+    jmp .dc_lp
+
+// ============================================================================
+// Directional Arrows: ← (2190), ↑ (2191), → (2192), ↓ (2193), ➜ (279C)
+// ============================================================================
+.do_arrow:
+    // ebp = (head_len << 16) | t
+    // t = max(1, cell_w / 9), head_len = max(2, cell_w / 3)
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 3
+    div ecx
+    cmp eax, 2
+    jge .arr_hl_ok
+    mov eax, 2
+.arr_hl_ok:
+    shl eax, 16
+    mov ebp, eax
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 9
+    div ecx
+    test eax, eax
+    jnz .arr_t_ok
+    mov eax, 1
+.arr_t_ok:
+    or ebp, eax
+
+    cmp r14d, 0x2191
+    je .arr_up
+    cmp r14d, 0x2193
+    je .arr_down
+    cmp r14d, 0x2190
+    je .arr_left
+
+    // ---- Right arrow → (2192) or heavy ➜ (279C) ----
+    // Shaft: x in [t, cell_w - t), y in [cy, cy + t) (or [cy - t, cy + t) for 279C)
+    mov eax, ebp
+    and eax, 0xFFFF             // t
+    mov ecx, r12d
+    sub ecx, eax                // x1 = cell_w - t
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov eax, r13d
+    shr eax, 1                  // cy
+    mov edx, ebp
+    and edx, 0xFFFF             // t
+    lea r8d, [eax + edx]        // y1 = cy + t
+    cmp r14d, 0x279C
+    jne .arr_r_sh
+    sub eax, edx                // heavy shaft: y0 = cy - t
+.arr_r_sh:
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    // Right arrowhead: k = 0..head_len, x = cell_w - 1 - t - k
+    xor r15d, r15d
+.arr_r_lp:
+    mov eax, ebp
+    shr eax, 16                 // head_len
+    cmp r15d, eax
+    jg .ret_one
+
+    mov edx, ebp
+    and edx, 0xFFFF             // t
+    mov eax, r12d
+    sub eax, 1
+    sub eax, edx
+    sub eax, r15d               // x = x_tip - k
+    lea ecx, [eax + edx]        // x1 = x + t
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+
+    cmp r14d, 0x279C
+    je .arr_r_heavy_head
+
+    // Thin wing upper: [cy - k, cy - k + t)
+    mov eax, r13d
+    shr eax, 1
+    sub eax, r15d
+    lea r8d, [eax + edx]
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    // Thin wing lower: [cy + k, cy + k + t)
+    mov edx, ebp
+    and edx, 0xFFFF
+    mov eax, r12d
+    sub eax, 1
+    sub eax, edx
+    sub eax, r15d
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov eax, r13d
+    shr eax, 1
+    add eax, r15d
+    lea r8d, [eax + edx]
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    add r15d, 1
+    jmp .arr_r_lp
+
+.arr_r_heavy_head:
+    // Filled triangle slice: y in [cy - k, cy + k + t)
+    mov eax, r13d
+    shr eax, 1
+    mov r8d, eax
+    add r8d, r15d
+    add r8d, edx                // y1 = cy + k + t
+    sub eax, r15d               // y0 = cy - k
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    add r15d, 1
+    jmp .arr_r_lp
+
+.arr_left:
+    // Shaft: x in [t, cell_w - t), y in [cy, cy + t)
+    mov eax, ebp
+    and eax, 0xFFFF
+    mov ecx, r12d
+    sub ecx, eax
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov eax, r13d
+    shr eax, 1
+    mov edx, ebp
+    and edx, 0xFFFF
+    lea r8d, [eax + edx]
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    // Left arrowhead: k = 0..head_len, x = t + k
+    xor r15d, r15d
+.arr_l_lp:
+    mov eax, ebp
+    shr eax, 16
+    cmp r15d, eax
+    jg .ret_one
+    mov edx, ebp
+    and edx, 0xFFFF
+    lea eax, [edx + r15d]       // x = t + k
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov eax, r13d
+    shr eax, 1
+    sub eax, r15d
+    lea r8d, [eax + edx]
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    mov edx, ebp
+    and edx, 0xFFFF
+    lea eax, [edx + r15d]
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov eax, r13d
+    shr eax, 1
+    add eax, r15d
+    lea r8d, [eax + edx]
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    add r15d, 1
+    jmp .arr_l_lp
+
+.arr_up:
+    // y_pad = max(2, cell_h / 5); shaft x in [cx, cx + t), y in [y_pad, cell_h - y_pad)
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    cmp eax, 2
+    jge .arr_u_yp
+    mov eax, 2
+.arr_u_yp:
+    mov r8d, r13d
+    sub r8d, eax
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov eax, r12d
+    shr eax, 1
+    mov edx, ebp
+    and edx, 0xFFFF
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    xor r15d, r15d
+.arr_u_lp:
+    mov eax, ebp
+    shr eax, 16
+    cmp r15d, eax
+    jg .ret_one
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    cmp eax, 2
+    jge .arr_u_yp2
+    mov eax, 2
+.arr_u_yp2:
+    add eax, r15d               // y = y_pad + k
+    mov edx, ebp
+    and edx, 0xFFFF
+    lea r8d, [eax + edx]
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov eax, r12d
+    shr eax, 1
+    sub eax, r15d               // x = cx - k
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    cmp eax, 2
+    jge .arr_u_yp3
+    mov eax, 2
+.arr_u_yp3:
+    add eax, r15d
+    mov edx, ebp
+    and edx, 0xFFFF
+    lea r8d, [eax + edx]
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov eax, r12d
+    shr eax, 1
+    add eax, r15d               // x = cx + k
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    add r15d, 1
+    jmp .arr_u_lp
+
+.arr_down:
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    cmp eax, 2
+    jge .arr_d_yp
+    mov eax, 2
+.arr_d_yp:
+    mov r8d, r13d
+    sub r8d, eax
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov eax, r12d
+    shr eax, 1
+    mov edx, ebp
+    and edx, 0xFFFF
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    xor r15d, r15d
+.arr_d_lp:
+    mov eax, ebp
+    shr eax, 16
+    cmp r15d, eax
+    jg .ret_one
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    cmp eax, 2
+    jge .arr_d_yp2
+    mov eax, 2
+.arr_d_yp2:
+    mov ecx, r13d
+    sub ecx, 1
+    sub ecx, eax
+    sub ecx, r15d               // y = y_tip - k
+    mov edx, ebp
+    and edx, 0xFFFF
+    lea r8d, [ecx + edx]
+    shl r8d, 16
+    and ecx, 0xFFFF
+    or r8d, ecx
+    mov eax, r12d
+    shr eax, 1
+    sub eax, r15d
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    cmp eax, 2
+    jge .arr_d_yp3
+    mov eax, 2
+.arr_d_yp3:
+    mov ecx, r13d
+    sub ecx, 1
+    sub ecx, eax
+    sub ecx, r15d
+    mov edx, ebp
+    and edx, 0xFFFF
+    lea r8d, [ecx + edx]
+    shl r8d, 16
+    and ecx, 0xFFFF
+    or r8d, ecx
+    mov eax, r12d
+    shr eax, 1
+    add eax, r15d
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    add r15d, 1
+    jmp .arr_d_lp
+
+// ============================================================================
+// Checkmarks: ✓ (U+2713), ✔ (U+2714)
+// ============================================================================
+.do_check:
+    // ebp = stroke thickness t (doubled for 2714)
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 9
+    div ecx
+    test eax, eax
+    jnz .chk_t_ok
+    mov eax, 1
+.chk_t_ok:
+    cmp r14d, 0x2714
+    jne .chk_t_set
+    shl eax, 1
+.chk_t_set:
+    mov ebp, eax
+
+    // Segment 1: (x0, y0) -> (vx, vy)
+    // y0 = cell_h / 2, vy = (cell_h * 3) / 4
+    mov r15d, r13d
+    shr r15d, 1                 // y = y0
+.chk_s1_lp:
+    mov eax, r13d
+    imul eax, 3
+    shr eax, 2                  // vy
+    cmp r15d, eax
+    jg .chk_s2_init
+
+    mov ecx, r13d
+    shr ecx, 1                  // y0
+    mov edx, eax
+    sub edx, ecx                // denom = vy - y0
+    cmp edx, 1
+    jge .chk_s1_den
+    mov edx, 1
+.chk_s1_den:
+    mov r10d, edx               // r10d = denom >= 1
+    mov eax, r12d
+    shr eax, 3                  // x0 = max(1, cell_w / 8)
+    test eax, eax
+    jnz .chk_s1_x0
+    mov eax, 1
+.chk_s1_x0:
+    mov r11d, eax               // r11d = x0
+    mov edx, r12d
+    imul edx, 3
+    shr edx, 3                  // vx = (cell_w * 3) / 8
+    sub edx, r11d               // vx - x0
+    jns .chk_s1_dx
+    xor edx, edx
+.chk_s1_dx:
+    mov eax, r15d
+    sub eax, ecx                // y - y0
+    imul eax, edx
+    mov edx, r10d
+    shr edx, 1
+    add eax, edx
+    xor edx, edx
+    div r10d
+    add eax, r11d               // x = x0 + dx
+
+    lea ecx, [eax + ebp]        // x1 = x + t
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    lea r8d, [r15d + 1]
+    shl r8d, 16
+    mov eax, r15d
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    add r15d, 1
+    jmp .chk_s1_lp
+
+.chk_s2_init:
+    // Segment 2: (vx, vy) -> (x2, y2), y from y2 = cell_h / 4 to vy
+    mov r15d, r13d
+    shr r15d, 2                 // y = y2
+.chk_s2_lp:
+    mov eax, r13d
+    imul eax, 3
+    shr eax, 2                  // vy
+    cmp r15d, eax
+    jg .ret_one
+
+    mov ecx, r13d
+    shr ecx, 2                  // y2
+    mov edx, eax
+    sub edx, ecx                // denom = vy - y2
+    cmp edx, 1
+    jge .chk_s2_den
+    mov edx, 1
+.chk_s2_den:
+    mov r10d, edx               // r10d = denom >= 1
+    mov ecx, r12d
+    shr ecx, 3
+    test ecx, ecx
+    jnz .chk_s2_pad
+    mov ecx, 1
+.chk_s2_pad:
+    mov edx, r12d
+    sub edx, 1
+    sub edx, ecx                // x2 = cell_w - 1 - x0
+    mov r11d, r12d
+    imul r11d, 3
+    shr r11d, 3                 // vx = (cell_w * 3) / 8
+    sub edx, r11d               // x2 - vx
+    jns .chk_s2_dx
+    xor edx, edx
+.chk_s2_dx:
+    sub eax, r15d               // vy - y
+    imul eax, edx
+    mov edx, r10d
+    shr edx, 1
+    add eax, edx
+    xor edx, edx
+    div r10d
+    add eax, r11d               // x = vx + dx
+
+    lea ecx, [eax + ebp]        // x1 = x + t
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    lea r8d, [r15d + 1]
+    shl r8d, 16
+    mov eax, r15d
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    add r15d, 1
+    jmp .chk_s2_lp
+
+// ============================================================================
+// Crosses: ✗ (U+2717), ✘ (U+2718)
+// ============================================================================
+.do_cross:
+    // ebp = stroke thickness t (doubled for 2718)
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 9
+    div ecx
+    test eax, eax
+    jnz .crs_t_ok
+    mov eax, 1
+.crs_t_ok:
+    cmp r14d, 0x2718
+    jne .crs_t_set
+    shl eax, 1
+.crs_t_set:
+    mov ebp, eax
+
+    // y0 = (cell_h * 5) / 16
+    mov r15d, r13d
+    imul r15d, 5
+    shr r15d, 4
+.crs_lp:
+    mov eax, r13d
+    imul eax, 5
+    shr eax, 4                  // y0
+    mov ecx, r13d
+    sub ecx, 1
+    sub ecx, eax                // y1 = cell_h - 1 - y0
+    cmp r15d, ecx
+    jg .ret_one
+
+    sub ecx, eax                // denom = y1 - y0
+    cmp ecx, 1
+    jge .crs_den
+    mov ecx, 1
+.crs_den:
+    mov r10d, ecx               // r10d = denom >= 1
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 6
+    div ecx
+    test eax, eax
+    jnz .crs_x0
+    mov eax, 1
+.crs_x0:
+    mov r11d, eax               // r11d = x0
+    mov edx, r12d
+    sub edx, r11d
+    sub edx, r11d
+    sub edx, ebp                // span = cell_w - 2*x0 - t
+    jns .crs_sp
+    xor edx, edx
+.crs_sp:
+    mov eax, r13d
+    imul eax, 5
+    shr eax, 4                  // y0
+    mov ecx, r15d
+    sub ecx, eax                // y - y0
+    mov eax, ecx
+    imul eax, edx
+    mov edx, r10d
+    shr edx, 1
+    add eax, edx
+    xor edx, edx
+    div r10d                    // eax = dx
+
+    // Stroke 1: [x0 + dx, x0 + dx + t)
+    add eax, r11d
+    lea ecx, [eax + ebp]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    lea r8d, [r15d + 1]
+    shl r8d, 16
+    mov eax, r15d
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    // Recompute dx for Stroke 2: [cell_w - x0 - t - dx, cell_w - x0 - dx)
+    mov eax, r13d
+    imul eax, 5
+    shr eax, 4                  // y0
+    mov ecx, r13d
+    sub ecx, 1
+    sub ecx, eax                // y1
+    sub ecx, eax                // denom
+    cmp ecx, 1
+    jge .crs_den2
+    mov ecx, 1
+.crs_den2:
+    mov r10d, ecx
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 6
+    div ecx
+    test eax, eax
+    jnz .crs_x02
+    mov eax, 1
+.crs_x02:
+    mov r11d, eax               // x0
+    mov edx, r12d
+    sub edx, r11d
+    sub edx, r11d
+    sub edx, ebp
+    jns .crs_sp2
+    xor edx, edx
+.crs_sp2:
+    mov eax, r13d
+    imul eax, 5
+    shr eax, 4
+    mov ecx, r15d
+    sub ecx, eax
+    mov eax, ecx
+    imul eax, edx
+    mov edx, r10d
+    shr edx, 1
+    add eax, edx
+    xor edx, edx
+    div r10d                    // eax = dx
+
+    mov ecx, r12d
+    sub ecx, r11d
+    sub ecx, eax                // x1 = cell_w - x0 - dx
+    mov eax, ecx
+    sub eax, ebp                // x0_2 = x1 - t
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    lea r8d, [r15d + 1]
+    shl r8d, 16
+    mov eax, r15d
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    add r15d, 1
+    jmp .crs_lp
+
+// ============================================================================
+// Dots & Discs: · (U+00B7), • (U+2022), ● (U+25CF)
+// ============================================================================
+.do_dot:
+    cmp r14d, 0x00B7
+    jne .dot_disc
+    // Middle dot ·: centered d x d square, d = max(2, cell_w / 5)
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    cmp eax, 2
+    jge .mdot_ok
+    mov eax, 2
+.mdot_ok:
+    mov ecx, r12d
+    sub ecx, eax
+    shr ecx, 1                  // x0
+    lea edx, [ecx + eax]        // x1
+    shl edx, 16
+    and ecx, 0xFFFF
+    or ecx, edx
+    mov r8d, r13d
+    sub r8d, eax
+    shr r8d, 1                  // y0
+    lea edx, [r8d + eax]        // y1
+    shl edx, 16
+    and r8d, 0xFFFF
+    or r8d, edx
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    jmp .ret_one
+
+.dot_disc:
+    // • (2022): r = max(1, cell_w / 4); ● (25CF): r = max(2, (cell_w * 3) / 8)
+    cmp r14d, 0x25CF
+    je .dot_big
+    mov ebp, r12d
+    shr ebp, 2
+    test ebp, ebp
+    jnz .dot_r_ok
+    mov ebp, 1
+    jmp .dot_r_ok
+.dot_big:
+    mov ebp, r12d
+    imul ebp, 3
+    shr ebp, 3
+    cmp ebp, 2
+    jge .dot_r_ok
+    mov ebp, 2
+.dot_r_ok:
+    // r2_lim = r*r + (r >> 1) in r11d
+    mov r11d, ebp
+    imul r11d, ebp
+    mov eax, ebp
+    shr eax, 1
+    add r11d, eax
+
+    mov r15d, ebp
+    neg r15d                    // dy = -r
+.disc_y_lp:
+    cmp r15d, ebp
+    jg .ret_one
+    mov r10d, ebp
+    neg r10d                    // dx = -r
+.disc_x_lp:
+    cmp r10d, ebp
+    jg .disc_y_next
+    mov eax, r10d
+    imul eax, eax
+    mov ecx, r15d
+    imul ecx, ecx
+    add eax, ecx
+    cmp eax, r11d
+    jg .disc_x_next
+    mov ecx, r12d
+    shr ecx, 1
+    add ecx, r10d               // cx + dx
+    mov r8d, r13d
+    shr r8d, 1
+    add r8d, r15d               // cy + dy
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_set_px
+.disc_x_next:
+    add r10d, 1
+    jmp .disc_x_lp
+.disc_y_next:
+    add r15d, 1
+    jmp .disc_y_lp
+
+// ============================================================================
+// Ellipsis: … (U+2026) — 3 dots at baseline
+// ============================================================================
+.do_ellipsis:
+    // ebp = (dh << 16) | dw, dw = max(1, cell_w / 5), dh = max(2, cell_h / 10)
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    cmp eax, 2
+    jge .ell_dh_ok
+    mov eax, 2
+.ell_dh_ok:
+    shl eax, 16
+    mov ebp, eax
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    test eax, eax
+    jnz .ell_dw_ok
+    mov eax, 1
+.ell_dw_ok:
+    or ebp, eax
+
+    // y_base = (cell_h * 7) / 9; y0 = y_base - dh, y1 = y_base
+    mov eax, r13d
+    imul eax, 7
+    xor edx, edx
+    mov ecx, 9
+    div ecx
+    mov r15d, eax               // r15d = y_base
+
+    // Dot 0: center = cell_w / 6
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 6
+    div ecx
+    mov edx, ebp
+    and edx, 0xFFFF             // dw
+    mov ecx, edx
+    shr ecx, 1
+    sub eax, ecx                // x0
+    lea ecx, [eax + edx]        // x1
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov eax, ebp
+    shr eax, 16                 // dh
+    mov r8d, r15d               // y1 = y_base
+    mov edx, r15d
+    sub edx, eax                // y0 = y_base - dh
+    shl r8d, 16
+    and edx, 0xFFFF
+    or r8d, edx
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    // Dot 1: center = cell_w / 2
+    mov eax, r12d
+    shr eax, 1
+    mov edx, ebp
+    and edx, 0xFFFF
+    mov ecx, edx
+    shr ecx, 1
+    sub eax, ecx
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov eax, ebp
+    shr eax, 16
+    mov r8d, r15d
+    mov edx, r15d
+    sub edx, eax
+    shl r8d, 16
+    and edx, 0xFFFF
+    or r8d, edx
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    // Dot 2: center = cell_w - 1 - cell_w / 6
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 6
+    div ecx
+    mov ecx, r12d
+    sub ecx, 1
+    sub ecx, eax
+    mov eax, ecx
+    mov edx, ebp
+    and edx, 0xFFFF
+    mov ecx, edx
+    shr ecx, 1
+    sub eax, ecx
+    lea ecx, [eax + edx]
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov eax, ebp
+    shr eax, 16
+    mov r8d, r15d
+    mov edx, r15d
+    sub edx, eax
+    shl r8d, 16
+    and edx, 0xFFFF
+    or r8d, edx
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    jmp .ret_one
+
+// ============================================================================
+// Diamonds: ◆ (U+25C6), ◇ (U+25C7)
+// ============================================================================
+.do_diamond:
+    // ebp = (t << 16) | r, where r = max(2, (cell_w * 3) / 8), t = max(1, cell_w / 9)
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 9
+    div ecx
+    test eax, eax
+    jnz .dm_t_ok
+    mov eax, 1
+.dm_t_ok:
+    shl eax, 16
+    mov ebp, eax
+    mov eax, r12d
+    imul eax, 3
+    shr eax, 3
+    cmp eax, 2
+    jge .dm_r_ok
+    mov eax, 2
+.dm_r_ok:
+    or ebp, eax
+
+    mov r15d, ebp
+    and r15d, 0xFFFF
+    neg r15d                    // dy = -r
+.dm_lp:
+    mov eax, ebp
+    and eax, 0xFFFF             // r
+    cmp r15d, eax
+    jg .ret_one
+
+    // span = r - |dy|
+    mov edx, r15d
+    test edx, edx
+    jns .dm_abs_ok
+    neg edx
+.dm_abs_ok:
+    sub eax, edx                // eax = span >= 0
+    mov ecx, r12d
+    shr ecx, 1                  // cx
+    mov r8d, r13d
+    shr r8d, 1
+    add r8d, r15d               // y = cy + dy
+
+    cmp r14d, 0x25C7
+    je .dm_hollow
+
+    // Filled ◆: [cx - span, cx + span + 1)
+    mov edx, ecx
+    sub edx, eax                // x0
+    add ecx, eax
+    add ecx, 1                  // x1
+    shl ecx, 16
+    and edx, 0xFFFF
+    or ecx, edx
+    lea eax, [r8d + 1]
+    shl eax, 16
+    and r8d, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    add r15d, 1
+    jmp .dm_lp
+
+.dm_hollow:
+    // Left edge: [cx - span, cx - span + t)
+    mov edx, ebp
+    shr edx, 16                 // t
+    sub ecx, eax                // x0 = cx - span
+    lea eax, [ecx + edx]        // x1 = x0 + t
+    shl eax, 16
+    and ecx, 0xFFFF
+    or ecx, eax
+    lea eax, [r8d + 1]
+    shl eax, 16
+    and r8d, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+
+    // Right edge: [cx + span + 1 - t, cx + span + 1)
+    mov eax, ebp
+    and eax, 0xFFFF             // r
+    mov edx, r15d
+    test edx, edx
+    jns .dm_abs2
+    neg edx
+.dm_abs2:
+    sub eax, edx                // span
+    mov ecx, r12d
+    shr ecx, 1
+    add ecx, eax
+    add ecx, 1                  // x1 = cx + span + 1
+    mov edx, ebp
+    shr edx, 16                 // t
+    mov eax, ecx
+    sub eax, edx                // x0 = x1 - t
+    shl ecx, 16
+    and eax, 0xFFFF
+    or ecx, eax
+    mov r8d, r13d
+    shr r8d, 1
+    add r8d, r15d
+    lea eax, [r8d + 1]
+    shl eax, 16
+    and r8d, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    add r15d, 1
+    jmp .dm_lp
+
+// ============================================================================
+// Triangles: ▶ (25B6), ▸ (25B8), ▼ (25BC), ▾ (25BE)
+// ============================================================================
+.do_triangle:
+    cmp r14d, 0x25BC
+    je .tri_down
+    cmp r14d, 0x25BE
+    je .tri_down
+
+    // ---- Right triangles ▶ (25B6) / ▸ (25B8) ----
+    // ebp = (x0 << 16) | rh
+    cmp r14d, 0x25B8
+    je .tri_r_small
+    // Large ▶: rh = max(2, cell_h / 4), x0 = max(1, cell_w / 6)
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 6
+    div ecx
+    test eax, eax
+    jnz .tri_rl_x0
+    mov eax, 1
+.tri_rl_x0:
+    shl eax, 16
+    mov ecx, r13d
+    shr ecx, 2
+    cmp ecx, 2
+    jge .tri_r_set
+    mov ecx, 2
+    jmp .tri_r_set
+
+.tri_r_small:
+    // Small ▸: rh = max(2, cell_h / 6), x0 = max(1, cell_w / 4)
+    mov r11d, r12d
+    shr r11d, 2
+    test r11d, r11d
+    jnz .tri_rs_x0
+    mov r11d, 1
+.tri_rs_x0:
+    shl r11d, 16
+    mov eax, r13d
+    xor edx, edx
+    mov r10d, 6
+    div r10d
+    mov ecx, eax
+    mov eax, r11d
+    cmp ecx, 2
+    jge .tri_r_set
+    mov ecx, 2
+
+.tri_r_set:
+    or eax, ecx
+    mov ebp, eax                // ebp = (x0 << 16) | rh
+
+    mov r15d, ebp
+    and r15d, 0xFFFF
+    neg r15d                    // dy = -rh
+.tri_r_lp:
+    mov ecx, ebp
+    and ecx, 0xFFFF             // rh >= 2
+    cmp r15d, ecx
+    jg .ret_one
+
+    // d = rh - |dy|
+    mov eax, r15d
+    test eax, eax
+    jns .tri_r_abs
+    neg eax
+.tri_r_abs:
+    mov edx, ecx
+    sub edx, eax                // d = rh - |dy| >= 0
+    mov r10d, ebp
+    shr r10d, 16                // x0
+    mov eax, r12d
+    sub eax, 1
+    sub eax, r10d
+    sub eax, r10d               // w_span = cell_w - 1 - 2*x0
+    jns .tri_r_wsp
+    xor eax, eax
+.tri_r_wsp:
+    imul eax, edx               // d * w_span
+    mov edx, ecx
+    shr edx, 1
+    add eax, edx
+    xor edx, edx
+    div ecx                     // span
+    lea ecx, [r10d + eax + 1]   // x1 = x0 + span + 1
+    shl ecx, 16
+    and r10d, 0xFFFF
+    or ecx, r10d
+    mov eax, r13d
+    shr eax, 1
+    add eax, r15d               // y = cy + dy
+    lea r8d, [eax + 1]
+    shl r8d, 16
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    add r15d, 1
+    jmp .tri_r_lp
+
+.tri_down:
+    // ---- Down triangles ▼ (25BC) / ▾ (25BE) ----
+    // ebp = (rw << 16) | rh
+    cmp r14d, 0x25BE
+    je .tri_d_small
+    // Large ▼: rw = max(2, (cell_w * 3) / 8), rh = max(2, cell_h / 5)
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 5
+    div ecx
+    cmp eax, 2
+    jge .tri_dl_rh
+    mov eax, 2
+.tri_dl_rh:
+    mov ebp, eax
+    mov eax, r12d
+    imul eax, 3
+    shr eax, 3
+    cmp eax, 2
+    jge .tri_d_set
+    mov eax, 2
+    jmp .tri_d_set
+
+.tri_d_small:
+    // Small ▾: rw = max(2, cell_w / 4), rh = max(2, cell_h / 7)
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 7
+    div ecx
+    cmp eax, 2
+    jge .tri_ds_rh
+    mov eax, 2
+.tri_ds_rh:
+    mov ebp, eax
+    mov eax, r12d
+    shr eax, 2
+    cmp eax, 2
+    jge .tri_d_set
+    mov eax, 2
+
+.tri_d_set:
+    shl eax, 16
+    or ebp, eax                 // ebp = (rw << 16) | rh
+
+    mov eax, r13d
+    shr eax, 1                  // cy
+    mov ecx, ebp
+    and ecx, 0xFFFF             // rh
+    mov r15d, eax
+    sub r15d, ecx               // y = y0 = cy - rh
+.tri_d_lp:
+    mov eax, r13d
+    shr eax, 1
+    mov ecx, ebp
+    and ecx, 0xFFFF             // rh
+    add eax, ecx                // y1 = cy + rh
+    cmp r15d, eax
+    jg .ret_one
+
+    sub eax, r15d               // rem = y1 - y >= 0
+    shl ecx, 1                  // h_span = 2 * rh >= 4
+    mov edx, ebp
+    shr edx, 16                 // rw
+    imul eax, edx
+    mov edx, ecx
+    shr edx, 1
+    add eax, edx
+    xor edx, edx
+    div ecx                     // span
+
+    mov edx, r12d
+    shr edx, 1                  // cx
+    mov ecx, edx
+    add ecx, eax
+    add ecx, 1                  // x1 = cx + span + 1
+    sub edx, eax                // x0 = cx - span
+    shl ecx, 16
+    and edx, 0xFFFF
+    or ecx, edx
+    lea r8d, [r15d + 1]
+    shl r8d, 16
+    mov eax, r15d
+    and eax, 0xFFFF
+    or r8d, eax
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, r13d
+    mov r9d, 255
+    call font_fill_rect
+    add r15d, 1
+    jmp .tri_d_lp
 
 // ============================================================================
 // Embedded Read-Only Tables
