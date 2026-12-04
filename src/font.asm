@@ -2,9 +2,11 @@
 // Gamma-Boost Coverage LUT & Procedural Box Drawing / Block Elements / Braille Rasterizer
 // Dependencies: Layer 0 (abi.asm)
 // Embedded font data: JetBrains Mono Regular & Bold (SIL OFL 1.1), 14px, baseline y=14 in 9x18.
-// All routines use SysV AMD64 ABI and have machine-checkable contracts.
+// Dual-architecture portable Kyogre assembly (aapcs64 + sysv_x64) with machine-checkable contracts.
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 
@@ -13,65 +15,65 @@ import "abi.asm" as abi
 // ============================================================================
 
 contract font_ascii_glyph
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rdi, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract font_ascii_glyph_atlas
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rdi, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg2, abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract font_synthesize_bold
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, r8, r9, r10, flags
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract font_gamma_apply
-    inputs    rdi
-    outputs   rax
-    clobbers  rcx, rdi, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 
 contract font_is_procedural
-    inputs    rdi
-    outputs   rax
-    clobbers  flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract font_rasterize_procedural
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 64
     stack_net 0
 end
 
 contract font_fill_rect
-    inputs    rdi, rsi, rdx, rcx, r8, r9
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
-    clobbers  rax, rcx, rdx, r8, r10, r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract font_set_px
-    inputs    rdi, rsi, rdx, rcx, r8, r9
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
-    clobbers  rax, flags
+    clobbers  abi.t0, flags
     stack_max 0
     stack_net 0
 end
@@ -83,2926 +85,3111 @@ end
 region text, align=16
 
 // ----------------------------------------------------------------------------
-// font_ascii_glyph(edi=cp_u32, esi=is_bold_u32) -> rax=u8* (9x18 = 162 bytes)
+// font_ascii_glyph(arg0=cp_u32, arg1=is_bold_u32) -> ret0=u8* (9x18 = 162 bytes)
 // ----------------------------------------------------------------------------
 font_ascii_glyph:
-    sub edi, 0x20
-    cmp edi, 95
-    jae .fallback
-    imul eax, edi, 162
-    lea rcx, [font_regular_atlas]
-    lea rdx, [font_bold_atlas]
-    test esi, esi
-    cmovnz rcx, rdx
-    lea rax, [rcx + rax]
-    ret
-.fallback:
-    lea rax, [font_fallback_glyph]
-    ret
+    do
+        let cp @ abi.arg0, is_bold @ abi.arg1, res @ abi.ret0
+        let base @ abi.arg3, off @ abi.t0
+        cp:32 -= 0x20
+        if cp:32 >=u 95 then
+            addr.near @res, font_fallback_glyph
+            ret
+        end
+        off:32 = 162
+        off:32 *= cp:32
+        if is_bold:32 ~= 0 then
+            addr.near @base, font_bold_atlas
+        else
+            addr.near @base, font_regular_atlas
+        end
+        base += off
+        res = base
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// font_ascii_glyph_atlas(edi=cp_u32, esi=is_bold_u32, rdx=abi.FontAtlas* or 0) -> rax=u8* (9x18)
-// Uses runtime FontAtlas when rdx != 0 and atlas.loaded != 0; otherwise falls back
+// font_ascii_glyph_atlas(arg0=cp_u32, arg1=is_bold_u32, arg2=abi.FontAtlas* or 0) -> ret0=u8* (9x18)
+// Uses runtime FontAtlas when arg2 != 0 and atlas.loaded != 0; otherwise falls back
 // to the embedded JetBrains Mono atlas.
 // ----------------------------------------------------------------------------
 font_ascii_glyph_atlas:
-    test rdx, rdx
-    jz font_ascii_glyph
-    cmp dword [rdx + abi.FontAtlas.loaded], 0
-    je font_ascii_glyph
-    sub edi, 0x20
-    cmp edi, abi.FONT_ATLAS_GLYPHS
-    jae .fb
-    imul eax, edi, abi.FONT_GLYPH_BYTES
-    lea rcx, [rdx + abi.FontAtlas.regular]
-    lea rdx, [rdx + abi.FontAtlas.bold]
-    test esi, esi
-    cmovnz rcx, rdx
-    lea rax, [rcx + rax]
-    ret
-.fb:
-    lea rax, [font_fallback_glyph]
-    ret
+    do
+        let cp @ abi.arg0, is_bold @ abi.arg1, atlas @ abi.arg2
+        let res @ abi.ret0, base @ abi.arg3, off @ abi.t0
+        if atlas == 0 then
+            tail_invoke font_ascii_glyph
+        end
+        movi @off, abi.FontAtlas.loaded
+        off:32 = mem32[atlas + off]
+        if off:32 == 0 then
+            tail_invoke font_ascii_glyph
+        end
+        cp:32 -= 0x20
+        if cp:32 >=u abi.FONT_ATLAS_GLYPHS then
+            addr.near @res, font_fallback_glyph
+            ret
+        end
+        off:32 = abi.FONT_GLYPH_BYTES
+        off:32 *= cp:32
+        base = atlas
+        if is_bold:32 ~= 0 then
+            movi @atlas, abi.FontAtlas.bold
+            base += atlas
+        end
+        base += off
+        res = base
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// font_synthesize_bold(rdi=abi.FontAtlas*)
+// font_synthesize_bold(arg0=abi.FontAtlas*)
 // Synthesizes crisp 9x18 bold glyphs into atlas.bold from atlas.regular via
 // balanced horizontal dilation: out[x] = min(255, reg[x] + (reg[x-1] * 170 >> 8)).
 // ----------------------------------------------------------------------------
 font_synthesize_bold:
-    test rdi, rdi
-    jz .done
-    lea rsi, [rdi + abi.FontAtlas.regular]
-    lea rdx, [rdi + abi.FontAtlas.bold]
-    mov r8d, abi.FONT_ATLAS_GLYPHS * abi.GLYPH_H   // total 9-byte rows = 95 * 18 = 1710
-.row_lp:
-    xor r9d, r9d                                    // prev = 0
-    xor ecx, ecx                                    // x = 0..8
-.col_lp:
-    movzx eax, byte [rsi + rcx]                     // cur = reg[x]
-    mov r10d, r9d                                   // left = prev
-    imul r10d, r10d, 170
-    shr r10d, 8
-    add r10d, eax
-    cmp r10d, 255
-    jbe .ok
-    mov r10d, 255
-.ok:
-    mov byte [rdx + rcx], r10b
-    mov r9d, eax                                    // prev = cur
-    add ecx, 1
-    cmp ecx, abi.GLYPH_W
-    jb .col_lp
-    add rsi, abi.GLYPH_W
-    add rdx, abi.GLYPH_W
-    sub r8d, 1
-    jnz .row_lp
-.done:
-    ret
+    do
+        let atlas @ abi.arg0, src @ abi.arg1, dst @ abi.arg2
+        let x @ abi.arg3, rows @ abi.arg4, prev @ abi.arg5
+        let cur @ abi.t0, val @ abi.t1
+        if atlas == 0 then
+            ret
+        end
+        src = atlas
+        movi @dst, abi.FontAtlas.bold
+        dst += atlas
+        rows:32 = abi.FONT_ATLAS_GLYPHS * abi.GLYPH_H
+        repeat
+            prev:32 = 0
+            x = 0
+            repeat
+                cur:32 = mem8[src + x]
+                val:32 = 170
+                val:32 *= prev:32
+                val:32 >>= 8
+                val:32 += cur:32
+                if val:32 >u 255 then
+                    val:32 = 255
+                end
+                mem8[dst + x] = val:32
+                prev:32 = cur:32
+                x += 1
+            until x == abi.GLYPH_W
+            src += abi.GLYPH_W
+            dst += abi.GLYPH_W
+            rows:32 -= 1
+        until rows:32 == 0
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// font_gamma_apply(edi=cov_u32) -> eax=u32
+// font_gamma_apply(arg0=cov_u32) -> ret0=u32
 // ----------------------------------------------------------------------------
 font_gamma_apply:
-    and edi, 0xFF
-    lea rcx, [font_gamma_lut]
-    movzx eax, byte [rcx + rdi]
-    ret
+    do
+        let cov @ abi.arg0, res @ abi.ret0, tbl @ abi.arg3
+        cov:32 &= 0xFF
+        addr.near @tbl, font_gamma_lut
+        res:32 = mem8[tbl + cov]
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// font_is_procedural(edi=cp_u32) -> eax=u32
+// font_is_procedural(arg0=cp_u32) -> ret0=u32
 // Returns 1 if cp is procedurally rasterized (Box Drawing, Block Elements,
 // Braille, Powerline, prompt chevrons/arrows, and status/UI symbols), else 0.
 // ----------------------------------------------------------------------------
 font_is_procedural:
-    mov eax, edi
-    sub eax, 0x2500
-    cmp eax, 0xA0
-    jb .yes
-    mov eax, edi
-    sub eax, 0x2800
-    cmp eax, 0x100
-    jb .yes
-    mov eax, edi
-    sub eax, 0xE0B0
-    cmp eax, 4
-    jb .yes
-    mov eax, edi
-    sub eax, 0x2190
-    cmp eax, 4
-    jb .yes
-    cmp edi, 0x276F
-    je .yes
-    cmp edi, 0x276E
-    je .yes
-    cmp edi, 0x279C
-    je .yes
-    cmp edi, 0x2713
-    je .yes
-    cmp edi, 0x2714
-    je .yes
-    cmp edi, 0x2717
-    je .yes
-    cmp edi, 0x2718
-    je .yes
-    cmp edi, 0x25C6
-    je .yes
-    cmp edi, 0x25C7
-    je .yes
-    cmp edi, 0x25CF
-    je .yes
-    cmp edi, 0x25B6
-    je .yes
-    cmp edi, 0x25B8
-    je .yes
-    cmp edi, 0x25BC
-    je .yes
-    cmp edi, 0x25BE
-    je .yes
-    cmp edi, 0x2022
-    je .yes
-    cmp edi, 0x2026
-    je .yes
-    cmp edi, 0x00AB
-    je .yes
-    cmp edi, 0x00B7
-    je .yes
-    cmp edi, 0x00BB
-    je .yes
-    xor eax, eax
-    ret
-.yes:
-    mov eax, 1
-    ret
+    do
+        let cp @ abi.arg0, res @ abi.ret0, tmp @ abi.t0, k @ abi.t1
+        tmp:32 = cp:32
+        k:32 = 0x2500
+        tmp:32 -= k:32
+        if tmp:32 <u 0xA0 then
+            res:32 = 1
+            ret
+        end
+        tmp:32 = cp:32
+        k:32 = 0x2800
+        tmp:32 -= k:32
+        if tmp:32 <u 0x100 then
+            res:32 = 1
+            ret
+        end
+        tmp:32 = cp:32
+        k:32 = 0xE0B0
+        tmp:32 -= k:32
+        if tmp:32 <u 4 then
+            res:32 = 1
+            ret
+        end
+        tmp:32 = cp:32
+        k:32 = 0x2190
+        tmp:32 -= k:32
+        if tmp:32 <u 4 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x276F
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x276E
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x279C
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x2713
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x2714
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x2717
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x2718
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x25C6
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x25C7
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x25CF
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x25B6
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x25B8
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x25BC
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x25BE
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x2022
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        k:32 = 0x2026
+        if cp:32 == k:32 then
+            res:32 = 1
+            ret
+        end
+        if cp:32 == 0x00AB then
+            res:32 = 1
+            ret
+        end
+        if cp:32 == 0x00B7 then
+            res:32 = 1
+            ret
+        end
+        if cp:32 == 0x00BB then
+            res:32 = 1
+            ret
+        end
+        res:32 = 0
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// Internal: font_fill_rect(rdi=buf, esi=cell_w, edx=cell_h,
-//                          ecx=(x1<<16)|(x0&0xFFFF), r8d=(y1<<16)|(y0&0xFFFF),
-//                          r9d=cov)
-// Bounds-clamped fill of half-open [x0, x1) x [y0, y1) with byte r9b.
+// Internal: font_fill_rect(arg0=buf, arg1=cell_w, arg2=cell_h,
+//                          arg3=(x1<<16)|(x0&0xFFFF), arg4=(y1<<16)|(y0&0xFFFF),
+//                          arg5=cov)
+// Bounds-clamped fill of half-open [x0, x1) x [y0, y1) with byte cov.
 // ----------------------------------------------------------------------------
 font_fill_rect:
-    movsx eax, cx               // eax = x0
-    sar ecx, 16                 // ecx = x1
-    test eax, eax
-    jns .x0_ok
-    xor eax, eax
-.x0_ok:
-    cmp ecx, esi
-    jle .x1_ok
-    mov ecx, esi
-.x1_ok:
-    cmp eax, ecx
-    jge .done
+    do
+        let buf @ abi.arg0, cell_w @ abi.arg1, cell_h @ abi.arg2
+        let x_pack @ abi.arg3, y_pack @ abi.arg4, cov @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
 
-    movsx r10d, r8w             // r10d = y0
-    sar r8d, 16                 // r8d  = y1
-    test r10d, r10d
-    jns .y0_ok
-    xor r10d, r10d
-.y0_ok:
-    cmp r8d, edx
-    jle .y1_ok
-    mov r8d, edx
-.y1_ok:
-    cmp r10d, r8d
-    jge .done
+        t0:32 = sext16(x_pack)          // x0
+        x_pack:32 >>>= 16               // x1
+        if t0:32 <s 0 then
+            t0:32 = 0
+        end
+        if x_pack:32 >s cell_w:32 then
+            x_pack:32 = cell_w:32
+        end
+        if t0:32 >=s x_pack:32 then
+            ret
+        end
+        x_pack:32 -= t0:32              // width (> 0), zero-extended to 64-bit
+        buf += t0                       // advance buf by x0
 
-    sub ecx, eax                // ecx = width (> 0)
-.row_lp:
-    mov r11d, r10d
-    imul r11d, esi
-    add r11d, eax               // r11 = y * cell_w + x0
-    mov edx, ecx                // edx = remaining columns
-.col_lp:
-    mov byte [rdi + r11], r9b
-    add r11, 1
-    sub edx, 1
-    jnz .col_lp
-    add r10d, 1
-    cmp r10d, r8d
-    jl .row_lp
-.done:
-    ret
+        t0:32 = sext16(y_pack)          // y0
+        y_pack:32 >>>= 16               // y1
+        if t0:32 <s 0 then
+            t0:32 = 0
+        end
+        if y_pack:32 >s cell_h:32 then
+            y_pack:32 = cell_h:32
+        end
+        if t0:32 >=s y_pack:32 then
+            ret
+        end
+        y_pack:32 -= t0:32              // height (> 0)
+        t0:32 *= cell_w:32
+        buf += t0                       // advance buf to (x0, y0)
+        cell_w:32 := cell_w:32          // zero-extend cell_w to 64-bit
+
+        repeat
+            t1 = 0
+            repeat
+                mem8[buf + t1] = cov:32
+                t1 += 1
+            until t1 == x_pack
+            buf += cell_w
+            y_pack:32 -= 1
+        until y_pack:32 == 0
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// Internal: font_set_px(rdi=buf, esi=cell_w, edx=cell_h, ecx=x, r8d=y, r9d=cov)
+// Internal: font_set_px(arg0=buf, arg1=cell_w, arg2=cell_h, arg3=x, arg4=y, arg5=cov)
 // Bounds-checked single pixel write.
 // ----------------------------------------------------------------------------
 font_set_px:
-    cmp ecx, esi
-    jae .done
-    cmp r8d, edx
-    jae .done
-    mov eax, r8d
-    imul eax, esi
-    add eax, ecx
-    mov byte [rdi + rax], r9b
-.done:
-    ret
+    do
+        let buf @ abi.arg0, cell_w @ abi.arg1, cell_h @ abi.arg2
+        let x @ abi.arg3, y @ abi.arg4, cov @ abi.arg5
+        let idx @ abi.t0
+        if x:32 >=u cell_w:32 then
+            ret
+        end
+        if y:32 >=u cell_h:32 then
+            ret
+        end
+        idx:32 = y:32
+        idx:32 *= cell_w:32
+        idx:32 += x:32
+        mem8[buf + idx] = cov:32
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// font_rasterize_procedural(edi=cp_u32, rsi=out_buf_u8, edx=cell_w, ecx=cell_h) -> eax=u32
+// font_rasterize_procedural(arg0=cp_u32, arg1=out_buf_u8, arg2=cell_w, arg3=cell_h) -> ret0=u32
 // Zeroes out_buf (cell_w * cell_h bytes) and rasterizes Box Drawing (U+2500..U+257F),
-// Block Elements (U+2580..U+259F), or Braille (U+2800..U+28FF).
+// Block Elements (U+2580..U+259F), Braille (U+2800..U+28FF), Powerline, and UI/prompt glyphs.
 // Returns 1 if cp was handled, 0 otherwise.
 // ----------------------------------------------------------------------------
 font_rasterize_procedural:
-    push rbx
-    push rbp
-    push r12
-    push r13
-    push r14
-    push r15
-    sub rsp, 8                  // 6 pushes (48B) + 8B = 56B; with 8B retaddr => 16B aligned
-
-    mov r14d, edi               // r14d = cp
-    mov rbx, rsi                // rbx  = out_buf
-    mov r12d, edx               // r12d = cell_w
-    mov r13d, ecx               // r13d = cell_h
-
-    test rbx, rbx
-    jz .ret_zero
-    test r12d, r12d
-    jle .ret_zero
-    test r13d, r13d
-    jle .ret_zero
-
-    // Zero out_buf (cell_w * cell_h bytes)
-    mov eax, r12d
-    imul eax, r13d
-    mov ecx, eax
-    mov rdi, rbx
-    xor eax, eax
-    rep stosb
-
-    // Dispatch on Unicode range
-    mov eax, r14d
-    sub eax, 0x2500
-    cmp eax, 0x80
-    jb .do_box
-
-    mov eax, r14d
-    sub eax, 0x2580
-    cmp eax, 0x20
-    jb .do_block
-
-    mov eax, r14d
-    sub eax, 0x2800
-    cmp eax, 0x100
-    jb .do_braille
-
-    mov eax, r14d
-    sub eax, 0xE0B0
-    cmp eax, 4
-    jb .do_powerline
-
-    mov eax, r14d
-    sub eax, 0x2190
-    cmp eax, 4
-    jb .do_arrow
-    cmp r14d, 0x279C
-    je .do_arrow
-
-    cmp r14d, 0x276E
-    je .do_chevron
-    cmp r14d, 0x276F
-    je .do_chevron
-
-    cmp r14d, 0x00AB
-    je .do_dchevron
-    cmp r14d, 0x00BB
-    je .do_dchevron
-
-    cmp r14d, 0x2713
-    je .do_check
-    cmp r14d, 0x2714
-    je .do_check
-
-    cmp r14d, 0x2717
-    je .do_cross
-    cmp r14d, 0x2718
-    je .do_cross
-
-    cmp r14d, 0x00B7
-    je .do_dot
-    cmp r14d, 0x2022
-    je .do_dot
-    cmp r14d, 0x25CF
-    je .do_dot
-
-    cmp r14d, 0x2026
-    je .do_ellipsis
-
-    cmp r14d, 0x25C6
-    je .do_diamond
-    cmp r14d, 0x25C7
-    je .do_diamond
-
-    cmp r14d, 0x25B6
-    je .do_triangle
-    cmp r14d, 0x25B8
-    je .do_triangle
-    cmp r14d, 0x25BC
-    je .do_triangle
-    cmp r14d, 0x25BE
-    je .do_triangle
-
-.ret_zero:
-    xor eax, eax
-    jmp .epilogue
-
-.ret_one:
-    mov eax, 1
-.epilogue:
-    add rsp, 8
-    pop r15
-    pop r14
-    pop r13
-    pop r12
-    pop rbp
-    pop rbx
-    ret
-
-// ============================================================================
-// Box Drawing (U+2500..U+257F)
-// ============================================================================
-.do_box:
-    // Compute stroke thickness ebp = max(1, cell_w / 9)
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 9
-    div ecx
-    test eax, eax
-    jnz .box_t_ok
-    mov eax, 1
-.box_t_ok:
-    mov ebp, eax                // ebp = t (light stroke width)
-
-    // Special-case rounded corners U+256D..U+2570 (╭ ╮ ╯ ╰)
-    cmp r14d, 0x256D
-    jb .box_arms_path
-    cmp r14d, 0x2570
-    jbe .box_arc
-    // Special-case diagonals U+2571..U+2573 (╱ ╲ ╳)
-    cmp r14d, 0x2573
-    jbe .box_diag
-
-.box_arms_path:
-    // Look up 8-bit arm mask: U(0..1), R(2..3), D(4..5), L(6..7)
-    mov eax, r14d
-    sub eax, 0x2500
-    lea rcx, [font_box_arms]
-    movzx r15d, byte [rcx + rax]
-
-    // ---- UP ARM (r15d & 3) ----
-    mov eax, r15d
-    and eax, 3
-    jz .box_right
-    cmp eax, 3
-    je .box_up_double
-    // Light (1) or Heavy (2) Up arm: y in [0, cy + t)
-    mov r8d, r13d
-    shr r8d, 1
-    add r8d, ebp                // y1 = cy + t
-    shl r8d, 16                 // y0 = 0
-    mov ecx, r12d
-    shr ecx, 1                  // cx
-    mov edx, ecx
-    add edx, ebp                // x1 = cx + t
-    cmp eax, 2
-    jne .box_up_lh_draw
-    sub ecx, ebp                // heavy: x0 = cx - t
-.box_up_lh_draw:
-    shl edx, 16
-    and ecx, 0xFFFF
-    or ecx, edx
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .box_right
-
-.box_up_double:
-    // Left vertical line of double Up: x in [cx - t, cx), y in [0, y1]
-    // y1 = (L==3) ? cy : ((R==3 && D==0) ? cy + 2*t : cy + t)
-    mov r8d, r13d
-    shr r8d, 1                  // cy
-    mov eax, r15d
-    shr eax, 6
-    and eax, 3                  // L
-    cmp eax, 3
-    je .bud_l_yok
-    add r8d, ebp                // cy + t
-    mov eax, r15d
-    shr eax, 2
-    and eax, 3                  // R
-    cmp eax, 3
-    jne .bud_l_yok
-    mov eax, r15d
-    shr eax, 4
-    and eax, 3                  // D
-    test eax, eax
-    jnz .bud_l_yok
-    add r8d, ebp                // cy + 2*t
-.bud_l_yok:
-    shl r8d, 16                 // y0 = 0, y1 = r8d
-    mov ecx, r12d
-    shr ecx, 1                  // x1 = cx
-    mov eax, ecx
-    sub eax, ebp                // x0 = cx - t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Right vertical line of double Up: x in [cx + t, cx + 2*t), y in [0, y1]
-    // y1 = (R==3) ? cy : ((L==3 && D==0) ? cy + 2*t : cy + t)
-    mov r8d, r13d
-    shr r8d, 1                  // cy
-    mov eax, r15d
-    shr eax, 2
-    and eax, 3                  // R
-    cmp eax, 3
-    je .bud_r_yok
-    add r8d, ebp                // cy + t
-    mov eax, r15d
-    shr eax, 6
-    and eax, 3                  // L
-    cmp eax, 3
-    jne .bud_r_yok
-    mov eax, r15d
-    shr eax, 4
-    and eax, 3                  // D
-    test eax, eax
-    jnz .bud_r_yok
-    add r8d, ebp                // cy + 2*t
-.bud_r_yok:
-    shl r8d, 16
-    mov eax, r12d
-    shr eax, 1
-    add eax, ebp                // x0 = cx + t
-    mov ecx, eax
-    add ecx, ebp                // x1 = cx + 2*t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // ---- RIGHT ARM ((r15d >> 2) & 3) ----
-.box_right:
-    mov eax, r15d
-    shr eax, 2
-    and eax, 3
-    jz .box_down
-    cmp eax, 3
-    je .box_right_double
-    // Light (1) or Heavy (2) Right arm: x in [cx, cell_w)
-    mov ecx, r12d
-    shr ecx, 1                  // x0 = cx
-    mov edx, r12d               // x1 = cell_w
-    shl edx, 16
-    and ecx, 0xFFFF
-    or ecx, edx
-    mov r8d, r13d
-    shr r8d, 1                  // cy
-    mov edx, r8d
-    add edx, ebp                // y1 = cy + t
-    cmp eax, 2
-    jne .box_right_lh_draw
-    sub r8d, ebp                // heavy: y0 = cy - t
-.box_right_lh_draw:
-    shl edx, 16
-    and r8d, 0xFFFF
-    or r8d, edx
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .box_down
-
-.box_right_double:
-    // Upper horizontal line of double Right: y in [cy - t, cy), x in [x0, cell_w)
-    // x0 = (U==3) ? cx + t : ((D==3 && L==0) ? cx - t : cx)
-    mov eax, r12d
-    shr eax, 1                  // cx
-    mov ecx, r15d
-    and ecx, 3                  // U
-    cmp ecx, 3
-    jne .brd_u_notu
-    add eax, ebp                // cx + t
-    jmp .brd_u_xok
-.brd_u_notu:
-    mov ecx, r15d
-    shr ecx, 4
-    and ecx, 3                  // D
-    cmp ecx, 3
-    jne .brd_u_xok
-    mov ecx, r15d
-    shr ecx, 6
-    and ecx, 3                  // L
-    test ecx, ecx
-    jnz .brd_u_xok
-    sub eax, ebp                // cx - t
-.brd_u_xok:
-    mov ecx, r12d               // x1 = cell_w
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov r8d, r13d
-    shr r8d, 1                  // y1 = cy
-    mov eax, r8d
-    sub eax, ebp                // y0 = cy - t
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Lower horizontal line of double Right: y in [cy + t, cy + 2*t), x in [x0, cell_w)
-    // x0 = (D==3) ? cx + t : ((U==3 && L==0) ? cx - t : cx)
-    mov eax, r12d
-    shr eax, 1                  // cx
-    mov ecx, r15d
-    shr ecx, 4
-    and ecx, 3                  // D
-    cmp ecx, 3
-    jne .brd_l_notd
-    add eax, ebp                // cx + t
-    jmp .brd_l_xok
-.brd_l_notd:
-    mov ecx, r15d
-    and ecx, 3                  // U
-    cmp ecx, 3
-    jne .brd_l_xok
-    mov ecx, r15d
-    shr ecx, 6
-    and ecx, 3                  // L
-    test ecx, ecx
-    jnz .brd_l_xok
-    sub eax, ebp                // cx - t
-.brd_l_xok:
-    mov ecx, r12d               // x1 = cell_w
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, r13d
-    shr eax, 1
-    add eax, ebp                // y0 = cy + t
-    mov r8d, eax
-    add r8d, ebp                // y1 = cy + 2*t
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // ---- DOWN ARM ((r15d >> 4) & 3) ----
-.box_down:
-    mov eax, r15d
-    shr eax, 4
-    and eax, 3
-    jz .box_left
-    cmp eax, 3
-    je .box_down_double
-    // Light (1) or Heavy (2) Down arm: y in [cy, cell_h)
-    mov r8d, r13d
-    shr r8d, 1                  // y0 = cy
-    mov edx, r13d               // y1 = cell_h
-    shl edx, 16
-    and r8d, 0xFFFF
-    or r8d, edx
-    mov ecx, r12d
-    shr ecx, 1                  // cx
-    mov edx, ecx
-    add edx, ebp                // x1 = cx + t
-    cmp eax, 2
-    jne .box_down_lh_draw
-    sub ecx, ebp                // heavy: x0 = cx - t
-.box_down_lh_draw:
-    shl edx, 16
-    and ecx, 0xFFFF
-    or ecx, edx
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .box_left
-
-.box_down_double:
-    // Left vertical line of double Down: x in [cx - t, cx), y in [y0, cell_h)
-    // y0 = (L==3) ? cy + t : ((R==3 && U==0) ? cy - t : cy)
-    mov eax, r13d
-    shr eax, 1                  // cy
-    mov ecx, r15d
-    shr ecx, 6
-    and ecx, 3                  // L
-    cmp ecx, 3
-    jne .bdd_l_notl
-    add eax, ebp                // cy + t
-    jmp .bdd_l_yok
-.bdd_l_notl:
-    mov ecx, r15d
-    shr ecx, 2
-    and ecx, 3                  // R
-    cmp ecx, 3
-    jne .bdd_l_yok
-    mov ecx, r15d
-    and ecx, 3                  // U
-    test ecx, ecx
-    jnz .bdd_l_yok
-    sub eax, ebp                // cy - t
-.bdd_l_yok:
-    mov r8d, r13d               // y1 = cell_h
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov ecx, r12d
-    shr ecx, 1                  // x1 = cx
-    mov eax, ecx
-    sub eax, ebp                // x0 = cx - t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Right vertical line of double Down: x in [cx + t, cx + 2*t), y in [y0, cell_h)
-    // y0 = (R==3) ? cy + t : ((L==3 && U==0) ? cy - t : cy)
-    mov eax, r13d
-    shr eax, 1                  // cy
-    mov ecx, r15d
-    shr ecx, 2
-    and ecx, 3                  // R
-    cmp ecx, 3
-    jne .bdd_r_notr
-    add eax, ebp                // cy + t
-    jmp .bdd_r_yok
-.bdd_r_notr:
-    mov ecx, r15d
-    shr ecx, 6
-    and ecx, 3                  // L
-    cmp ecx, 3
-    jne .bdd_r_yok
-    mov ecx, r15d
-    and ecx, 3                  // U
-    test ecx, ecx
-    jnz .bdd_r_yok
-    sub eax, ebp                // cy - t
-.bdd_r_yok:
-    mov r8d, r13d               // y1 = cell_h
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov eax, r12d
-    shr eax, 1
-    add eax, ebp                // x0 = cx + t
-    mov ecx, eax
-    add ecx, ebp                // x1 = cx + 2*t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // ---- LEFT ARM ((r15d >> 6) & 3) ----
-.box_left:
-    mov eax, r15d
-    shr eax, 6
-    and eax, 3
-    jz .ret_one
-    cmp eax, 3
-    je .box_left_double
-    // Light (1) or Heavy (2) Left arm: x in [0, cx + t)
-    mov ecx, r12d
-    shr ecx, 1
-    add ecx, ebp                // x1 = cx + t
-    shl ecx, 16                 // x0 = 0
-    mov r8d, r13d
-    shr r8d, 1                  // cy
-    mov edx, r8d
-    add edx, ebp                // y1 = cy + t
-    cmp eax, 2
-    jne .box_left_lh_draw
-    sub r8d, ebp                // heavy: y0 = cy - t
-.box_left_lh_draw:
-    shl edx, 16
-    and r8d, 0xFFFF
-    or r8d, edx
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-.box_left_double:
-    // Upper horizontal line of double Left: y in [cy - t, cy), x in [0, x1)
-    // x1 = (U==3) ? cx : ((D==3 && R==0) ? cx + 2*t : cx + t)
-    mov ecx, r12d
-    shr ecx, 1                  // cx
-    mov eax, r15d
-    and eax, 3                  // U
-    cmp eax, 3
-    je .bld_u_xok
-    add ecx, ebp                // cx + t
-    mov eax, r15d
-    shr eax, 4
-    and eax, 3                  // D
-    cmp eax, 3
-    jne .bld_u_xok
-    mov eax, r15d
-    shr eax, 2
-    and eax, 3                  // R
-    test eax, eax
-    jnz .bld_u_xok
-    add ecx, ebp                // cx + 2*t
-.bld_u_xok:
-    shl ecx, 16                 // x0 = 0, x1 = ecx
-    mov r8d, r13d
-    shr r8d, 1                  // y1 = cy
-    mov eax, r8d
-    sub eax, ebp                // y0 = cy - t
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Lower horizontal line of double Left: y in [cy + t, cy + 2*t), x in [0, x1)
-    // x1 = (D==3) ? cx : ((U==3 && R==0) ? cx + 2*t : cx + t)
-    mov ecx, r12d
-    shr ecx, 1                  // cx
-    mov eax, r15d
-    shr eax, 4
-    and eax, 3                  // D
-    cmp eax, 3
-    je .bld_l_xok
-    add ecx, ebp                // cx + t
-    mov eax, r15d
-    and eax, 3                  // U
-    cmp eax, 3
-    jne .bld_l_xok
-    mov eax, r15d
-    shr eax, 2
-    and eax, 3                  // R
-    test eax, eax
-    jnz .bld_l_xok
-    add ecx, ebp                // cx + 2*t
-.bld_l_xok:
-    shl ecx, 16
-    mov eax, r13d
-    shr eax, 1
-    add eax, ebp                // y0 = cy + t
-    mov r8d, eax
-    add r8d, ebp                // y1 = cy + 2*t
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-// ----------------------------------------------------------------------------
-// Rounded corners U+256D..U+2570: ╭ (DR), ╮ (DL), ╯ (UL), ╰ (UR)
-// ----------------------------------------------------------------------------
-.box_arc:
-    // Determine horizontal direction (dx = +1 for 256D/2570, -1 for 256E/256F)
-    // and vertical direction (dy = +1 for 256D/256E, -1 for 256F/2570)
-    // Use r15d bits: bit 0 = right(1)/left(0), bit 1 = down(1)/up(0)
-    xor r15d, r15d
-    cmp r14d, 0x256D
-    jne .arc_chk_e
-    mov r15d, 3                 // right + down
-    jmp .arc_draw
-.arc_chk_e:
-    cmp r14d, 0x256E
-    jne .arc_chk_f
-    mov r15d, 2                 // left + down
-    jmp .arc_draw
-.arc_chk_f:
-    cmp r14d, 0x256F
-    jne .arc_chk_0
-    mov r15d, 0                 // left + up
-    jmp .arc_draw
-.arc_chk_0:
-    mov r15d, 1                 // right + up
-
-.arc_draw:
-    // Horizontal arm: stops 1px short of cx (at cx+2..w for right, 0..cx-1 for left)
-    mov eax, r12d
-    shr eax, 1                  // cx
-    test r15d, 1
-    jz .arc_h_left
-    add eax, 2                  // x0 = cx + 2
-    mov ecx, r12d               // x1 = cell_w
-    jmp .arc_h_fill
-.arc_h_left:
-    mov ecx, eax
-    sub ecx, 1                  // x1 = cx - 1
-    xor eax, eax                // x0 = 0
-.arc_h_fill:
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, r13d
-    shr eax, 1                  // y0 = cy
-    mov r8d, eax
-    add r8d, ebp                // y1 = cy + t
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Vertical arm: stops 1px short of cy (at cy+2..h for down, 0..cy-1 for up)
-    mov eax, r13d
-    shr eax, 1                  // cy
-    test r15d, 2
-    jz .arc_v_up
-    add eax, 2                  // y0 = cy + 2
-    mov r8d, r13d               // y1 = cell_h
-    jmp .arc_v_fill
-.arc_v_up:
-    mov r8d, eax
-    sub r8d, 1                  // y1 = cy - 1
-    xor eax, eax                // y0 = 0
-.arc_v_fill:
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov eax, r12d
-    shr eax, 1                  // x0 = cx
-    mov ecx, eax
-    add ecx, ebp                // x1 = cx + t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Anti-aliased corner pixels around (cx, cy) with signed dx, dy in {-1, +1}
-    // dx in r10d, dy in r11d -> compute directly before each font_set_px
-    // Pixel 1: (cx + dx, cy) cov=232
-    mov ecx, r12d
-    shr ecx, 1
-    test r15d, 1
-    jnz .arc_p1_r
-    sub ecx, 1
-    jmp .arc_p1_d
-.arc_p1_r:
-    add ecx, 1
-.arc_p1_d:
-    mov r8d, r13d
-    shr r8d, 1
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 232
-    call font_set_px
-
-    // Pixel 2: (cx, cy + dy) cov=232
-    mov ecx, r12d
-    shr ecx, 1
-    mov r8d, r13d
-    shr r8d, 1
-    test r15d, 2
-    jnz .arc_p2_dn
-    sub r8d, 1
-    jmp .arc_p2_d
-.arc_p2_dn:
-    add r8d, 1
-.arc_p2_d:
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 232
-    call font_set_px
-
-    // Pixel 3: (cx + dx, cy + dy) cov=128 (inner curve AA)
-    mov ecx, r12d
-    shr ecx, 1
-    test r15d, 1
-    jnz .arc_p3_r
-    sub ecx, 1
-    jmp .arc_p3_y
-.arc_p3_r:
-    add ecx, 1
-.arc_p3_y:
-    mov r8d, r13d
-    shr r8d, 1
-    test r15d, 2
-    jnz .arc_p3_dn
-    sub r8d, 1
-    jmp .arc_p3_d
-.arc_p3_dn:
-    add r8d, 1
-.arc_p3_d:
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 128
-    call font_set_px
-
-    // Pixel 4: (cx, cy) cov=88 (outer curve AA)
-    mov ecx, r12d
-    shr ecx, 1
-    mov r8d, r13d
-    shr r8d, 1
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 88
-    call font_set_px
-    jmp .ret_one
-
-// ----------------------------------------------------------------------------
-// Diagonals U+2571..U+2573: ╱ (2571), ╲ (2572), ╳ (2573)
-// ----------------------------------------------------------------------------
-.box_diag:
-    xor r15d, r15d              // r15d = y (0..cell_h-1)
-    mov ebp, r13d
-    sub ebp, 1
-    test ebp, ebp
-    jg .diag_lp
-    mov ebp, 1                  // denom = max(1, cell_h - 1)
-.diag_lp:
-    cmp r15d, r13d
-    jge .ret_one
-
-    // Forward slash ╱ (2571 or 2573): x = ((cell_h - 1 - y) * (cell_w - 1)) / denom
-    cmp r14d, 0x2572
-    je .diag_back
-    mov eax, r13d
-    sub eax, 1
-    sub eax, r15d
-    mov ecx, r12d
-    sub ecx, 1
-    imul eax, ecx
-    xor edx, edx
-    div ebp
-    mov ecx, eax
-    mov r8d, r15d
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_set_px
-
-.diag_back:
-    // Backslash ╲ (2572 or 2573): x = (y * (cell_w - 1)) / denom
-    cmp r14d, 0x2571
-    je .diag_next
-    mov eax, r15d
-    mov ecx, r12d
-    sub ecx, 1
-    imul eax, ecx
-    xor edx, edx
-    div ebp
-    mov ecx, eax
-    mov r8d, r15d
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_set_px
-
-.diag_next:
-    add r15d, 1
-    jmp .diag_lp
-
-// ============================================================================
-// Block Elements (U+2580..U+259F)
-// ============================================================================
-.do_block:
-    // 0x2580 ▀: upper half
-    cmp r14d, 0x2580
-    jne .blk_lower8
-    mov ecx, r12d
-    shl ecx, 16                 // [0, cell_w)
-    mov r8d, r13d
-    shr r8d, 1
-    shl r8d, 16                 // [0, cell_h/2)
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-.blk_lower8:
-    // 0x2581..0x2588 ▁..█: lower k/8
-    cmp r14d, 0x2588
-    ja .blk_left8
-    mov eax, r14d
-    sub eax, 0x2580             // k = 1..8
-    imul eax, r13d
-    add eax, 4
-    shr eax, 3                  // bh = (h * k + 4) / 8
-    test eax, eax
-    jnz .blk_l8_ok
-    mov eax, 1
-.blk_l8_ok:
-    mov r8d, r13d
-    sub r8d, eax                // y0 = h - bh
-    jns .blk_l8_y0
-    xor r8d, r8d
-.blk_l8_y0:
-    mov eax, r13d               // y1 = h
-    shl eax, 16
-    and r8d, 0xFFFF
-    or r8d, eax
-    mov ecx, r12d
-    shl ecx, 16                 // [0, cell_w)
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-.blk_left8:
-    // 0x2589..0x258F ▉..▏: left (0x2590 - cp)/8
-    cmp r14d, 0x258F
-    ja .blk_right_half
-    mov eax, 0x2590
-    sub eax, r14d               // m = 7..1
-    imul eax, r12d
-    add eax, 4
-    shr eax, 3                  // bw = (w * m + 4) / 8
-    test eax, eax
-    jnz .blk_left_ok
-    mov eax, 1
-.blk_left_ok:
-    mov ecx, eax
-    shl ecx, 16                 // [0, bw)
-    mov r8d, r13d
-    shl r8d, 16                 // [0, cell_h)
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-.blk_right_half:
-    // 0x2590 ▐: right half
-    cmp r14d, 0x2590
-    jne .blk_shades
-    mov eax, r12d
-    shr eax, 1                  // x0 = w / 2
-    mov ecx, r12d               // x1 = w
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov r8d, r13d
-    shl r8d, 16                 // [0, cell_h)
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-.blk_shades:
-    // 0x2591 ░ (64), 0x2592 ▒ (128), 0x2593 ▓ (192)
-    cmp r14d, 0x2593
-    ja .blk_upper18
-    mov eax, r14d
-    sub eax, 0x2590             // 1, 2, 3
-    shl eax, 6                  // 64, 128, 192
-    mov r9d, eax
-    mov ecx, r12d
-    shl ecx, 16
-    mov r8d, r13d
-    shl r8d, 16
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    call font_fill_rect
-    jmp .ret_one
-
-.blk_upper18:
-    // 0x2594 ▔: upper 1/8
-    cmp r14d, 0x2594
-    jne .blk_right18
-    mov eax, r13d
-    add eax, 4
-    shr eax, 3
-    test eax, eax
-    jnz .blk_u18_ok
-    mov eax, 1
-.blk_u18_ok:
-    mov r8d, eax
-    shl r8d, 16                 // [0, bh)
-    mov ecx, r12d
-    shl ecx, 16
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-.blk_right18:
-    // 0x2595 ▕: right 1/8
-    cmp r14d, 0x2595
-    jne .blk_quads
-    mov eax, r12d
-    add eax, 4
-    shr eax, 3
-    test eax, eax
-    jnz .blk_r18_ok
-    mov eax, 1
-.blk_r18_ok:
-    mov ecx, r12d
-    sub ecx, eax                // x0 = w - bw
-    mov eax, r12d               // x1 = w
-    shl eax, 16
-    and ecx, 0xFFFF
-    or ecx, eax
-    mov r8d, r13d
-    shl r8d, 16
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-.blk_quads:
-    // 0x2596..0x259F: quadrant bitmask (bit0=UL, bit1=UR, bit2=LL, bit3=LR)
-    mov eax, r14d
-    sub eax, 0x2596
-    lea rcx, [font_quad_masks]
-    movzx r15d, byte [rcx + rax]
-
-    test r15d, 1                // UL
-    jz .q_ur
-    mov ecx, r12d
-    shr ecx, 1
-    shl ecx, 16
-    mov r8d, r13d
-    shr r8d, 1
-    shl r8d, 16
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-.q_ur:
-    test r15d, 2                // UR
-    jz .q_ll
-    mov eax, r12d
-    shr eax, 1
-    mov ecx, r12d
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov r8d, r13d
-    shr r8d, 1
-    shl r8d, 16
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-.q_ll:
-    test r15d, 4                // LL
-    jz .q_lr
-    mov ecx, r12d
-    shr ecx, 1
-    shl ecx, 16
-    mov eax, r13d
-    shr eax, 1
-    mov r8d, r13d
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-.q_lr:
-    test r15d, 8                // LR
-    jz .ret_one
-    mov eax, r12d
-    shr eax, 1
-    mov ecx, r12d
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, r13d
-    shr eax, 1
-    mov r8d, r13d
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-// ============================================================================
-// Braille Patterns (U+2800..U+28FF)
-// ============================================================================
-.do_braille:
-    sub r14d, 0x2800            // r14d = 8-bit dot mask
-    test r14d, r14d
-    jz .ret_one
-
-    // Pack dot size in ebp: low 16 = dw = max(1, w/4), high 16 = dh = max(1, h/7)
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 7
-    div ecx
-    test eax, eax
-    jnz .br_dh_ok
-    mov eax, 1
-.br_dh_ok:
-    shl eax, 16
-    mov ecx, r12d
-    shr ecx, 2
-    test ecx, ecx
-    jnz .br_dw_ok
-    mov ecx, 1
-.br_dw_ok:
-    or eax, ecx
-    mov ebp, eax                // ebp = (dh << 16) | dw
-
-    xor r15d, r15d              // r15d = bit index 0..7
-.br_lp:
-    cmp r15d, 8
-    jge .ret_one
-    bt r14d, r15d
-    jnc .br_next
-
-    lea rcx, [font_braille_pos]
-    movzx eax, byte [rcx + r15]
-    mov ecx, eax
-    and ecx, 1                  // col in {0, 1}
-    shr eax, 1                  // row in {0, 1, 2, 3}
-
-    // x0 = (((2*col + 1) * cell_w) >> 2) - (dw >> 1), x1 = x0 + dw
-    lea ecx, [ecx * 2 + 1]
-    imul ecx, r12d
-    shr ecx, 2                  // cx
-    mov edx, ebp
-    and edx, 0xFFFF             // dw
-    mov r10d, edx
-    shr r10d, 1
-    sub ecx, r10d               // x0
-    add edx, ecx                // x1 = x0 + dw
-    shl edx, 16
-    and ecx, 0xFFFF
-    or ecx, edx                 // ecx = pack(x0, x1)
-
-    // y0 = (((2*row + 1) * cell_h) >> 3) - (dh >> 1), y1 = y0 + dh
-    lea eax, [eax * 2 + 1]
-    imul eax, r13d
-    shr eax, 3                  // cy
-    mov edx, ebp
-    shr edx, 16                 // dh
-    mov r10d, edx
-    shr r10d, 1
-    sub eax, r10d               // y0
-    add edx, eax                // y1 = y0 + dh
-    shl edx, 16
-    and eax, 0xFFFF
-    or eax, edx
-    mov r8d, eax                // r8d = pack(y0, y1)
-
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-.br_next:
-    add r15d, 1
-    jmp .br_lp
-
-// ============================================================================
-// Powerline Separators (U+E0B0..U+E0B3)
-// ============================================================================
-.do_powerline:
-    // ebp = (t << 16) | half, where t = max(1, cell_w / 9), half = max(1, (cell_h - 1) / 2)
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 9
-    div ecx
-    test eax, eax
-    jnz .pl_t_ok
-    mov eax, 1
-.pl_t_ok:
-    shl eax, 16
-    mov ecx, r13d
-    sub ecx, 1
-    shr ecx, 1
-    test ecx, ecx
-    jnz .pl_h_ok
-    mov ecx, 1
-.pl_h_ok:
-    or eax, ecx
-    mov ebp, eax
-
-    xor r15d, r15d              // r15d = y (0..cell_h-1)
-.pl_lp:
-    cmp r15d, r13d
-    jge .ret_one
-
-    // d = min(y, cell_h - 1 - y)
-    mov eax, r13d
-    sub eax, 1
-    sub eax, r15d
-    cmp eax, r15d
-    jle .pl_d_ok
-    mov eax, r15d
-.pl_d_ok:
-    // x_tip = (d * (cell_w - 1) + half/2) / half
-    mov ecx, r12d
-    sub ecx, 1
-    imul eax, ecx
-    mov ecx, ebp
-    and ecx, 0xFFFF             // half >= 1
-    mov edx, ecx
-    shr edx, 1
-    add eax, edx
-    xor edx, edx
-    div ecx
-    cmp eax, r12d
-    jl .pl_xtip_ok
-    mov eax, r12d
-    sub eax, 1
-.pl_xtip_ok:
-    // Dispatch on r14d & 3: 0=E0B0, 1=E0B1, 2=E0B2, 3=E0B3
-    mov edx, r14d
-    and edx, 3
-    test edx, edx
-    jz .pl_e0b0
-    cmp edx, 1
-    je .pl_e0b1
-    cmp edx, 2
-    je .pl_e0b2
-
-    // E0B3: thin left angle [cell_w - x_tip - t, cell_w - x_tip)
-    mov ecx, r12d
-    sub ecx, eax                // x1 = cell_w - x_tip
-    mov eax, ecx
-    mov edx, ebp
-    shr edx, 16                 // t
-    sub eax, edx                // x0 = x1 - t
-    jmp .pl_fill
-
-.pl_e0b0:
-    // E0B0: filled right triangle [0, x_tip + 1)
-    lea ecx, [eax + 1]          // x1 = x_tip + 1
-    xor eax, eax                // x0 = 0
-    jmp .pl_fill
-
-.pl_e0b1:
-    // E0B1: thin right angle [x_tip, x_tip + t)
-    mov edx, ebp
-    shr edx, 16                 // t
-    lea ecx, [eax + edx]        // x1 = x_tip + t
-    jmp .pl_fill
-
-.pl_e0b2:
-    // E0B2: filled left triangle [cell_w - 1 - x_tip, cell_w)
-    mov ecx, r12d
-    sub ecx, 1
-    sub ecx, eax                // x0 = cell_w - 1 - x_tip
-    mov eax, ecx
-    mov ecx, r12d               // x1 = cell_w
-
-.pl_fill:
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax                 // ecx = pack(x0, x1)
-    lea r8d, [r15d + 1]
-    shl r8d, 16
-    mov eax, r15d
-    and eax, 0xFFFF
-    or r8d, eax                 // r8d = pack(y, y + 1)
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    add r15d, 1
-    jmp .pl_lp
-
-// ============================================================================
-// Prompt Chevrons: ❮ (U+276E), ❯ (U+276F)
-// ============================================================================
-.do_chevron:
-    // ebp = (thick << 16) | x_pad
-    // thick = max(2, (cell_w + 2) / 5), x_pad = cell_w / 5
-    mov eax, r12d
-    add eax, 2
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    cmp eax, 2
-    jge .chv_tk_ok
-    mov eax, 2
-.chv_tk_ok:
-    shl eax, 16
-    mov ebp, eax
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    or ebp, eax
-
-    mov r15d, r13d
-    shr r15d, 2                 // y0 = cell_h / 4
-.chv_lp:
-    mov eax, r13d
-    shr eax, 2
-    mov ecx, r13d
-    sub ecx, 1
-    sub ecx, eax                // y1 = cell_h - 1 - y0
-    cmp r15d, ecx
-    jg .ret_one
-
-    // d = min(y - y0, y1 - y)
-    mov edx, r15d
-    sub edx, eax                // y - y0
-    mov r10d, ecx
-    sub r10d, r15d              // y1 - y
-    cmp r10d, edx
-    jge .chv_d_ok
-    mov edx, r10d
-.chv_d_ok:
-    // half = max(1, (y1 - y0) / 2)
-    sub ecx, eax
-    shr ecx, 1
-    test ecx, ecx
-    jnz .chv_h_ok
-    mov ecx, 1
-.chv_h_ok:
-    // span = max(1, cell_w - 2*x_pad - thick)
-    mov eax, ebp
-    and eax, 0xFFFF             // x_pad
-    shl eax, 1
-    mov r10d, ebp
-    shr r10d, 16                // thick
-    add eax, r10d
-    mov r11d, r12d
-    sub r11d, eax
-    cmp r11d, 1
-    jge .chv_sp_ok
-    mov r11d, 1
-.chv_sp_ok:
-    // dx = (d * span + half/2) / half
-    mov eax, edx
-    imul eax, r11d
-    mov edx, ecx
-    shr edx, 1
-    add eax, edx
-    xor edx, edx
-    div ecx                     // eax = dx
-
-    mov r10d, ebp
-    shr r10d, 16                // thick
-    mov ecx, ebp
-    and ecx, 0xFFFF             // x_pad
-    cmp r14d, 0x276F
-    je .chv_right
-    // Left chevron ❮: x0 = cell_w - x_pad - thick - dx
-    mov edx, r12d
-    sub edx, ecx
-    sub edx, r10d
-    sub edx, eax
-    mov eax, edx
-    jmp .chv_draw
-.chv_right:
-    // Right chevron ❯: x0 = x_pad + dx
-    add eax, ecx
-.chv_draw:
-    lea ecx, [eax + r10d]       // x1 = x0 + thick
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    lea r8d, [r15d + 1]
-    shl r8d, 16
-    mov eax, r15d
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    add r15d, 1
-    jmp .chv_lp
-
-// ============================================================================
-// Double Chevrons: « (U+00AB), » (U+00BB)
-// ============================================================================
-.do_dchevron:
-    // ebp = (t << 16) | shift, where t = max(1, cell_w / 9), shift = max(2, cell_w / 3)
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 9
-    div ecx
-    test eax, eax
-    jnz .dc_t_ok
-    mov eax, 1
-.dc_t_ok:
-    shl eax, 16
-    mov ebp, eax
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 3
-    div ecx
-    cmp eax, 2
-    jge .dc_sh_ok
-    mov eax, 2
-.dc_sh_ok:
-    or ebp, eax
-
-    // y0 = (cell_h * 5) / 16
-    mov r15d, r13d
-    imul r15d, 5
-    shr r15d, 4
-.dc_lp:
-    mov eax, r13d
-    imul eax, 5
-    shr eax, 4                  // y0
-    mov ecx, r13d
-    sub ecx, 1
-    sub ecx, eax                // y1 = cell_h - 1 - y0
-    cmp r15d, ecx
-    jg .ret_one
-
-    // d = min(y - y0, y1 - y)
-    mov edx, r15d
-    sub edx, eax
-    mov r10d, ecx
-    sub r10d, r15d
-    cmp r10d, edx
-    jge .dc_d_ok
-    mov edx, r10d
-.dc_d_ok:
-    // half = max(1, (y1 - y0) / 2)
-    sub ecx, eax
-    shr ecx, 1
-    test ecx, ecx
-    jnz .dc_h_ok
-    mov ecx, 1
-.dc_h_ok:
-    // x_pad = t; span = max(1, cell_w - 2*t - shift - t)
-    mov r10d, ebp
-    shr r10d, 16                // t
-    mov r11d, ebp
-    and r11d, 0xFFFF            // shift
-    mov eax, r12d
-    sub eax, r10d
-    sub eax, r10d
-    sub eax, r10d
-    sub eax, r11d
-    cmp eax, 1
-    jge .dc_sp_ok
-    mov eax, 1
-.dc_sp_ok:
-    mov r11d, eax               // r11d = span
-    mov eax, edx
-    imul eax, r11d
-    mov edx, ecx
-    shr edx, 1
-    add eax, edx
-    xor edx, edx
-    div ecx                     // eax = dx
-
-    cmp r14d, 0x00BB
-    je .dc_is_right
-    // Left «: dx = span - dx
-    mov ecx, r11d
-    sub ecx, eax
-    mov eax, ecx
-.dc_is_right:
-    // First chevron at x0 = t + dx; pack x0_first in upper 16 bits of r15d across call
-    add eax, r10d               // eax = x0_first
-    mov ecx, eax
-    shl ecx, 16
-    and r15d, 0xFFFF
-    or r15d, ecx                // r15d = (x0_first << 16) | y
-
-    lea ecx, [eax + r10d]       // x1 = x0 + t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, r15d
-    and eax, 0xFFFF
-    lea r8d, [eax + 1]
-    shl r8d, 16
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Second chevron at x0_second = x0_first + shift
-    mov eax, r15d
-    shr eax, 16                 // x0_first
-    and r15d, 0xFFFF            // restore y
-    mov ecx, ebp
-    and ecx, 0xFFFF             // shift
-    add eax, ecx                // x0_second
-    mov edx, ebp
-    shr edx, 16                 // t
-    lea ecx, [eax + edx]        // x1 = x0_second + t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    lea r8d, [r15d + 1]
-    shl r8d, 16
-    mov eax, r15d
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    add r15d, 1
-    jmp .dc_lp
-
-// ============================================================================
-// Directional Arrows: ← (2190), ↑ (2191), → (2192), ↓ (2193), ➜ (279C)
-// ============================================================================
-.do_arrow:
-    // ebp = (head_len << 16) | t
-    // t = max(1, cell_w / 9), head_len = max(2, cell_w / 3)
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 3
-    div ecx
-    cmp eax, 2
-    jge .arr_hl_ok
-    mov eax, 2
-.arr_hl_ok:
-    shl eax, 16
-    mov ebp, eax
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 9
-    div ecx
-    test eax, eax
-    jnz .arr_t_ok
-    mov eax, 1
-.arr_t_ok:
-    or ebp, eax
-
-    cmp r14d, 0x2191
-    je .arr_up
-    cmp r14d, 0x2193
-    je .arr_down
-    cmp r14d, 0x2190
-    je .arr_left
-
-    // ---- Right arrow → (2192) or heavy ➜ (279C) ----
-    // Shaft: x in [t, cell_w - t), y in [cy, cy + t) (or [cy - t, cy + t) for 279C)
-    mov eax, ebp
-    and eax, 0xFFFF             // t
-    mov ecx, r12d
-    sub ecx, eax                // x1 = cell_w - t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, r13d
-    shr eax, 1                  // cy
-    mov edx, ebp
-    and edx, 0xFFFF             // t
-    lea r8d, [eax + edx]        // y1 = cy + t
-    cmp r14d, 0x279C
-    jne .arr_r_sh
-    sub eax, edx                // heavy shaft: y0 = cy - t
-.arr_r_sh:
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Right arrowhead: k = 0..head_len, x = cell_w - 1 - t - k
-    xor r15d, r15d
-.arr_r_lp:
-    mov eax, ebp
-    shr eax, 16                 // head_len
-    cmp r15d, eax
-    jg .ret_one
-
-    mov edx, ebp
-    and edx, 0xFFFF             // t
-    mov eax, r12d
-    sub eax, 1
-    sub eax, edx
-    sub eax, r15d               // x = x_tip - k
-    lea ecx, [eax + edx]        // x1 = x + t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-
-    cmp r14d, 0x279C
-    je .arr_r_heavy_head
-
-    // Thin wing upper: [cy - k, cy - k + t)
-    mov eax, r13d
-    shr eax, 1
-    sub eax, r15d
-    lea r8d, [eax + edx]
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Thin wing lower: [cy + k, cy + k + t)
-    mov edx, ebp
-    and edx, 0xFFFF
-    mov eax, r12d
-    sub eax, 1
-    sub eax, edx
-    sub eax, r15d
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, r13d
-    shr eax, 1
-    add eax, r15d
-    lea r8d, [eax + edx]
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    add r15d, 1
-    jmp .arr_r_lp
-
-.arr_r_heavy_head:
-    // Filled triangle slice: y in [cy - k, cy + k + t)
-    mov eax, r13d
-    shr eax, 1
-    mov r8d, eax
-    add r8d, r15d
-    add r8d, edx                // y1 = cy + k + t
-    sub eax, r15d               // y0 = cy - k
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    add r15d, 1
-    jmp .arr_r_lp
-
-.arr_left:
-    // Shaft: x in [t, cell_w - t), y in [cy, cy + t)
-    mov eax, ebp
-    and eax, 0xFFFF
-    mov ecx, r12d
-    sub ecx, eax
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, r13d
-    shr eax, 1
-    mov edx, ebp
-    and edx, 0xFFFF
-    lea r8d, [eax + edx]
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Left arrowhead: k = 0..head_len, x = t + k
-    xor r15d, r15d
-.arr_l_lp:
-    mov eax, ebp
-    shr eax, 16
-    cmp r15d, eax
-    jg .ret_one
-    mov edx, ebp
-    and edx, 0xFFFF
-    lea eax, [edx + r15d]       // x = t + k
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, r13d
-    shr eax, 1
-    sub eax, r15d
-    lea r8d, [eax + edx]
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    mov edx, ebp
-    and edx, 0xFFFF
-    lea eax, [edx + r15d]
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, r13d
-    shr eax, 1
-    add eax, r15d
-    lea r8d, [eax + edx]
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    add r15d, 1
-    jmp .arr_l_lp
-
-.arr_up:
-    // y_pad = max(2, cell_h / 5); shaft x in [cx, cx + t), y in [y_pad, cell_h - y_pad)
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    cmp eax, 2
-    jge .arr_u_yp
-    mov eax, 2
-.arr_u_yp:
-    mov r8d, r13d
-    sub r8d, eax
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov eax, r12d
-    shr eax, 1
-    mov edx, ebp
-    and edx, 0xFFFF
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    xor r15d, r15d
-.arr_u_lp:
-    mov eax, ebp
-    shr eax, 16
-    cmp r15d, eax
-    jg .ret_one
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    cmp eax, 2
-    jge .arr_u_yp2
-    mov eax, 2
-.arr_u_yp2:
-    add eax, r15d               // y = y_pad + k
-    mov edx, ebp
-    and edx, 0xFFFF
-    lea r8d, [eax + edx]
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov eax, r12d
-    shr eax, 1
-    sub eax, r15d               // x = cx - k
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    cmp eax, 2
-    jge .arr_u_yp3
-    mov eax, 2
-.arr_u_yp3:
-    add eax, r15d
-    mov edx, ebp
-    and edx, 0xFFFF
-    lea r8d, [eax + edx]
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov eax, r12d
-    shr eax, 1
-    add eax, r15d               // x = cx + k
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    add r15d, 1
-    jmp .arr_u_lp
-
-.arr_down:
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    cmp eax, 2
-    jge .arr_d_yp
-    mov eax, 2
-.arr_d_yp:
-    mov r8d, r13d
-    sub r8d, eax
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov eax, r12d
-    shr eax, 1
-    mov edx, ebp
-    and edx, 0xFFFF
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    xor r15d, r15d
-.arr_d_lp:
-    mov eax, ebp
-    shr eax, 16
-    cmp r15d, eax
-    jg .ret_one
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    cmp eax, 2
-    jge .arr_d_yp2
-    mov eax, 2
-.arr_d_yp2:
-    mov ecx, r13d
-    sub ecx, 1
-    sub ecx, eax
-    sub ecx, r15d               // y = y_tip - k
-    mov edx, ebp
-    and edx, 0xFFFF
-    lea r8d, [ecx + edx]
-    shl r8d, 16
-    and ecx, 0xFFFF
-    or r8d, ecx
-    mov eax, r12d
-    shr eax, 1
-    sub eax, r15d
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    cmp eax, 2
-    jge .arr_d_yp3
-    mov eax, 2
-.arr_d_yp3:
-    mov ecx, r13d
-    sub ecx, 1
-    sub ecx, eax
-    sub ecx, r15d
-    mov edx, ebp
-    and edx, 0xFFFF
-    lea r8d, [ecx + edx]
-    shl r8d, 16
-    and ecx, 0xFFFF
-    or r8d, ecx
-    mov eax, r12d
-    shr eax, 1
-    add eax, r15d
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    add r15d, 1
-    jmp .arr_d_lp
-
-// ============================================================================
-// Checkmarks: ✓ (U+2713), ✔ (U+2714)
-// ============================================================================
-.do_check:
-    // ebp = stroke thickness t (doubled for 2714)
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 9
-    div ecx
-    test eax, eax
-    jnz .chk_t_ok
-    mov eax, 1
-.chk_t_ok:
-    cmp r14d, 0x2714
-    jne .chk_t_set
-    shl eax, 1
-.chk_t_set:
-    mov ebp, eax
-
-    // Segment 1: (x0, y0) -> (vx, vy)
-    // y0 = cell_h / 2, vy = (cell_h * 3) / 4
-    mov r15d, r13d
-    shr r15d, 1                 // y = y0
-.chk_s1_lp:
-    mov eax, r13d
-    imul eax, 3
-    shr eax, 2                  // vy
-    cmp r15d, eax
-    jg .chk_s2_init
-
-    mov ecx, r13d
-    shr ecx, 1                  // y0
-    mov edx, eax
-    sub edx, ecx                // denom = vy - y0
-    cmp edx, 1
-    jge .chk_s1_den
-    mov edx, 1
-.chk_s1_den:
-    mov r10d, edx               // r10d = denom >= 1
-    mov eax, r12d
-    shr eax, 3                  // x0 = max(1, cell_w / 8)
-    test eax, eax
-    jnz .chk_s1_x0
-    mov eax, 1
-.chk_s1_x0:
-    mov r11d, eax               // r11d = x0
-    mov edx, r12d
-    imul edx, 3
-    shr edx, 3                  // vx = (cell_w * 3) / 8
-    sub edx, r11d               // vx - x0
-    jns .chk_s1_dx
-    xor edx, edx
-.chk_s1_dx:
-    mov eax, r15d
-    sub eax, ecx                // y - y0
-    imul eax, edx
-    mov edx, r10d
-    shr edx, 1
-    add eax, edx
-    xor edx, edx
-    div r10d
-    add eax, r11d               // x = x0 + dx
-
-    lea ecx, [eax + ebp]        // x1 = x + t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    lea r8d, [r15d + 1]
-    shl r8d, 16
-    mov eax, r15d
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    add r15d, 1
-    jmp .chk_s1_lp
-
-.chk_s2_init:
-    // Segment 2: (vx, vy) -> (x2, y2), y from y2 = cell_h / 4 to vy
-    mov r15d, r13d
-    shr r15d, 2                 // y = y2
-.chk_s2_lp:
-    mov eax, r13d
-    imul eax, 3
-    shr eax, 2                  // vy
-    cmp r15d, eax
-    jg .ret_one
-
-    mov ecx, r13d
-    shr ecx, 2                  // y2
-    mov edx, eax
-    sub edx, ecx                // denom = vy - y2
-    cmp edx, 1
-    jge .chk_s2_den
-    mov edx, 1
-.chk_s2_den:
-    mov r10d, edx               // r10d = denom >= 1
-    mov ecx, r12d
-    shr ecx, 3
-    test ecx, ecx
-    jnz .chk_s2_pad
-    mov ecx, 1
-.chk_s2_pad:
-    mov edx, r12d
-    sub edx, 1
-    sub edx, ecx                // x2 = cell_w - 1 - x0
-    mov r11d, r12d
-    imul r11d, 3
-    shr r11d, 3                 // vx = (cell_w * 3) / 8
-    sub edx, r11d               // x2 - vx
-    jns .chk_s2_dx
-    xor edx, edx
-.chk_s2_dx:
-    sub eax, r15d               // vy - y
-    imul eax, edx
-    mov edx, r10d
-    shr edx, 1
-    add eax, edx
-    xor edx, edx
-    div r10d
-    add eax, r11d               // x = vx + dx
-
-    lea ecx, [eax + ebp]        // x1 = x + t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    lea r8d, [r15d + 1]
-    shl r8d, 16
-    mov eax, r15d
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    add r15d, 1
-    jmp .chk_s2_lp
-
-// ============================================================================
-// Crosses: ✗ (U+2717), ✘ (U+2718)
-// ============================================================================
-.do_cross:
-    // ebp = stroke thickness t (doubled for 2718)
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 9
-    div ecx
-    test eax, eax
-    jnz .crs_t_ok
-    mov eax, 1
-.crs_t_ok:
-    cmp r14d, 0x2718
-    jne .crs_t_set
-    shl eax, 1
-.crs_t_set:
-    mov ebp, eax
-
-    // y0 = (cell_h * 5) / 16
-    mov r15d, r13d
-    imul r15d, 5
-    shr r15d, 4
-.crs_lp:
-    mov eax, r13d
-    imul eax, 5
-    shr eax, 4                  // y0
-    mov ecx, r13d
-    sub ecx, 1
-    sub ecx, eax                // y1 = cell_h - 1 - y0
-    cmp r15d, ecx
-    jg .ret_one
-
-    sub ecx, eax                // denom = y1 - y0
-    cmp ecx, 1
-    jge .crs_den
-    mov ecx, 1
-.crs_den:
-    mov r10d, ecx               // r10d = denom >= 1
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 6
-    div ecx
-    test eax, eax
-    jnz .crs_x0
-    mov eax, 1
-.crs_x0:
-    mov r11d, eax               // r11d = x0
-    mov edx, r12d
-    sub edx, r11d
-    sub edx, r11d
-    sub edx, ebp                // span = cell_w - 2*x0 - t
-    jns .crs_sp
-    xor edx, edx
-.crs_sp:
-    mov eax, r13d
-    imul eax, 5
-    shr eax, 4                  // y0
-    mov ecx, r15d
-    sub ecx, eax                // y - y0
-    mov eax, ecx
-    imul eax, edx
-    mov edx, r10d
-    shr edx, 1
-    add eax, edx
-    xor edx, edx
-    div r10d                    // eax = dx
-
-    // Stroke 1: [x0 + dx, x0 + dx + t)
-    add eax, r11d
-    lea ecx, [eax + ebp]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    lea r8d, [r15d + 1]
-    shl r8d, 16
-    mov eax, r15d
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Recompute dx for Stroke 2: [cell_w - x0 - t - dx, cell_w - x0 - dx)
-    mov eax, r13d
-    imul eax, 5
-    shr eax, 4                  // y0
-    mov ecx, r13d
-    sub ecx, 1
-    sub ecx, eax                // y1
-    sub ecx, eax                // denom
-    cmp ecx, 1
-    jge .crs_den2
-    mov ecx, 1
-.crs_den2:
-    mov r10d, ecx
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 6
-    div ecx
-    test eax, eax
-    jnz .crs_x02
-    mov eax, 1
-.crs_x02:
-    mov r11d, eax               // x0
-    mov edx, r12d
-    sub edx, r11d
-    sub edx, r11d
-    sub edx, ebp
-    jns .crs_sp2
-    xor edx, edx
-.crs_sp2:
-    mov eax, r13d
-    imul eax, 5
-    shr eax, 4
-    mov ecx, r15d
-    sub ecx, eax
-    mov eax, ecx
-    imul eax, edx
-    mov edx, r10d
-    shr edx, 1
-    add eax, edx
-    xor edx, edx
-    div r10d                    // eax = dx
-
-    mov ecx, r12d
-    sub ecx, r11d
-    sub ecx, eax                // x1 = cell_w - x0 - dx
-    mov eax, ecx
-    sub eax, ebp                // x0_2 = x1 - t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    lea r8d, [r15d + 1]
-    shl r8d, 16
-    mov eax, r15d
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    add r15d, 1
-    jmp .crs_lp
-
-// ============================================================================
-// Dots & Discs: · (U+00B7), • (U+2022), ● (U+25CF)
-// ============================================================================
-.do_dot:
-    cmp r14d, 0x00B7
-    jne .dot_disc
-    // Middle dot ·: centered d x d square, d = max(2, cell_w / 5)
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    cmp eax, 2
-    jge .mdot_ok
-    mov eax, 2
-.mdot_ok:
-    mov ecx, r12d
-    sub ecx, eax
-    shr ecx, 1                  // x0
-    lea edx, [ecx + eax]        // x1
-    shl edx, 16
-    and ecx, 0xFFFF
-    or ecx, edx
-    mov r8d, r13d
-    sub r8d, eax
-    shr r8d, 1                  // y0
-    lea edx, [r8d + eax]        // y1
-    shl edx, 16
-    and r8d, 0xFFFF
-    or r8d, edx
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-.dot_disc:
-    // • (2022): r = max(1, cell_w / 4); ● (25CF): r = max(2, (cell_w * 3) / 8)
-    cmp r14d, 0x25CF
-    je .dot_big
-    mov ebp, r12d
-    shr ebp, 2
-    test ebp, ebp
-    jnz .dot_r_ok
-    mov ebp, 1
-    jmp .dot_r_ok
-.dot_big:
-    mov ebp, r12d
-    imul ebp, 3
-    shr ebp, 3
-    cmp ebp, 2
-    jge .dot_r_ok
-    mov ebp, 2
-.dot_r_ok:
-    // r2_lim = r*r + (r >> 1) in r11d
-    mov r11d, ebp
-    imul r11d, ebp
-    mov eax, ebp
-    shr eax, 1
-    add r11d, eax
-
-    mov r15d, ebp
-    neg r15d                    // dy = -r
-.disc_y_lp:
-    cmp r15d, ebp
-    jg .ret_one
-    mov r10d, ebp
-    neg r10d                    // dx = -r
-.disc_x_lp:
-    cmp r10d, ebp
-    jg .disc_y_next
-    mov eax, r10d
-    imul eax, eax
-    mov ecx, r15d
-    imul ecx, ecx
-    add eax, ecx
-    cmp eax, r11d
-    jg .disc_x_next
-    mov ecx, r12d
-    shr ecx, 1
-    add ecx, r10d               // cx + dx
-    mov r8d, r13d
-    shr r8d, 1
-    add r8d, r15d               // cy + dy
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_set_px
-.disc_x_next:
-    add r10d, 1
-    jmp .disc_x_lp
-.disc_y_next:
-    add r15d, 1
-    jmp .disc_y_lp
-
-// ============================================================================
-// Ellipsis: … (U+2026) — 3 dots at baseline
-// ============================================================================
-.do_ellipsis:
-    // ebp = (dh << 16) | dw, dw = max(1, cell_w / 5), dh = max(2, cell_h / 10)
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 10
-    div ecx
-    cmp eax, 2
-    jge .ell_dh_ok
-    mov eax, 2
-.ell_dh_ok:
-    shl eax, 16
-    mov ebp, eax
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    test eax, eax
-    jnz .ell_dw_ok
-    mov eax, 1
-.ell_dw_ok:
-    or ebp, eax
-
-    // y_base = (cell_h * 7) / 9; y0 = y_base - dh, y1 = y_base
-    mov eax, r13d
-    imul eax, 7
-    xor edx, edx
-    mov ecx, 9
-    div ecx
-    mov r15d, eax               // r15d = y_base
-
-    // Dot 0: center = cell_w / 6
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 6
-    div ecx
-    mov edx, ebp
-    and edx, 0xFFFF             // dw
-    mov ecx, edx
-    shr ecx, 1
-    sub eax, ecx                // x0
-    lea ecx, [eax + edx]        // x1
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, ebp
-    shr eax, 16                 // dh
-    mov r8d, r15d               // y1 = y_base
-    mov edx, r15d
-    sub edx, eax                // y0 = y_base - dh
-    shl r8d, 16
-    and edx, 0xFFFF
-    or r8d, edx
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Dot 1: center = cell_w / 2
-    mov eax, r12d
-    shr eax, 1
-    mov edx, ebp
-    and edx, 0xFFFF
-    mov ecx, edx
-    shr ecx, 1
-    sub eax, ecx
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, ebp
-    shr eax, 16
-    mov r8d, r15d
-    mov edx, r15d
-    sub edx, eax
-    shl r8d, 16
-    and edx, 0xFFFF
-    or r8d, edx
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Dot 2: center = cell_w - 1 - cell_w / 6
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 6
-    div ecx
-    mov ecx, r12d
-    sub ecx, 1
-    sub ecx, eax
-    mov eax, ecx
-    mov edx, ebp
-    and edx, 0xFFFF
-    mov ecx, edx
-    shr ecx, 1
-    sub eax, ecx
-    lea ecx, [eax + edx]
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov eax, ebp
-    shr eax, 16
-    mov r8d, r15d
-    mov edx, r15d
-    sub edx, eax
-    shl r8d, 16
-    and edx, 0xFFFF
-    or r8d, edx
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    jmp .ret_one
-
-// ============================================================================
-// Diamonds: ◆ (U+25C6), ◇ (U+25C7)
-// ============================================================================
-.do_diamond:
-    // ebp = (t << 16) | r, where r = max(2, (cell_w * 3) / 8), t = max(1, cell_w / 9)
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 9
-    div ecx
-    test eax, eax
-    jnz .dm_t_ok
-    mov eax, 1
-.dm_t_ok:
-    shl eax, 16
-    mov ebp, eax
-    mov eax, r12d
-    imul eax, 3
-    shr eax, 3
-    cmp eax, 2
-    jge .dm_r_ok
-    mov eax, 2
-.dm_r_ok:
-    or ebp, eax
-
-    mov r15d, ebp
-    and r15d, 0xFFFF
-    neg r15d                    // dy = -r
-.dm_lp:
-    mov eax, ebp
-    and eax, 0xFFFF             // r
-    cmp r15d, eax
-    jg .ret_one
-
-    // span = r - |dy|
-    mov edx, r15d
-    test edx, edx
-    jns .dm_abs_ok
-    neg edx
-.dm_abs_ok:
-    sub eax, edx                // eax = span >= 0
-    mov ecx, r12d
-    shr ecx, 1                  // cx
-    mov r8d, r13d
-    shr r8d, 1
-    add r8d, r15d               // y = cy + dy
-
-    cmp r14d, 0x25C7
-    je .dm_hollow
-
-    // Filled ◆: [cx - span, cx + span + 1)
-    mov edx, ecx
-    sub edx, eax                // x0
-    add ecx, eax
-    add ecx, 1                  // x1
-    shl ecx, 16
-    and edx, 0xFFFF
-    or ecx, edx
-    lea eax, [r8d + 1]
-    shl eax, 16
-    and r8d, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    add r15d, 1
-    jmp .dm_lp
-
-.dm_hollow:
-    // Left edge: [cx - span, cx - span + t)
-    mov edx, ebp
-    shr edx, 16                 // t
-    sub ecx, eax                // x0 = cx - span
-    lea eax, [ecx + edx]        // x1 = x0 + t
-    shl eax, 16
-    and ecx, 0xFFFF
-    or ecx, eax
-    lea eax, [r8d + 1]
-    shl eax, 16
-    and r8d, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-
-    // Right edge: [cx + span + 1 - t, cx + span + 1)
-    mov eax, ebp
-    and eax, 0xFFFF             // r
-    mov edx, r15d
-    test edx, edx
-    jns .dm_abs2
-    neg edx
-.dm_abs2:
-    sub eax, edx                // span
-    mov ecx, r12d
-    shr ecx, 1
-    add ecx, eax
-    add ecx, 1                  // x1 = cx + span + 1
-    mov edx, ebp
-    shr edx, 16                 // t
-    mov eax, ecx
-    sub eax, edx                // x0 = x1 - t
-    shl ecx, 16
-    and eax, 0xFFFF
-    or ecx, eax
-    mov r8d, r13d
-    shr r8d, 1
-    add r8d, r15d
-    lea eax, [r8d + 1]
-    shl eax, 16
-    and r8d, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    add r15d, 1
-    jmp .dm_lp
-
-// ============================================================================
-// Triangles: ▶ (25B6), ▸ (25B8), ▼ (25BC), ▾ (25BE)
-// ============================================================================
-.do_triangle:
-    cmp r14d, 0x25BC
-    je .tri_down
-    cmp r14d, 0x25BE
-    je .tri_down
-
-    // ---- Right triangles ▶ (25B6) / ▸ (25B8) ----
-    // ebp = (x0 << 16) | rh
-    cmp r14d, 0x25B8
-    je .tri_r_small
-    // Large ▶: rh = max(2, cell_h / 4), x0 = max(1, cell_w / 6)
-    mov eax, r12d
-    xor edx, edx
-    mov ecx, 6
-    div ecx
-    test eax, eax
-    jnz .tri_rl_x0
-    mov eax, 1
-.tri_rl_x0:
-    shl eax, 16
-    mov ecx, r13d
-    shr ecx, 2
-    cmp ecx, 2
-    jge .tri_r_set
-    mov ecx, 2
-    jmp .tri_r_set
-
-.tri_r_small:
-    // Small ▸: rh = max(2, cell_h / 6), x0 = max(1, cell_w / 4)
-    mov r11d, r12d
-    shr r11d, 2
-    test r11d, r11d
-    jnz .tri_rs_x0
-    mov r11d, 1
-.tri_rs_x0:
-    shl r11d, 16
-    mov eax, r13d
-    xor edx, edx
-    mov r10d, 6
-    div r10d
-    mov ecx, eax
-    mov eax, r11d
-    cmp ecx, 2
-    jge .tri_r_set
-    mov ecx, 2
-
-.tri_r_set:
-    or eax, ecx
-    mov ebp, eax                // ebp = (x0 << 16) | rh
-
-    mov r15d, ebp
-    and r15d, 0xFFFF
-    neg r15d                    // dy = -rh
-.tri_r_lp:
-    mov ecx, ebp
-    and ecx, 0xFFFF             // rh >= 2
-    cmp r15d, ecx
-    jg .ret_one
-
-    // d = rh - |dy|
-    mov eax, r15d
-    test eax, eax
-    jns .tri_r_abs
-    neg eax
-.tri_r_abs:
-    mov edx, ecx
-    sub edx, eax                // d = rh - |dy| >= 0
-    mov r10d, ebp
-    shr r10d, 16                // x0
-    mov eax, r12d
-    sub eax, 1
-    sub eax, r10d
-    sub eax, r10d               // w_span = cell_w - 1 - 2*x0
-    jns .tri_r_wsp
-    xor eax, eax
-.tri_r_wsp:
-    imul eax, edx               // d * w_span
-    mov edx, ecx
-    shr edx, 1
-    add eax, edx
-    xor edx, edx
-    div ecx                     // span
-    lea ecx, [r10d + eax + 1]   // x1 = x0 + span + 1
-    shl ecx, 16
-    and r10d, 0xFFFF
-    or ecx, r10d
-    mov eax, r13d
-    shr eax, 1
-    add eax, r15d               // y = cy + dy
-    lea r8d, [eax + 1]
-    shl r8d, 16
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    add r15d, 1
-    jmp .tri_r_lp
-
-.tri_down:
-    // ---- Down triangles ▼ (25BC) / ▾ (25BE) ----
-    // ebp = (rw << 16) | rh
-    cmp r14d, 0x25BE
-    je .tri_d_small
-    // Large ▼: rw = max(2, (cell_w * 3) / 8), rh = max(2, cell_h / 5)
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 5
-    div ecx
-    cmp eax, 2
-    jge .tri_dl_rh
-    mov eax, 2
-.tri_dl_rh:
-    mov ebp, eax
-    mov eax, r12d
-    imul eax, 3
-    shr eax, 3
-    cmp eax, 2
-    jge .tri_d_set
-    mov eax, 2
-    jmp .tri_d_set
-
-.tri_d_small:
-    // Small ▾: rw = max(2, cell_w / 4), rh = max(2, cell_h / 7)
-    mov eax, r13d
-    xor edx, edx
-    mov ecx, 7
-    div ecx
-    cmp eax, 2
-    jge .tri_ds_rh
-    mov eax, 2
-.tri_ds_rh:
-    mov ebp, eax
-    mov eax, r12d
-    shr eax, 2
-    cmp eax, 2
-    jge .tri_d_set
-    mov eax, 2
-
-.tri_d_set:
-    shl eax, 16
-    or ebp, eax                 // ebp = (rw << 16) | rh
-
-    mov eax, r13d
-    shr eax, 1                  // cy
-    mov ecx, ebp
-    and ecx, 0xFFFF             // rh
-    mov r15d, eax
-    sub r15d, ecx               // y = y0 = cy - rh
-.tri_d_lp:
-    mov eax, r13d
-    shr eax, 1
-    mov ecx, ebp
-    and ecx, 0xFFFF             // rh
-    add eax, ecx                // y1 = cy + rh
-    cmp r15d, eax
-    jg .ret_one
-
-    sub eax, r15d               // rem = y1 - y >= 0
-    shl ecx, 1                  // h_span = 2 * rh >= 4
-    mov edx, ebp
-    shr edx, 16                 // rw
-    imul eax, edx
-    mov edx, ecx
-    shr edx, 1
-    add eax, edx
-    xor edx, edx
-    div ecx                     // span
-
-    mov edx, r12d
-    shr edx, 1                  // cx
-    mov ecx, edx
-    add ecx, eax
-    add ecx, 1                  // x1 = cx + span + 1
-    sub edx, eax                // x0 = cx - span
-    shl ecx, 16
-    and edx, 0xFFFF
-    or ecx, edx
-    lea r8d, [r15d + 1]
-    shl r8d, 16
-    mov eax, r15d
-    and eax, 0xFFFF
-    or r8d, eax
-    mov rdi, rbx
-    mov esi, r12d
-    mov edx, r13d
-    mov r9d, 255
-    call font_fill_rect
-    add r15d, 1
-    jmp .tri_d_lp
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_buf @ abi.s0, s_aux @ abi.s1, s_w @ abi.s2, s_h @ abi.s3, s_cp @ abi.s4, s_idx @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_cp:32 = a0:32
+            s_buf = a1
+            s_w:32 = a2:32
+            s_h:32 = a3:32
+
+            if s_buf == 0 then
+                r0:32 = 0
+            elseif s_w:32 <=s 0 then
+                r0:32 = 0
+            elseif s_h:32 <=s 0 then
+                r0:32 = 0
+            else
+                // Zero out_buf (cell_w * cell_h bytes)
+                t0:32 = s_w:32
+                t0:32 *= s_h:32
+                t1 = 0
+                a3:32 = 0
+                repeat
+                    mem8[s_buf + t1] = a3:32
+                    t1 += 1
+                until t1 == t0
+
+                // Classify Unicode codepoint into kind (1..13, or 0 = unhandled)
+                t0:32 = 0
+                t1:32 = s_cp:32
+                a3:32 = 0x2500
+                t1:32 -= a3:32
+                if t1:32 <u 0x80 then
+                    t0:32 = 1               // box drawing
+                else
+                    t1:32 = s_cp:32
+                    a3:32 = 0x2580
+                    t1:32 -= a3:32
+                    if t1:32 <u 0x20 then
+                        t0:32 = 2           // block elements
+                    else
+                        t1:32 = s_cp:32
+                        a3:32 = 0x2800
+                        t1:32 -= a3:32
+                        if t1:32 <u 0x100 then
+                            t0:32 = 3       // braille
+                        else
+                            t1:32 = s_cp:32
+                            a3:32 = 0xE0B0
+                            t1:32 -= a3:32
+                            if t1:32 <u 4 then
+                                t0:32 = 4   // powerline
+                            else
+                                t1:32 = s_cp:32
+                                a3:32 = 0x2190
+                                t1:32 -= a3:32
+                                if t1:32 <u 4 then
+                                    t0:32 = 5   // arrows
+                                end
+                                a3:32 = 0x279C
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 5
+                                end
+                                a3:32 = 0x276E
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 6   // chevron
+                                end
+                                a3:32 = 0x276F
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 6
+                                end
+                                if s_cp:32 == 0x00AB then
+                                    t0:32 = 7   // double chevron
+                                end
+                                if s_cp:32 == 0x00BB then
+                                    t0:32 = 7
+                                end
+                                a3:32 = 0x2713
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 8   // checkmark
+                                end
+                                a3:32 = 0x2714
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 8
+                                end
+                                a3:32 = 0x2717
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 9   // cross
+                                end
+                                a3:32 = 0x2718
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 9
+                                end
+                                if s_cp:32 == 0x00B7 then
+                                    t0:32 = 10  // dot / disc
+                                end
+                                a3:32 = 0x2022
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 10
+                                end
+                                a3:32 = 0x25CF
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 10
+                                end
+                                a3:32 = 0x2026
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 11  // ellipsis
+                                end
+                                a3:32 = 0x25C6
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 12  // diamond
+                                end
+                                a3:32 = 0x25C7
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 12
+                                end
+                                a3:32 = 0x25B6
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 13  // triangle
+                                end
+                                a3:32 = 0x25B8
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 13
+                                end
+                                a3:32 = 0x25BC
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 13
+                                end
+                                a3:32 = 0x25BE
+                                if s_cp:32 == a3:32 then
+                                    t0:32 = 13
+                                end
+                            end
+                        end
+                    end
+                end
+
+                // ============================================================
+                // 1. Box Drawing (U+2500..U+257F)
+                // ============================================================
+                if t0:32 == 1 then
+                    // s_aux = t = max(1, cell_w / 9)
+                    r0:32 = s_w:32
+                    a3:32 = 9
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 == 0 then
+                        r0:32 = 1
+                    end
+                    s_aux:32 = r0:32
+
+                    // Check special-case rounded corners (0x256D..0x2570) and diagonals (0x2571..0x2573)
+                    t1:32 = s_cp:32
+                    a3:32 = 0x256D
+                    t1:32 -= a3:32
+                    if t1:32 <u 4 then
+                        // ---- Rounded corners U+256D..U+2570: ╭ (DR), ╮ (DL), ╯ (UL), ╰ (UR) ----
+                        // s_idx bits: bit 0 = right(1)/left(0), bit 1 = down(1)/up(0)
+                        if t1:32 == 0 then
+                            s_idx:32 = 3            // 256D: right + down
+                        elseif t1:32 == 1 then
+                            s_idx:32 = 2            // 256E: left + down
+                        elseif t1:32 == 2 then
+                            s_idx:32 = 0            // 256F: left + up
+                        else
+                            s_idx:32 = 1            // 2570: right + up
+                        end
+
+                        // Horizontal arm
+                        r0:32 = s_w:32
+                        r0:32 >>= 1                 // cx
+                        t0:32 = s_idx:32
+                        t0:32 &= 1
+                        if t0:32 ~= 0 then
+                            r0:32 += 2              // x0 = cx + 2
+                            a3:32 = s_w:32          // x1 = cell_w
+                        else
+                            a3:32 = r0:32
+                            a3:32 -= 1              // x1 = cx - 1
+                            r0:32 = 0               // x0 = 0
+                        end
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        r0:32 = s_h:32
+                        r0:32 >>= 1                 // y0 = cy
+                        a4:32 = r0:32
+                        a4:32 += s_aux:32           // y1 = cy + t
+                        a4:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        // Vertical arm
+                        r0:32 = s_h:32
+                        r0:32 >>= 1                 // cy
+                        t0:32 = s_idx:32
+                        t0:32 &= 2
+                        if t0:32 ~= 0 then
+                            r0:32 += 2              // y0 = cy + 2
+                            a4:32 = s_h:32          // y1 = cell_h
+                        else
+                            a4:32 = r0:32
+                            a4:32 -= 1              // y1 = cy - 1
+                            r0:32 = 0               // y0 = 0
+                        end
+                        a4:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        r0:32 = s_w:32
+                        r0:32 >>= 1                 // x0 = cx
+                        a3:32 = r0:32
+                        a3:32 += s_aux:32           // x1 = cx + t
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        // Pixel 1: (cx + dx, cy) cov=232
+                        a3:32 = s_w:32
+                        a3:32 >>= 1
+                        t0:32 = s_idx:32
+                        t0:32 &= 1
+                        if t0:32 ~= 0 then
+                            a3:32 += 1
+                        else
+                            a3:32 -= 1
+                        end
+                        a4:32 = s_h:32
+                        a4:32 >>= 1
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 232
+                        invoke font_set_px
+
+                        // Pixel 2: (cx, cy + dy) cov=232
+                        a3:32 = s_w:32
+                        a3:32 >>= 1
+                        a4:32 = s_h:32
+                        a4:32 >>= 1
+                        t0:32 = s_idx:32
+                        t0:32 &= 2
+                        if t0:32 ~= 0 then
+                            a4:32 += 1
+                        else
+                            a4:32 -= 1
+                        end
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 232
+                        invoke font_set_px
+
+                        // Pixel 3: (cx + dx, cy + dy) cov=128
+                        a3:32 = s_w:32
+                        a3:32 >>= 1
+                        t0:32 = s_idx:32
+                        t0:32 &= 1
+                        if t0:32 ~= 0 then
+                            a3:32 += 1
+                        else
+                            a3:32 -= 1
+                        end
+                        a4:32 = s_h:32
+                        a4:32 >>= 1
+                        t0:32 = s_idx:32
+                        t0:32 &= 2
+                        if t0:32 ~= 0 then
+                            a4:32 += 1
+                        else
+                            a4:32 -= 1
+                        end
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 128
+                        invoke font_set_px
+
+                        // Pixel 4: (cx, cy) cov=88
+                        a3:32 = s_w:32
+                        a3:32 >>= 1
+                        a4:32 = s_h:32
+                        a4:32 >>= 1
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 88
+                        invoke font_set_px
+                    elseif t1:32 <u 7 then
+                        // ---- Diagonals U+2571..U+2573: ╱ (2571), ╲ (2572), ╳ (2573) ----
+                        s_idx:32 = 0
+                        s_aux:32 = s_h:32
+                        s_aux:32 -= 1
+                        if s_aux:32 <=s 0 then
+                            s_aux:32 = 1            // denom = max(1, cell_h - 1)
+                        end
+                        while s_idx:32 <s s_h:32 do
+                            // Forward slash ╱ (2571 or 2573)
+                            t0:32 = 0x2572
+                            if s_cp:32 ~= t0:32 then
+                                r0:32 = s_h:32
+                                r0:32 -= 1
+                                r0:32 -= s_idx:32
+                                a3:32 = s_w:32
+                                a3:32 -= 1
+                                r0:32 *= a3:32
+                                if_arch aarch64
+                                    udiv @r0:32, @r0:32, @s_aux:32
+                                elseif_arch x86
+                                    xor edx, edx
+                                    div @s_aux:32
+                                end
+                                a3:32 = r0:32
+                                a4:32 = s_idx:32
+                                a0 = s_buf
+                                a1:32 = s_w:32
+                                a2:32 = s_h:32
+                                a5:32 = 255
+                                invoke font_set_px
+                            end
+                            // Backslash ╲ (2572 or 2573)
+                            t0:32 = 0x2571
+                            if s_cp:32 ~= t0:32 then
+                                r0:32 = s_idx:32
+                                a3:32 = s_w:32
+                                a3:32 -= 1
+                                r0:32 *= a3:32
+                                if_arch aarch64
+                                    udiv @r0:32, @r0:32, @s_aux:32
+                                elseif_arch x86
+                                    xor edx, edx
+                                    div @s_aux:32
+                                end
+                                a3:32 = r0:32
+                                a4:32 = s_idx:32
+                                a0 = s_buf
+                                a1:32 = s_w:32
+                                a2:32 = s_h:32
+                                a5:32 = 255
+                                invoke font_set_px
+                            end
+                            s_idx:32 += 1
+                        end
+                    else
+                        // ---- Standard Box Drawing arms path (font_box_arms LUT) ----
+                        t0:32 = s_cp:32
+                        a3:32 = 0x2500
+                        t0:32 -= a3:32
+                        addr.near @a3, font_box_arms
+                        s_idx:32 = mem8[a3 + t0]    // U(0..1), R(2..3), D(4..5), L(6..7)
+
+                        // ---- UP ARM (s_idx & 3) ----
+                        r0:32 = s_idx:32
+                        r0:32 &= 3
+                        if r0:32 == 3 then
+                            // Left vertical line of double Up
+                            a4:32 = s_h:32
+                            a4:32 >>= 1             // cy
+                            t0:32 = s_idx:32
+                            t0:32 >>= 6
+                            t0:32 &= 3              // L
+                            if t0:32 ~= 3 then
+                                a4:32 += s_aux:32   // cy + t
+                                t0:32 = s_idx:32
+                                t0:32 >>= 2
+                                t0:32 &= 3          // R
+                                if t0:32 == 3 then
+                                    t1:32 = s_idx:32
+                                    t1:32 >>= 4
+                                    t1:32 &= 3      // D
+                                    if t1:32 == 0 then
+                                        a4:32 += s_aux:32   // cy + 2*t
+                                    end
+                                end
+                            end
+                            a4:32 <<= 16
+                            a3:32 = s_w:32
+                            a3:32 >>= 1             // x1 = cx
+                            r0:32 = a3:32
+                            r0:32 -= s_aux:32       // x0 = cx - t
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            // Right vertical line of double Up
+                            a4:32 = s_h:32
+                            a4:32 >>= 1             // cy
+                            t0:32 = s_idx:32
+                            t0:32 >>= 2
+                            t0:32 &= 3              // R
+                            if t0:32 ~= 3 then
+                                a4:32 += s_aux:32   // cy + t
+                                t0:32 = s_idx:32
+                                t0:32 >>= 6
+                                t0:32 &= 3          // L
+                                if t0:32 == 3 then
+                                    t1:32 = s_idx:32
+                                    t1:32 >>= 4
+                                    t1:32 &= 3      // D
+                                    if t1:32 == 0 then
+                                        a4:32 += s_aux:32   // cy + 2*t
+                                    end
+                                end
+                            end
+                            a4:32 <<= 16
+                            r0:32 = s_w:32
+                            r0:32 >>= 1
+                            r0:32 += s_aux:32       // x0 = cx + t
+                            a3:32 = r0:32
+                            a3:32 += s_aux:32       // x1 = cx + 2*t
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        elseif r0:32 ~= 0 then
+                            // Light (1) or Heavy (2) Up arm
+                            a4:32 = s_h:32
+                            a4:32 >>= 1
+                            a4:32 += s_aux:32       // y1 = cy + t
+                            a4:32 <<= 16            // y0 = 0
+                            a3:32 = s_w:32
+                            a3:32 >>= 1             // cx
+                            t0:32 = a3:32
+                            t0:32 += s_aux:32       // x1 = cx + t
+                            if r0:32 == 2 then
+                                a3:32 -= s_aux:32   // heavy: x0 = cx - t
+                            end
+                            t0:32 <<= 16
+                            a3:32 &= 0xFFFF
+                            a3:32 |= t0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        end
+
+                        // ---- RIGHT ARM ((s_idx >> 2) & 3) ----
+                        r0:32 = s_idx:32
+                        r0:32 >>= 2
+                        r0:32 &= 3
+                        if r0:32 == 3 then
+                            // Upper horizontal line of double Right
+                            r0:32 = s_w:32
+                            r0:32 >>= 1             // cx
+                            t0:32 = s_idx:32
+                            t0:32 &= 3              // U
+                            if t0:32 == 3 then
+                                r0:32 += s_aux:32   // cx + t
+                            else
+                                t0:32 = s_idx:32
+                                t0:32 >>= 4
+                                t0:32 &= 3          // D
+                                if t0:32 == 3 then
+                                    t1:32 = s_idx:32
+                                    t1:32 >>= 6
+                                    t1:32 &= 3      // L
+                                    if t1:32 == 0 then
+                                        r0:32 -= s_aux:32   // cx - t
+                                    end
+                                end
+                            end
+                            a3:32 = s_w:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a4:32 = s_h:32
+                            a4:32 >>= 1             // y1 = cy
+                            r0:32 = a4:32
+                            r0:32 -= s_aux:32       // y0 = cy - t
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            // Lower horizontal line of double Right
+                            r0:32 = s_w:32
+                            r0:32 >>= 1             // cx
+                            t0:32 = s_idx:32
+                            t0:32 >>= 4
+                            t0:32 &= 3              // D
+                            if t0:32 == 3 then
+                                r0:32 += s_aux:32   // cx + t
+                            else
+                                t0:32 = s_idx:32
+                                t0:32 &= 3          // U
+                                if t0:32 == 3 then
+                                    t1:32 = s_idx:32
+                                    t1:32 >>= 6
+                                    t1:32 &= 3      // L
+                                    if t1:32 == 0 then
+                                        r0:32 -= s_aux:32   // cx - t
+                                    end
+                                end
+                            end
+                            a3:32 = s_w:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            r0:32 = s_h:32
+                            r0:32 >>= 1
+                            r0:32 += s_aux:32       // y0 = cy + t
+                            a4:32 = r0:32
+                            a4:32 += s_aux:32       // y1 = cy + 2*t
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        elseif r0:32 ~= 0 then
+                            // Light (1) or Heavy (2) Right arm
+                            a3:32 = s_w:32
+                            a3:32 >>= 1             // x0 = cx
+                            t0:32 = s_w:32          // x1 = cell_w
+                            t0:32 <<= 16
+                            a3:32 &= 0xFFFF
+                            a3:32 |= t0:32
+                            a4:32 = s_h:32
+                            a4:32 >>= 1             // cy
+                            t0:32 = a4:32
+                            t0:32 += s_aux:32       // y1 = cy + t
+                            if r0:32 == 2 then
+                                a4:32 -= s_aux:32   // heavy: y0 = cy - t
+                            end
+                            t0:32 <<= 16
+                            a4:32 &= 0xFFFF
+                            a4:32 |= t0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        end
+
+                        // ---- DOWN ARM ((s_idx >> 4) & 3) ----
+                        r0:32 = s_idx:32
+                        r0:32 >>= 4
+                        r0:32 &= 3
+                        if r0:32 == 3 then
+                            // Left vertical line of double Down
+                            r0:32 = s_h:32
+                            r0:32 >>= 1             // cy
+                            t0:32 = s_idx:32
+                            t0:32 >>= 6
+                            t0:32 &= 3              // L
+                            if t0:32 == 3 then
+                                r0:32 += s_aux:32   // cy + t
+                            else
+                                t0:32 = s_idx:32
+                                t0:32 >>= 2
+                                t0:32 &= 3          // R
+                                if t0:32 == 3 then
+                                    t1:32 = s_idx:32
+                                    t1:32 &= 3      // U
+                                    if t1:32 == 0 then
+                                        r0:32 -= s_aux:32   // cy - t
+                                    end
+                                end
+                            end
+                            a4:32 = s_h:32
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a3:32 = s_w:32
+                            a3:32 >>= 1             // x1 = cx
+                            r0:32 = a3:32
+                            r0:32 -= s_aux:32       // x0 = cx - t
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            // Right vertical line of double Down
+                            r0:32 = s_h:32
+                            r0:32 >>= 1             // cy
+                            t0:32 = s_idx:32
+                            t0:32 >>= 2
+                            t0:32 &= 3              // R
+                            if t0:32 == 3 then
+                                r0:32 += s_aux:32   // cy + t
+                            else
+                                t0:32 = s_idx:32
+                                t0:32 >>= 6
+                                t0:32 &= 3          // L
+                                if t0:32 == 3 then
+                                    t1:32 = s_idx:32
+                                    t1:32 &= 3      // U
+                                    if t1:32 == 0 then
+                                        r0:32 -= s_aux:32   // cy - t
+                                    end
+                                end
+                            end
+                            a4:32 = s_h:32
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            r0:32 = s_w:32
+                            r0:32 >>= 1
+                            r0:32 += s_aux:32       // x0 = cx + t
+                            a3:32 = r0:32
+                            a3:32 += s_aux:32       // x1 = cx + 2*t
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        elseif r0:32 ~= 0 then
+                            // Light (1) or Heavy (2) Down arm
+                            a4:32 = s_h:32
+                            a4:32 >>= 1             // y0 = cy
+                            t0:32 = s_h:32          // y1 = cell_h
+                            t0:32 <<= 16
+                            a4:32 &= 0xFFFF
+                            a4:32 |= t0:32
+                            a3:32 = s_w:32
+                            a3:32 >>= 1             // cx
+                            t0:32 = a3:32
+                            t0:32 += s_aux:32       // x1 = cx + t
+                            if r0:32 == 2 then
+                                a3:32 -= s_aux:32   // heavy: x0 = cx - t
+                            end
+                            t0:32 <<= 16
+                            a3:32 &= 0xFFFF
+                            a3:32 |= t0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        end
+
+                        // ---- LEFT ARM ((s_idx >> 6) & 3) ----
+                        r0:32 = s_idx:32
+                        r0:32 >>= 6
+                        r0:32 &= 3
+                        if r0:32 == 3 then
+                            // Upper horizontal line of double Left
+                            a3:32 = s_w:32
+                            a3:32 >>= 1             // cx
+                            t0:32 = s_idx:32
+                            t0:32 &= 3              // U
+                            if t0:32 ~= 3 then
+                                a3:32 += s_aux:32   // cx + t
+                                t0:32 = s_idx:32
+                                t0:32 >>= 4
+                                t0:32 &= 3          // D
+                                if t0:32 == 3 then
+                                    t1:32 = s_idx:32
+                                    t1:32 >>= 2
+                                    t1:32 &= 3      // R
+                                    if t1:32 == 0 then
+                                        a3:32 += s_aux:32   // cx + 2*t
+                                    end
+                                end
+                            end
+                            a3:32 <<= 16
+                            a4:32 = s_h:32
+                            a4:32 >>= 1             // y1 = cy
+                            r0:32 = a4:32
+                            r0:32 -= s_aux:32       // y0 = cy - t
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            // Lower horizontal line of double Left
+                            a3:32 = s_w:32
+                            a3:32 >>= 1             // cx
+                            t0:32 = s_idx:32
+                            t0:32 >>= 4
+                            t0:32 &= 3              // D
+                            if t0:32 ~= 3 then
+                                a3:32 += s_aux:32   // cx + t
+                                t0:32 = s_idx:32
+                                t0:32 &= 3          // U
+                                if t0:32 == 3 then
+                                    t1:32 = s_idx:32
+                                    t1:32 >>= 2
+                                    t1:32 &= 3      // R
+                                    if t1:32 == 0 then
+                                        a3:32 += s_aux:32   // cx + 2*t
+                                    end
+                                end
+                            end
+                            a3:32 <<= 16
+                            r0:32 = s_h:32
+                            r0:32 >>= 1
+                            r0:32 += s_aux:32       // y0 = cy + t
+                            a4:32 = r0:32
+                            a4:32 += s_aux:32       // y1 = cy + 2*t
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        elseif r0:32 ~= 0 then
+                            // Light (1) or Heavy (2) Left arm
+                            a3:32 = s_w:32
+                            a3:32 >>= 1
+                            a3:32 += s_aux:32       // x1 = cx + t
+                            a3:32 <<= 16            // x0 = 0
+                            a4:32 = s_h:32
+                            a4:32 >>= 1             // cy
+                            t0:32 = a4:32
+                            t0:32 += s_aux:32       // y1 = cy + t
+                            if r0:32 == 2 then
+                                a4:32 -= s_aux:32   // heavy: y0 = cy - t
+                            end
+                            t0:32 <<= 16
+                            a4:32 &= 0xFFFF
+                            a4:32 |= t0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        end
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 2. Block Elements (U+2580..U+259F)
+                // ============================================================
+                elseif t0:32 == 2 then
+                    t1:32 = s_cp:32
+                    a3:32 = 0x2580
+                    t1:32 -= a3:32                  // 0x00..0x1F
+                    if t1:32 == 0 then
+                        // 0x2580 ▀: upper half
+                        a3:32 = s_w:32
+                        a3:32 <<= 16
+                        a4:32 = s_h:32
+                        a4:32 >>= 1
+                        a4:32 <<= 16
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+                    elseif t1:32 <=u 8 then
+                        // 0x2581..0x2588 ▁..█: lower k/8 (k = t1 = 1..8)
+                        r0:32 = t1:32
+                        r0:32 *= s_h:32
+                        r0:32 += 4
+                        r0:32 >>= 3                 // bh = (h * k + 4) / 8
+                        if r0:32 == 0 then
+                            r0:32 = 1
+                        end
+                        a4:32 = s_h:32
+                        a4:32 -= r0:32              // y0 = h - bh
+                        if a4:32 <s 0 then
+                            a4:32 = 0
+                        end
+                        r0:32 = s_h:32
+                        r0:32 <<= 16
+                        a4:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a3:32 = s_w:32
+                        a3:32 <<= 16
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+                    elseif t1:32 <=u 0x0F then
+                        // 0x2589..0x258F ▉..▏: left (16 - t1)/8
+                        r0:32 = 16
+                        r0:32 -= t1:32              // m = 7..1
+                        r0:32 *= s_w:32
+                        r0:32 += 4
+                        r0:32 >>= 3                 // bw = (w * m + 4) / 8
+                        if r0:32 == 0 then
+                            r0:32 = 1
+                        end
+                        a3:32 = r0:32
+                        a3:32 <<= 16
+                        a4:32 = s_h:32
+                        a4:32 <<= 16
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+                    elseif t1:32 == 0x10 then
+                        // 0x2590 ▐: right half
+                        r0:32 = s_w:32
+                        r0:32 >>= 1
+                        a3:32 = s_w:32
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a4:32 = s_h:32
+                        a4:32 <<= 16
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+                    elseif t1:32 <=u 0x13 then
+                        // 0x2591 ░ (64), 0x2592 ▒ (128), 0x2593 ▓ (192)
+                        a5:32 = t1:32
+                        a5:32 -= 0x10               // 1, 2, 3
+                        a5:32 <<= 6                 // 64, 128, 192
+                        a3:32 = s_w:32
+                        a3:32 <<= 16
+                        a4:32 = s_h:32
+                        a4:32 <<= 16
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        invoke font_fill_rect
+                    elseif t1:32 == 0x14 then
+                        // 0x2594 ▔: upper 1/8
+                        r0:32 = s_h:32
+                        r0:32 += 4
+                        r0:32 >>= 3
+                        if r0:32 == 0 then
+                            r0:32 = 1
+                        end
+                        a4:32 = r0:32
+                        a4:32 <<= 16
+                        a3:32 = s_w:32
+                        a3:32 <<= 16
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+                    elseif t1:32 == 0x15 then
+                        // 0x2595 ▕: right 1/8
+                        r0:32 = s_w:32
+                        r0:32 += 4
+                        r0:32 >>= 3
+                        if r0:32 == 0 then
+                            r0:32 = 1
+                        end
+                        a3:32 = s_w:32
+                        a3:32 -= r0:32              // x0 = w - bw
+                        r0:32 = s_w:32              // x1 = w
+                        r0:32 <<= 16
+                        a3:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a4:32 = s_h:32
+                        a4:32 <<= 16
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+                    else
+                        // 0x2596..0x259F: quadrant bitmask (bit0=UL, bit1=UR, bit2=LL, bit3=LR)
+                        t1:32 -= 0x16
+                        addr.near @a3, font_quad_masks
+                        s_idx:32 = mem8[a3 + t1]
+
+                        t0:32 = s_idx:32
+                        t0:32 &= 1
+                        if t0:32 ~= 0 then          // UL
+                            a3:32 = s_w:32
+                            a3:32 >>= 1
+                            a3:32 <<= 16
+                            a4:32 = s_h:32
+                            a4:32 >>= 1
+                            a4:32 <<= 16
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        end
+                        t0:32 = s_idx:32
+                        t0:32 &= 2
+                        if t0:32 ~= 0 then          // UR
+                            r0:32 = s_w:32
+                            r0:32 >>= 1
+                            a3:32 = s_w:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a4:32 = s_h:32
+                            a4:32 >>= 1
+                            a4:32 <<= 16
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        end
+                        t0:32 = s_idx:32
+                        t0:32 &= 4
+                        if t0:32 ~= 0 then          // LL
+                            a3:32 = s_w:32
+                            a3:32 >>= 1
+                            a3:32 <<= 16
+                            r0:32 = s_h:32
+                            r0:32 >>= 1
+                            a4:32 = s_h:32
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        end
+                        t0:32 = s_idx:32
+                        t0:32 &= 8
+                        if t0:32 ~= 0 then          // LR
+                            r0:32 = s_w:32
+                            r0:32 >>= 1
+                            a3:32 = s_w:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            r0:32 = s_h:32
+                            r0:32 >>= 1
+                            a4:32 = s_h:32
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        end
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 3. Braille Patterns (U+2800..U+28FF)
+                // ============================================================
+                elseif t0:32 == 3 then
+                    a3:32 = 0x2800
+                    s_cp:32 -= a3:32                // 8-bit dot mask
+                    if s_cp:32 ~= 0 then
+                        // s_aux = (dh << 16) | dw, dw = max(1, w/4), dh = max(1, h/7)
+                        r0:32 = s_h:32
+                        a3:32 = 7
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @a3:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @a3:32
+                        end
+                        if r0:32 == 0 then
+                            r0:32 = 1
+                        end
+                        r0:32 <<= 16
+                        a3:32 = s_w:32
+                        a3:32 >>= 2
+                        if a3:32 == 0 then
+                            a3:32 = 1
+                        end
+                        r0:32 |= a3:32
+                        s_aux:32 = r0:32
+
+                        s_idx = 0
+                        repeat
+                            t0:32 = s_cp:32
+                            t0:32 &= 1
+                            if t0:32 ~= 0 then
+                                addr.near @a3, font_braille_pos
+                                r0:32 = mem8[a3 + s_idx]
+                                a3:32 = r0:32
+                                a3:32 &= 1          // col in {0, 1}
+                                r0:32 >>= 1         // row in {0, 1, 2, 3}
+
+                                // x0 = (((2*col + 1) * cell_w) >> 2) - (dw >> 1), x1 = x0 + dw
+                                a3:32 <<= 1
+                                a3:32 += 1
+                                a3:32 *= s_w:32
+                                a3:32 >>= 2         // cx
+                                t1:32 = s_aux:32
+                                t1:32 &= 0xFFFF     // dw
+                                t0:32 = t1:32
+                                t0:32 >>= 1
+                                a3:32 -= t0:32      // x0
+                                t1:32 += a3:32      // x1 = x0 + dw
+                                t1:32 <<= 16
+                                a3:32 &= 0xFFFF
+                                a3:32 |= t1:32      // pack(x0, x1)
+
+                                // y0 = (((2*row + 1) * cell_h) >> 3) - (dh >> 1), y1 = y0 + dh
+                                r0:32 <<= 1
+                                r0:32 += 1
+                                r0:32 *= s_h:32
+                                r0:32 >>= 3         // cy
+                                t1:32 = s_aux:32
+                                t1:32 >>= 16        // dh
+                                t0:32 = t1:32
+                                t0:32 >>= 1
+                                r0:32 -= t0:32      // y0
+                                t1:32 += r0:32      // y1 = y0 + dh
+                                t1:32 <<= 16
+                                r0:32 &= 0xFFFF
+                                r0:32 |= t1:32
+                                a4:32 = r0:32       // pack(y0, y1)
+
+                                a0 = s_buf
+                                a1:32 = s_w:32
+                                a2:32 = s_h:32
+                                a5:32 = 255
+                                invoke font_fill_rect
+                            end
+                            s_cp:32 >>= 1
+                            s_idx += 1
+                        until s_idx == 8
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 4. Powerline Separators (U+E0B0..U+E0B3)
+                // ============================================================
+                elseif t0:32 == 4 then
+                    // s_aux = (t << 16) | half
+                    r0:32 = s_w:32
+                    a3:32 = 9
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 == 0 then
+                        r0:32 = 1
+                    end
+                    r0:32 <<= 16
+                    a3:32 = s_h:32
+                    a3:32 -= 1
+                    a3:32 >>= 1
+                    if a3:32 == 0 then
+                        a3:32 = 1
+                    end
+                    r0:32 |= a3:32
+                    s_aux:32 = r0:32
+
+                    s_idx:32 = 0
+                    while s_idx:32 <s s_h:32 do
+                        // d = min(y, cell_h - 1 - y)
+                        r0:32 = s_h:32
+                        r0:32 -= 1
+                        r0:32 -= s_idx:32
+                        if r0:32 >s s_idx:32 then
+                            r0:32 = s_idx:32
+                        end
+                        // x_tip = (d * (cell_w - 1) + half/2) / half
+                        a3:32 = s_w:32
+                        a3:32 -= 1
+                        r0:32 *= a3:32
+                        a3:32 = s_aux:32
+                        a3:32 &= 0xFFFF             // half >= 1
+                        t0:32 = a3:32
+                        t0:32 >>= 1
+                        r0:32 += t0:32
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @a3:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @a3:32
+                        end
+                        if r0:32 >=s s_w:32 then
+                            r0:32 = s_w:32
+                            r0:32 -= 1
+                        end
+
+                        t0:32 = s_cp:32
+                        t0:32 &= 3
+                        if t0:32 == 0 then
+                            // E0B0: filled right triangle [0, x_tip + 1)
+                            a3:32 = r0:32
+                            a3:32 += 1
+                            r0:32 = 0
+                        elseif t0:32 == 1 then
+                            // E0B1: thin right angle [x_tip, x_tip + t)
+                            t1:32 = s_aux:32
+                            t1:32 >>= 16
+                            a3:32 = r0:32
+                            a3:32 += t1:32
+                        elseif t0:32 == 2 then
+                            // E0B2: filled left triangle [cell_w - 1 - x_tip, cell_w)
+                            a3:32 = s_w:32
+                            a3:32 -= 1
+                            a3:32 -= r0:32
+                            r0:32 = a3:32
+                            a3:32 = s_w:32
+                        else
+                            // E0B3: thin left angle [cell_w - x_tip - t, cell_w - x_tip)
+                            a3:32 = s_w:32
+                            a3:32 -= r0:32
+                            r0:32 = a3:32
+                            t1:32 = s_aux:32
+                            t1:32 >>= 16
+                            r0:32 -= t1:32
+                        end
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a4:32 = s_idx:32
+                        a4:32 += 1
+                        a4:32 <<= 16
+                        r0:32 = s_idx:32
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+                        s_idx:32 += 1
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 5. Directional Arrows: ← (2190), ↑ (2191), → (2192), ↓ (2193), ➜ (279C)
+                // ============================================================
+                elseif t0:32 == 5 then
+                    // s_aux = (head_len << 16) | t
+                    r0:32 = s_w:32
+                    a3:32 = 3
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 <s 2 then
+                        r0:32 = 2
+                    end
+                    r0:32 <<= 16
+                    s_aux:32 = r0:32
+                    r0:32 = s_w:32
+                    a3:32 = 9
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 == 0 then
+                        r0:32 = 1
+                    end
+                    s_aux:32 |= r0:32
+
+                    t0:32 = 0x2191
+                    t1:32 = 0x2193
+                    a3:32 = 0x2190
+                    if s_cp:32 == t0:32 then
+                        // ---- Up arrow ↑ (2191) ----
+                        r0:32 = s_h:32
+                        a3:32 = 5
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @a3:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @a3:32
+                        end
+                        if r0:32 <s 2 then
+                            r0:32 = 2
+                        end
+                        a4:32 = s_h:32
+                        a4:32 -= r0:32
+                        a4:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        r0:32 = s_w:32
+                        r0:32 >>= 1
+                        t0:32 = s_aux:32
+                        t0:32 &= 0xFFFF
+                        a3:32 = r0:32
+                        a3:32 += t0:32
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        s_idx:32 = 0
+                        t1:32 = s_aux:32
+                        t1:32 >>= 16                // head_len
+                        while s_idx:32 <=s t1:32 do
+                            r0:32 = s_h:32
+                            a3:32 = 5
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @a3:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @a3:32
+                            end
+                            if r0:32 <s 2 then
+                                r0:32 = 2
+                            end
+                            r0:32 += s_idx:32       // y = y_pad + k
+                            t0:32 = s_aux:32
+                            t0:32 &= 0xFFFF         // t
+                            a4:32 = r0:32
+                            a4:32 += t0:32
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            r0:32 = s_w:32
+                            r0:32 >>= 1
+                            r0:32 -= s_idx:32       // x = cx - k
+                            a3:32 = r0:32
+                            a3:32 += t0:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            r0:32 = s_h:32
+                            a3:32 = 5
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @a3:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @a3:32
+                            end
+                            if r0:32 <s 2 then
+                                r0:32 = 2
+                            end
+                            r0:32 += s_idx:32
+                            t0:32 = s_aux:32
+                            t0:32 &= 0xFFFF
+                            a4:32 = r0:32
+                            a4:32 += t0:32
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            r0:32 = s_w:32
+                            r0:32 >>= 1
+                            r0:32 += s_idx:32       // x = cx + k
+                            a3:32 = r0:32
+                            a3:32 += t0:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            s_idx:32 += 1
+                            t1:32 = s_aux:32
+                            t1:32 >>= 16
+                        end
+                    elseif s_cp:32 == t1:32 then
+                        // ---- Down arrow ↓ (2193) ----
+                        r0:32 = s_h:32
+                        a3:32 = 5
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @a3:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @a3:32
+                        end
+                        if r0:32 <s 2 then
+                            r0:32 = 2
+                        end
+                        a4:32 = s_h:32
+                        a4:32 -= r0:32
+                        a4:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        r0:32 = s_w:32
+                        r0:32 >>= 1
+                        t0:32 = s_aux:32
+                        t0:32 &= 0xFFFF
+                        a3:32 = r0:32
+                        a3:32 += t0:32
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        s_idx:32 = 0
+                        t1:32 = s_aux:32
+                        t1:32 >>= 16
+                        while s_idx:32 <=s t1:32 do
+                            r0:32 = s_h:32
+                            a3:32 = 5
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @a3:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @a3:32
+                            end
+                            if r0:32 <s 2 then
+                                r0:32 = 2
+                            end
+                            a3:32 = s_h:32
+                            a3:32 -= 1
+                            a3:32 -= r0:32
+                            a3:32 -= s_idx:32       // y = y_tip - k
+                            t0:32 = s_aux:32
+                            t0:32 &= 0xFFFF
+                            a4:32 = a3:32
+                            a4:32 += t0:32
+                            a4:32 <<= 16
+                            a3:32 &= 0xFFFF
+                            a4:32 |= a3:32
+                            r0:32 = s_w:32
+                            r0:32 >>= 1
+                            r0:32 -= s_idx:32
+                            a3:32 = r0:32
+                            a3:32 += t0:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            r0:32 = s_h:32
+                            a3:32 = 5
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @a3:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @a3:32
+                            end
+                            if r0:32 <s 2 then
+                                r0:32 = 2
+                            end
+                            a3:32 = s_h:32
+                            a3:32 -= 1
+                            a3:32 -= r0:32
+                            a3:32 -= s_idx:32
+                            t0:32 = s_aux:32
+                            t0:32 &= 0xFFFF
+                            a4:32 = a3:32
+                            a4:32 += t0:32
+                            a4:32 <<= 16
+                            a3:32 &= 0xFFFF
+                            a4:32 |= a3:32
+                            r0:32 = s_w:32
+                            r0:32 >>= 1
+                            r0:32 += s_idx:32
+                            a3:32 = r0:32
+                            a3:32 += t0:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            s_idx:32 += 1
+                            t1:32 = s_aux:32
+                            t1:32 >>= 16
+                        end
+                    elseif s_cp:32 == a3:32 then
+                        // ---- Left arrow ← (2190) ----
+                        r0:32 = s_aux:32
+                        r0:32 &= 0xFFFF             // t
+                        a3:32 = s_w:32
+                        a3:32 -= r0:32
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        r0:32 = s_h:32
+                        r0:32 >>= 1
+                        t0:32 = s_aux:32
+                        t0:32 &= 0xFFFF
+                        a4:32 = r0:32
+                        a4:32 += t0:32
+                        a4:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        s_idx:32 = 0
+                        t1:32 = s_aux:32
+                        t1:32 >>= 16
+                        while s_idx:32 <=s t1:32 do
+                            t0:32 = s_aux:32
+                            t0:32 &= 0xFFFF         // t
+                            r0:32 = t0:32
+                            r0:32 += s_idx:32       // x = t + k
+                            a3:32 = r0:32
+                            a3:32 += t0:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            r0:32 = s_h:32
+                            r0:32 >>= 1
+                            r0:32 -= s_idx:32
+                            a4:32 = r0:32
+                            a4:32 += t0:32
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            t0:32 = s_aux:32
+                            t0:32 &= 0xFFFF
+                            r0:32 = t0:32
+                            r0:32 += s_idx:32
+                            a3:32 = r0:32
+                            a3:32 += t0:32
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            r0:32 = s_h:32
+                            r0:32 >>= 1
+                            r0:32 += s_idx:32
+                            a4:32 = r0:32
+                            a4:32 += t0:32
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            s_idx:32 += 1
+                            t1:32 = s_aux:32
+                            t1:32 >>= 16
+                        end
+                    else
+                        // ---- Right arrow → (2192) or heavy ➜ (279C) ----
+                        r0:32 = s_aux:32
+                        r0:32 &= 0xFFFF             // t
+                        a3:32 = s_w:32
+                        a3:32 -= r0:32              // x1 = cell_w - t
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        r0:32 = s_h:32
+                        r0:32 >>= 1                 // cy
+                        t0:32 = s_aux:32
+                        t0:32 &= 0xFFFF             // t
+                        a4:32 = r0:32
+                        a4:32 += t0:32              // y1 = cy + t
+                        t1:32 = 0x279C
+                        if s_cp:32 == t1:32 then
+                            r0:32 -= t0:32          // heavy shaft: y0 = cy - t
+                        end
+                        a4:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        s_idx:32 = 0
+                        t1:32 = s_aux:32
+                        t1:32 >>= 16
+                        while s_idx:32 <=s t1:32 do
+                            t0:32 = s_aux:32
+                            t0:32 &= 0xFFFF         // t
+                            r0:32 = s_w:32
+                            r0:32 -= 1
+                            r0:32 -= t0:32
+                            r0:32 -= s_idx:32       // x = x_tip - k
+                            a3:32 = r0:32
+                            a3:32 += t0:32          // x1 = x + t
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+
+                            t1:32 = 0x279C
+                            if s_cp:32 == t1:32 then
+                                // Heavy filled triangle slice: y in [cy - k, cy + k + t)
+                                r0:32 = s_h:32
+                                r0:32 >>= 1
+                                a4:32 = r0:32
+                                a4:32 += s_idx:32
+                                a4:32 += t0:32
+                                r0:32 -= s_idx:32
+                                a4:32 <<= 16
+                                r0:32 &= 0xFFFF
+                                a4:32 |= r0:32
+                                a0 = s_buf
+                                a1:32 = s_w:32
+                                a2:32 = s_h:32
+                                a5:32 = 255
+                                invoke font_fill_rect
+                            else
+                                // Thin wing upper
+                                r0:32 = s_h:32
+                                r0:32 >>= 1
+                                r0:32 -= s_idx:32
+                                a4:32 = r0:32
+                                a4:32 += t0:32
+                                a4:32 <<= 16
+                                r0:32 &= 0xFFFF
+                                a4:32 |= r0:32
+                                a0 = s_buf
+                                a1:32 = s_w:32
+                                a2:32 = s_h:32
+                                a5:32 = 255
+                                invoke font_fill_rect
+
+                                // Thin wing lower
+                                t0:32 = s_aux:32
+                                t0:32 &= 0xFFFF
+                                r0:32 = s_w:32
+                                r0:32 -= 1
+                                r0:32 -= t0:32
+                                r0:32 -= s_idx:32
+                                a3:32 = r0:32
+                                a3:32 += t0:32
+                                a3:32 <<= 16
+                                r0:32 &= 0xFFFF
+                                a3:32 |= r0:32
+                                r0:32 = s_h:32
+                                r0:32 >>= 1
+                                r0:32 += s_idx:32
+                                a4:32 = r0:32
+                                a4:32 += t0:32
+                                a4:32 <<= 16
+                                r0:32 &= 0xFFFF
+                                a4:32 |= r0:32
+                                a0 = s_buf
+                                a1:32 = s_w:32
+                                a2:32 = s_h:32
+                                a5:32 = 255
+                                invoke font_fill_rect
+                            end
+                            s_idx:32 += 1
+                            t1:32 = s_aux:32
+                            t1:32 >>= 16
+                        end
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 6. Prompt Chevrons: ❮ (U+276E), ❯ (U+276F)
+                // ============================================================
+                elseif t0:32 == 6 then
+                    // s_aux = (thick << 16) | x_pad
+                    r0:32 = s_w:32
+                    r0:32 += 2
+                    a3:32 = 5
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 <s 2 then
+                        r0:32 = 2
+                    end
+                    r0:32 <<= 16
+                    s_aux:32 = r0:32
+                    r0:32 = s_w:32
+                    a3:32 = 5
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    s_aux:32 |= r0:32
+
+                    s_idx:32 = s_h:32
+                    s_idx:32 >>= 2                  // y0 = cell_h / 4
+                    a3:32 = s_h:32
+                    a3:32 -= 1
+                    a3:32 -= s_idx:32               // y1 = cell_h - 1 - y0
+                    while s_idx:32 <=s a3:32 do
+                        r0:32 = s_h:32
+                        r0:32 >>= 2                 // y0
+                        // d = min(y - y0, y1 - y)
+                        t0:32 = s_idx:32
+                        t0:32 -= r0:32              // y - y0
+                        t1:32 = a3:32
+                        t1:32 -= s_idx:32           // y1 - y
+                        if t1:32 <s t0:32 then
+                            t0:32 = t1:32           // t0 = d
+                        end
+                        // half = max(1, (y1 - y0) / 2)
+                        a3:32 -= r0:32
+                        a3:32 >>= 1
+                        if a3:32 == 0 then
+                            a3:32 = 1               // a3 = half
+                        end
+                        // span = max(1, cell_w - 2*x_pad - thick)
+                        r0:32 = s_aux:32
+                        r0:32 &= 0xFFFF             // x_pad
+                        r0:32 <<= 1
+                        t1:32 = s_aux:32
+                        t1:32 >>= 16                // thick
+                        r0:32 += t1:32
+                        t1:32 = s_w:32
+                        t1:32 -= r0:32
+                        if t1:32 <s 1 then
+                            t1:32 = 1               // t1 = span
+                        end
+                        // dx = (d * span + half/2) / half
+                        r0:32 = t0:32
+                        r0:32 *= t1:32
+                        t0:32 = a3:32
+                        t0:32 >>= 1
+                        r0:32 += t0:32
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @a3:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @a3:32
+                        end
+
+                        t0:32 = s_aux:32
+                        t0:32 >>= 16                // thick
+                        a3:32 = s_aux:32
+                        a3:32 &= 0xFFFF             // x_pad
+                        t1:32 = 0x276F
+                        if s_cp:32 == t1:32 then
+                            r0:32 += a3:32          // Right chevron ❯: x0 = x_pad + dx
+                        else
+                            t1:32 = s_w:32
+                            t1:32 -= a3:32
+                            t1:32 -= t0:32
+                            t1:32 -= r0:32
+                            r0:32 = t1:32           // Left chevron ❮: x0 = cell_w - x_pad - thick - dx
+                        end
+                        a3:32 = r0:32
+                        a3:32 += t0:32              // x1 = x0 + thick
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a4:32 = s_idx:32
+                        a4:32 += 1
+                        a4:32 <<= 16
+                        r0:32 = s_idx:32
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        s_idx:32 += 1
+                        r0:32 = s_h:32
+                        r0:32 >>= 2
+                        a3:32 = s_h:32
+                        a3:32 -= 1
+                        a3:32 -= r0:32
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 7. Double Chevrons: « (U+00AB), » (U+00BB)
+                // ============================================================
+                elseif t0:32 == 7 then
+                    // s_aux = (t << 16) | shift
+                    r0:32 = s_w:32
+                    a3:32 = 9
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 == 0 then
+                        r0:32 = 1
+                    end
+                    r0:32 <<= 16
+                    s_aux:32 = r0:32
+                    r0:32 = s_w:32
+                    a3:32 = 3
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 <s 2 then
+                        r0:32 = 2
+                    end
+                    s_aux:32 |= r0:32
+
+                    // y0 = (cell_h * 5) / 16
+                    t0:32 = 5
+                    s_idx:32 = s_h:32
+                    s_idx:32 *= t0:32
+                    s_idx:32 >>= 4
+                    a3:32 = s_h:32
+                    a3:32 -= 1
+                    a3:32 -= s_idx:32               // y1 = cell_h - 1 - y0
+                    while s_idx:32 <=s a3:32 do
+                        t0:32 = 5
+                        r0:32 = s_h:32
+                        r0:32 *= t0:32
+                        r0:32 >>= 4                 // y0
+                        // d = min(y - y0, y1 - y)
+                        t0:32 = s_idx:32
+                        t0:32 -= r0:32
+                        t1:32 = a3:32
+                        t1:32 -= s_idx:32
+                        if t1:32 <s t0:32 then
+                            t0:32 = t1:32           // t0 = d
+                        end
+                        // half = max(1, (y1 - y0) / 2)
+                        a3:32 -= r0:32
+                        a3:32 >>= 1
+                        if a3:32 == 0 then
+                            a3:32 = 1               // a3 = half
+                        end
+                        // span = max(1, cell_w - 3*t - shift)
+                        t1:32 = s_aux:32
+                        t1:32 >>= 16                // t
+                        a4:32 = s_aux:32
+                        a4:32 &= 0xFFFF             // shift
+                        r0:32 = s_w:32
+                        r0:32 -= t1:32
+                        r0:32 -= t1:32
+                        r0:32 -= t1:32
+                        r0:32 -= a4:32
+                        if r0:32 <s 1 then
+                            r0:32 = 1
+                        end
+                        a4:32 = r0:32               // a4 = span
+                        r0:32 = t0:32
+                        r0:32 *= a4:32
+                        t0:32 = a3:32
+                        t0:32 >>= 1
+                        r0:32 += t0:32
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @a3:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @a3:32
+                        end                         // r0 = dx
+
+                        if s_cp:32 ~= 0x00BB then
+                            a3:32 = a4:32
+                            a3:32 -= r0:32
+                            r0:32 = a3:32           // Left «: dx = span - dx
+                        end
+                        // First chevron at x0 = t + dx; pack x0_first in upper 16 bits of s_idx
+                        r0:32 += t1:32              // x0_first
+                        a3:32 = r0:32
+                        a3:32 <<= 16
+                        s_idx:32 &= 0xFFFF
+                        s_idx:32 |= a3:32
+
+                        a3:32 = r0:32
+                        a3:32 += t1:32              // x1 = x0 + t
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        r0:32 = s_idx:32
+                        r0:32 &= 0xFFFF
+                        a4:32 = r0:32
+                        a4:32 += 1
+                        a4:32 <<= 16
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        // Second chevron at x0_second = x0_first + shift
+                        r0:32 = s_idx:32
+                        r0:32 >>= 16                // x0_first
+                        s_idx:32 &= 0xFFFF          // restore y
+                        a3:32 = s_aux:32
+                        a3:32 &= 0xFFFF             // shift
+                        r0:32 += a3:32              // x0_second
+                        t0:32 = s_aux:32
+                        t0:32 >>= 16                // t
+                        a3:32 = r0:32
+                        a3:32 += t0:32              // x1 = x0_second + t
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a4:32 = s_idx:32
+                        a4:32 += 1
+                        a4:32 <<= 16
+                        r0:32 = s_idx:32
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        s_idx:32 += 1
+                        t0:32 = 5
+                        r0:32 = s_h:32
+                        r0:32 *= t0:32
+                        r0:32 >>= 4
+                        a3:32 = s_h:32
+                        a3:32 -= 1
+                        a3:32 -= r0:32
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 8. Checkmarks: ✓ (U+2713), ✔ (U+2714)
+                // ============================================================
+                elseif t0:32 == 8 then
+                    // s_aux = stroke thickness t (doubled for 2714)
+                    r0:32 = s_w:32
+                    a3:32 = 9
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 == 0 then
+                        r0:32 = 1
+                    end
+                    t0:32 = 0x2714
+                    if s_cp:32 == t0:32 then
+                        r0:32 <<= 1
+                    end
+                    s_aux:32 = r0:32
+
+                    // Segment 1: y from y0 = cell_h / 2 to vy = (cell_h * 3) / 4
+                    s_idx:32 = s_h:32
+                    s_idx:32 >>= 1
+                    t0:32 = 3
+                    a4:32 = s_h:32
+                    a4:32 *= t0:32
+                    a4:32 >>= 2                     // vy
+                    while s_idx:32 <=s a4:32 do
+                        a3:32 = s_h:32
+                        a3:32 >>= 1                 // y0
+                        t0:32 = a4:32
+                        t0:32 -= a3:32              // denom = vy - y0
+                        if t0:32 <s 1 then
+                            t0:32 = 1
+                        end
+                        t1:32 = s_w:32
+                        t1:32 >>= 3                 // x0 = max(1, cell_w / 8)
+                        if t1:32 == 0 then
+                            t1:32 = 1
+                        end
+                        a5:32 = 3
+                        r0:32 = s_w:32
+                        r0:32 *= a5:32
+                        r0:32 >>= 3                 // vx = (cell_w * 3) / 8
+                        r0:32 -= t1:32              // vx - x0
+                        if r0:32 <s 0 then
+                            r0:32 = 0
+                        end
+                        a5:32 = s_idx:32
+                        a5:32 -= a3:32              // y - y0
+                        r0:32 *= a5:32
+                        a5:32 = t0:32
+                        a5:32 >>= 1
+                        r0:32 += a5:32
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @t0:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @t0:32
+                        end
+                        r0:32 += t1:32              // x = x0 + dx
+
+                        a3:32 = r0:32
+                        a3:32 += s_aux:32           // x1 = x + t
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a4:32 = s_idx:32
+                        a4:32 += 1
+                        a4:32 <<= 16
+                        r0:32 = s_idx:32
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        s_idx:32 += 1
+                        t0:32 = 3
+                        a4:32 = s_h:32
+                        a4:32 *= t0:32
+                        a4:32 >>= 2
+                    end
+
+                    // Segment 2: y from y2 = cell_h / 4 to vy
+                    s_idx:32 = s_h:32
+                    s_idx:32 >>= 2
+                    t0:32 = 3
+                    a4:32 = s_h:32
+                    a4:32 *= t0:32
+                    a4:32 >>= 2                     // vy
+                    while s_idx:32 <=s a4:32 do
+                        a3:32 = s_h:32
+                        a3:32 >>= 2                 // y2
+                        t0:32 = a4:32
+                        t0:32 -= a3:32              // denom = vy - y2
+                        if t0:32 <s 1 then
+                            t0:32 = 1
+                        end
+                        a3:32 = s_w:32
+                        a3:32 >>= 3
+                        if a3:32 == 0 then
+                            a3:32 = 1               // x0
+                        end
+                        a5:32 = s_w:32
+                        a5:32 -= 1
+                        a5:32 -= a3:32              // x2 = cell_w - 1 - x0
+                        t1:32 = 3
+                        t1:32 *= s_w:32
+                        t1:32 >>= 3                 // vx = (cell_w * 3) / 8
+                        a5:32 -= t1:32              // x2 - vx
+                        if a5:32 <s 0 then
+                            a5:32 = 0
+                        end
+                        r0:32 = a4:32
+                        r0:32 -= s_idx:32           // vy - y
+                        r0:32 *= a5:32
+                        a5:32 = t0:32
+                        a5:32 >>= 1
+                        r0:32 += a5:32
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @t0:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @t0:32
+                        end
+                        r0:32 += t1:32              // x = vx + dx
+
+                        a3:32 = r0:32
+                        a3:32 += s_aux:32
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a4:32 = s_idx:32
+                        a4:32 += 1
+                        a4:32 <<= 16
+                        r0:32 = s_idx:32
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        s_idx:32 += 1
+                        t0:32 = 3
+                        a4:32 = s_h:32
+                        a4:32 *= t0:32
+                        a4:32 >>= 2
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 9. Crosses: ✗ (U+2717), ✘ (U+2718)
+                // ============================================================
+                elseif t0:32 == 9 then
+                    r0:32 = s_w:32
+                    a3:32 = 9
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 == 0 then
+                        r0:32 = 1
+                    end
+                    t0:32 = 0x2718
+                    if s_cp:32 == t0:32 then
+                        r0:32 <<= 1
+                    end
+                    s_aux:32 = r0:32
+
+                    // y0 = (cell_h * 5) / 16
+                    t0:32 = 5
+                    s_idx:32 = s_h:32
+                    s_idx:32 *= t0:32
+                    s_idx:32 >>= 4
+                    a4:32 = s_h:32
+                    a4:32 -= 1
+                    a4:32 -= s_idx:32               // y1 = cell_h - 1 - y0
+                    while s_idx:32 <=s a4:32 do
+                        t0:32 = 5
+                        a3:32 = s_h:32
+                        a3:32 *= t0:32
+                        a3:32 >>= 4                 // y0
+                        t0:32 = a4:32
+                        t0:32 -= a3:32              // denom = y1 - y0
+                        if t0:32 <s 1 then
+                            t0:32 = 1
+                        end
+                        r0:32 = s_w:32
+                        a3:32 = 6
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @a3:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @a3:32
+                        end
+                        if r0:32 == 0 then
+                            r0:32 = 1
+                        end
+                        t1:32 = r0:32               // x0
+                        a5:32 = s_w:32
+                        a5:32 -= t1:32
+                        a5:32 -= t1:32
+                        a5:32 -= s_aux:32           // span = cell_w - 2*x0 - t
+                        if a5:32 <s 0 then
+                            a5:32 = 0
+                        end
+                        a3:32 = 5
+                        r0:32 = s_h:32
+                        r0:32 *= a3:32
+                        r0:32 >>= 4                 // y0
+                        a3:32 = s_idx:32
+                        a3:32 -= r0:32              // y - y0
+                        r0:32 = a3:32
+                        r0:32 *= a5:32
+                        a5:32 = t0:32
+                        a5:32 >>= 1
+                        r0:32 += a5:32
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @t0:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @t0:32
+                        end                         // dx
+
+                        // Stroke 1: [x0 + dx, x0 + dx + t)
+                        r0:32 += t1:32
+                        a3:32 = r0:32
+                        a3:32 += s_aux:32
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a4:32 = s_idx:32
+                        a4:32 += 1
+                        a4:32 <<= 16
+                        r0:32 = s_idx:32
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        // Stroke 2: [cell_w - x0 - t - dx, cell_w - x0 - dx)
+                        t0:32 = 5
+                        a3:32 = s_h:32
+                        a3:32 *= t0:32
+                        a3:32 >>= 4                 // y0
+                        t0:32 = s_h:32
+                        t0:32 -= 1
+                        t0:32 -= a3:32
+                        t0:32 -= a3:32              // denom
+                        if t0:32 <s 1 then
+                            t0:32 = 1
+                        end
+                        r0:32 = s_w:32
+                        a3:32 = 6
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @a3:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @a3:32
+                        end
+                        if r0:32 == 0 then
+                            r0:32 = 1
+                        end
+                        t1:32 = r0:32               // x0
+                        a5:32 = s_w:32
+                        a5:32 -= t1:32
+                        a5:32 -= t1:32
+                        a5:32 -= s_aux:32
+                        if a5:32 <s 0 then
+                            a5:32 = 0
+                        end
+                        a3:32 = 5
+                        r0:32 = s_h:32
+                        r0:32 *= a3:32
+                        r0:32 >>= 4
+                        a3:32 = s_idx:32
+                        a3:32 -= r0:32
+                        r0:32 = a3:32
+                        r0:32 *= a5:32
+                        a5:32 = t0:32
+                        a5:32 >>= 1
+                        r0:32 += a5:32
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @t0:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @t0:32
+                        end                         // dx
+
+                        a3:32 = s_w:32
+                        a3:32 -= t1:32
+                        a3:32 -= r0:32              // x1 = cell_w - x0 - dx
+                        r0:32 = a3:32
+                        r0:32 -= s_aux:32           // x0_2 = x1 - t
+                        a3:32 <<= 16
+                        r0:32 &= 0xFFFF
+                        a3:32 |= r0:32
+                        a4:32 = s_idx:32
+                        a4:32 += 1
+                        a4:32 <<= 16
+                        r0:32 = s_idx:32
+                        r0:32 &= 0xFFFF
+                        a4:32 |= r0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+
+                        s_idx:32 += 1
+                        t0:32 = 5
+                        a3:32 = s_h:32
+                        a3:32 *= t0:32
+                        a3:32 >>= 4
+                        a4:32 = s_h:32
+                        a4:32 -= 1
+                        a4:32 -= a3:32
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 10. Dots & Discs: · (U+00B7), • (U+2022), ● (U+25CF)
+                // ============================================================
+                elseif t0:32 == 10 then
+                    if s_cp:32 == 0x00B7 then
+                        // Middle dot ·: centered d x d square, d = max(2, cell_w / 5)
+                        r0:32 = s_w:32
+                        a3:32 = 5
+                        if_arch aarch64
+                            udiv @r0:32, @r0:32, @a3:32
+                        elseif_arch x86
+                            xor edx, edx
+                            div @a3:32
+                        end
+                        if r0:32 <s 2 then
+                            r0:32 = 2
+                        end
+                        a3:32 = s_w:32
+                        a3:32 -= r0:32
+                        a3:32 >>= 1                 // x0
+                        t0:32 = a3:32
+                        t0:32 += r0:32              // x1
+                        t0:32 <<= 16
+                        a3:32 &= 0xFFFF
+                        a3:32 |= t0:32
+                        a4:32 = s_h:32
+                        a4:32 -= r0:32
+                        a4:32 >>= 1                 // y0
+                        t0:32 = a4:32
+                        t0:32 += r0:32              // y1
+                        t0:32 <<= 16
+                        a4:32 &= 0xFFFF
+                        a4:32 |= t0:32
+                        a0 = s_buf
+                        a1:32 = s_w:32
+                        a2:32 = s_h:32
+                        a5:32 = 255
+                        invoke font_fill_rect
+                    else
+                        // • (2022): r = max(1, cell_w / 4); ● (25CF): r = max(2, (cell_w * 3) / 8)
+                        t0:32 = 0x25CF
+                        if s_cp:32 == t0:32 then
+                            t0:32 = 3
+                            s_aux:32 = s_w:32
+                            s_aux:32 *= t0:32
+                            s_aux:32 >>= 3
+                            if s_aux:32 <s 2 then
+                                s_aux:32 = 2
+                            end
+                        else
+                            s_aux:32 = s_w:32
+                            s_aux:32 >>= 2
+                            if s_aux:32 == 0 then
+                                s_aux:32 = 1
+                            end
+                        end
+                        // r2_lim = r*r + (r >> 1) in t1 (preserved across font_set_px!)
+                        t1:32 = s_aux:32
+                        t1:32 *= s_aux:32
+                        r0:32 = s_aux:32
+                        r0:32 >>= 1
+                        t1:32 += r0:32
+
+                        s_idx:32 = s_aux:32
+                        s_idx:32 = -s_idx:32        // dy = -r
+                        while s_idx:32 <=s s_aux:32 do
+                            s_cp:32 = s_aux:32
+                            s_cp:32 = -s_cp:32      // dx = -r (reuse s_cp, dead after r calc)
+                            while s_cp:32 <=s s_aux:32 do
+                                r0:32 = s_cp:32
+                                r0:32 *= s_cp:32
+                                a3:32 = s_idx:32
+                                a3:32 *= s_idx:32
+                                r0:32 += a3:32
+                                if r0:32 <=s t1:32 then
+                                    a3:32 = s_w:32
+                                    a3:32 >>= 1
+                                    a3:32 += s_cp:32
+                                    a4:32 = s_h:32
+                                    a4:32 >>= 1
+                                    a4:32 += s_idx:32
+                                    a0 = s_buf
+                                    a1:32 = s_w:32
+                                    a2:32 = s_h:32
+                                    a5:32 = 255
+                                    invoke font_set_px
+                                end
+                                s_cp:32 += 1
+                            end
+                            s_idx:32 += 1
+                        end
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 11. Ellipsis: … (U+2026) — 3 dots at baseline
+                // ============================================================
+                elseif t0:32 == 11 then
+                    // s_aux = (dh << 16) | dw
+                    r0:32 = s_h:32
+                    a3:32 = 10
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 <s 2 then
+                        r0:32 = 2
+                    end
+                    r0:32 <<= 16
+                    s_aux:32 = r0:32
+                    r0:32 = s_w:32
+                    a3:32 = 5
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 == 0 then
+                        r0:32 = 1
+                    end
+                    s_aux:32 |= r0:32
+
+                    // y_base = (cell_h * 7) / 9
+                    t0:32 = 7
+                    r0:32 = s_h:32
+                    r0:32 *= t0:32
+                    a3:32 = 9
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    s_idx:32 = r0:32                // y_base
+
+                    // Dot 0: center = cell_w / 6
+                    r0:32 = s_w:32
+                    a3:32 = 6
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    t0:32 = s_aux:32
+                    t0:32 &= 0xFFFF                 // dw
+                    a3:32 = t0:32
+                    a3:32 >>= 1
+                    r0:32 -= a3:32                  // x0
+                    a3:32 = r0:32
+                    a3:32 += t0:32                  // x1
+                    a3:32 <<= 16
+                    r0:32 &= 0xFFFF
+                    a3:32 |= r0:32
+                    r0:32 = s_aux:32
+                    r0:32 >>= 16                    // dh
+                    a4:32 = s_idx:32                // y1 = y_base
+                    t0:32 = s_idx:32
+                    t0:32 -= r0:32                  // y0 = y_base - dh
+                    a4:32 <<= 16
+                    t0:32 &= 0xFFFF
+                    a4:32 |= t0:32
+                    a0 = s_buf
+                    a1:32 = s_w:32
+                    a2:32 = s_h:32
+                    a5:32 = 255
+                    invoke font_fill_rect
+
+                    // Dot 1: center = cell_w / 2
+                    r0:32 = s_w:32
+                    r0:32 >>= 1
+                    t0:32 = s_aux:32
+                    t0:32 &= 0xFFFF
+                    a3:32 = t0:32
+                    a3:32 >>= 1
+                    r0:32 -= a3:32
+                    a3:32 = r0:32
+                    a3:32 += t0:32
+                    a3:32 <<= 16
+                    r0:32 &= 0xFFFF
+                    a3:32 |= r0:32
+                    r0:32 = s_aux:32
+                    r0:32 >>= 16
+                    a4:32 = s_idx:32
+                    t0:32 = s_idx:32
+                    t0:32 -= r0:32
+                    a4:32 <<= 16
+                    t0:32 &= 0xFFFF
+                    a4:32 |= t0:32
+                    a0 = s_buf
+                    a1:32 = s_w:32
+                    a2:32 = s_h:32
+                    a5:32 = 255
+                    invoke font_fill_rect
+
+                    // Dot 2: center = cell_w - 1 - cell_w / 6
+                    r0:32 = s_w:32
+                    a3:32 = 6
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    a3:32 = s_w:32
+                    a3:32 -= 1
+                    a3:32 -= r0:32
+                    r0:32 = a3:32
+                    t0:32 = s_aux:32
+                    t0:32 &= 0xFFFF
+                    a3:32 = t0:32
+                    a3:32 >>= 1
+                    r0:32 -= a3:32
+                    a3:32 = r0:32
+                    a3:32 += t0:32
+                    a3:32 <<= 16
+                    r0:32 &= 0xFFFF
+                    a3:32 |= r0:32
+                    r0:32 = s_aux:32
+                    r0:32 >>= 16
+                    a4:32 = s_idx:32
+                    t0:32 = s_idx:32
+                    t0:32 -= r0:32
+                    a4:32 <<= 16
+                    t0:32 &= 0xFFFF
+                    a4:32 |= t0:32
+                    a0 = s_buf
+                    a1:32 = s_w:32
+                    a2:32 = s_h:32
+                    a5:32 = 255
+                    invoke font_fill_rect
+                    r0:32 = 1
+
+                // ============================================================
+                // 12. Diamonds: ◆ (U+25C6), ◇ (U+25C7)
+                // ============================================================
+                elseif t0:32 == 12 then
+                    // s_aux = (t << 16) | r
+                    r0:32 = s_w:32
+                    a3:32 = 9
+                    if_arch aarch64
+                        udiv @r0:32, @r0:32, @a3:32
+                    elseif_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    end
+                    if r0:32 == 0 then
+                        r0:32 = 1
+                    end
+                    r0:32 <<= 16
+                    s_aux:32 = r0:32
+                    t0:32 = 3
+                    r0:32 = s_w:32
+                    r0:32 *= t0:32
+                    r0:32 >>= 3
+                    if r0:32 <s 2 then
+                        r0:32 = 2
+                    end
+                    s_aux:32 |= r0:32
+
+                    s_idx:32 = s_aux:32
+                    s_idx:32 &= 0xFFFF
+                    s_idx:32 = -s_idx:32            // dy = -r
+                    r0:32 = s_aux:32
+                    r0:32 &= 0xFFFF                 // r
+                    while s_idx:32 <=s r0:32 do
+                        t0:32 = s_idx:32
+                        if t0:32 <s 0 then
+                            t0:32 = -t0:32
+                        end
+                        r0:32 -= t0:32              // span = r - |dy| >= 0
+                        a3:32 = s_w:32
+                        a3:32 >>= 1                 // cx
+                        a4:32 = s_h:32
+                        a4:32 >>= 1
+                        a4:32 += s_idx:32           // y = cy + dy
+
+                        t1:32 = 0x25C7
+                        if s_cp:32 == t1:32 then
+                            // Hollow ◇: left edge [cx - span, cx - span + t)
+                            t0:32 = s_aux:32
+                            t0:32 >>= 16            // t
+                            a3:32 -= r0:32          // x0 = cx - span
+                            r0:32 = a3:32
+                            r0:32 += t0:32          // x1 = x0 + t
+                            r0:32 <<= 16
+                            a3:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            r0:32 = a4:32
+                            r0:32 += 1
+                            r0:32 <<= 16
+                            a4:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            // Hollow ◇: right edge [cx + span + 1 - t, cx + span + 1)
+                            r0:32 = s_aux:32
+                            r0:32 &= 0xFFFF         // r
+                            t0:32 = s_idx:32
+                            if t0:32 <s 0 then
+                                t0:32 = -t0:32
+                            end
+                            r0:32 -= t0:32          // span
+                            a3:32 = s_w:32
+                            a3:32 >>= 1
+                            a3:32 += r0:32
+                            a3:32 += 1              // x1 = cx + span + 1
+                            t0:32 = s_aux:32
+                            t0:32 >>= 16            // t
+                            r0:32 = a3:32
+                            r0:32 -= t0:32          // x0 = x1 - t
+                            a3:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a3:32 |= r0:32
+                            a4:32 = s_h:32
+                            a4:32 >>= 1
+                            a4:32 += s_idx:32
+                            r0:32 = a4:32
+                            r0:32 += 1
+                            r0:32 <<= 16
+                            a4:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        else
+                            // Filled ◆: [cx - span, cx + span + 1)
+                            t0:32 = a3:32
+                            t0:32 -= r0:32          // x0
+                            a3:32 += r0:32
+                            a3:32 += 1              // x1
+                            a3:32 <<= 16
+                            t0:32 &= 0xFFFF
+                            a3:32 |= t0:32
+                            r0:32 = a4:32
+                            r0:32 += 1
+                            r0:32 <<= 16
+                            a4:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                        end
+                        s_idx:32 += 1
+                        r0:32 = s_aux:32
+                        r0:32 &= 0xFFFF
+                    end
+                    r0:32 = 1
+
+                // ============================================================
+                // 13. Triangles: ▶ (25B6), ▸ (25B8), ▼ (25BC), ▾ (25BE)
+                // ============================================================
+                elseif t0:32 == 13 then
+                    t0:32 = 0x25BC
+                    t1:32 = 0x25BE
+                    if s_cp:32 == t0:32 then
+                        a3:32 = 1                   // down
+                    elseif s_cp:32 == t1:32 then
+                        a3:32 = 1                   // down
+                    else
+                        a3:32 = 0                   // right
+                    end
+
+                    if a3:32 == 0 then
+                        // ---- Right triangles ▶ (25B6) / ▸ (25B8) ----
+                        t0:32 = 0x25B8
+                        if s_cp:32 == t0:32 then
+                            // Small ▸: rh = max(2, cell_h / 6), x0 = max(1, cell_w / 4)
+                            t1:32 = s_w:32
+                            t1:32 >>= 2
+                            if t1:32 == 0 then
+                                t1:32 = 1
+                            end
+                            t1:32 <<= 16
+                            r0:32 = s_h:32
+                            t0:32 = 6
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @t0:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @t0:32
+                            end
+                            a3:32 = r0:32
+                            r0:32 = t1:32
+                            if a3:32 <s 2 then
+                                a3:32 = 2
+                            end
+                        else
+                            // Large ▶: rh = max(2, cell_h / 4), x0 = max(1, cell_w / 6)
+                            r0:32 = s_w:32
+                            a3:32 = 6
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @a3:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @a3:32
+                            end
+                            if r0:32 == 0 then
+                                r0:32 = 1
+                            end
+                            r0:32 <<= 16
+                            a3:32 = s_h:32
+                            a3:32 >>= 2
+                            if a3:32 <s 2 then
+                                a3:32 = 2
+                            end
+                        end
+                        r0:32 |= a3:32
+                        s_aux:32 = r0:32            // (x0 << 16) | rh
+
+                        s_idx:32 = s_aux:32
+                        s_idx:32 &= 0xFFFF
+                        s_idx:32 = -s_idx:32        // dy = -rh
+                        a3:32 = s_aux:32
+                        a3:32 &= 0xFFFF             // rh >= 2
+                        while s_idx:32 <=s a3:32 do
+                            r0:32 = s_idx:32
+                            if r0:32 <s 0 then
+                                r0:32 = -r0:32
+                            end
+                            t1:32 = a3:32
+                            t1:32 -= r0:32          // d = rh - |dy| >= 0
+                            t0:32 = s_aux:32
+                            t0:32 >>= 16            // x0
+                            r0:32 = s_w:32
+                            r0:32 -= 1
+                            r0:32 -= t0:32
+                            r0:32 -= t0:32          // w_span = cell_w - 1 - 2*x0
+                            if r0:32 <s 0 then
+                                r0:32 = 0
+                            end
+                            r0:32 *= t1:32          // d * w_span
+                            t1:32 = a3:32
+                            t1:32 >>= 1
+                            r0:32 += t1:32
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @a3:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @a3:32
+                            end                     // span
+                            a3:32 = t0:32
+                            a3:32 += r0:32
+                            a3:32 += 1              // x1 = x0 + span + 1
+                            a3:32 <<= 16
+                            t0:32 &= 0xFFFF
+                            a3:32 |= t0:32
+                            r0:32 = s_h:32
+                            r0:32 >>= 1
+                            r0:32 += s_idx:32       // y = cy + dy
+                            a4:32 = r0:32
+                            a4:32 += 1
+                            a4:32 <<= 16
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+                            s_idx:32 += 1
+                            a3:32 = s_aux:32
+                            a3:32 &= 0xFFFF
+                        end
+                    else
+                        // ---- Down triangles ▼ (25BC) / ▾ (25BE) ----
+                        t0:32 = 0x25BE
+                        if s_cp:32 == t0:32 then
+                            // Small ▾: rw = max(2, cell_w / 4), rh = max(2, cell_h / 7)
+                            r0:32 = s_h:32
+                            a3:32 = 7
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @a3:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @a3:32
+                            end
+                            if r0:32 <s 2 then
+                                r0:32 = 2
+                            end
+                            s_aux:32 = r0:32
+                            r0:32 = s_w:32
+                            r0:32 >>= 2
+                            if r0:32 <s 2 then
+                                r0:32 = 2
+                            end
+                        else
+                            // Large ▼: rw = max(2, (cell_w * 3) / 8), rh = max(2, cell_h / 5)
+                            r0:32 = s_h:32
+                            a3:32 = 5
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @a3:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @a3:32
+                            end
+                            if r0:32 <s 2 then
+                                r0:32 = 2
+                            end
+                            s_aux:32 = r0:32
+                            t0:32 = 3
+                            r0:32 = s_w:32
+                            r0:32 *= t0:32
+                            r0:32 >>= 3
+                            if r0:32 <s 2 then
+                                r0:32 = 2
+                            end
+                        end
+                        r0:32 <<= 16
+                        s_aux:32 |= r0:32           // (rw << 16) | rh
+
+                        r0:32 = s_h:32
+                        r0:32 >>= 1                 // cy
+                        a3:32 = s_aux:32
+                        a3:32 &= 0xFFFF             // rh
+                        s_idx:32 = r0:32
+                        s_idx:32 -= a3:32           // y = y0 = cy - rh
+                        r0:32 += a3:32              // y1 = cy + rh
+                        while s_idx:32 <=s r0:32 do
+                            r0:32 -= s_idx:32       // rem = y1 - y >= 0
+                            a3:32 <<= 1             // h_span = 2 * rh >= 4
+                            t0:32 = s_aux:32
+                            t0:32 >>= 16            // rw
+                            r0:32 *= t0:32
+                            t0:32 = a3:32
+                            t0:32 >>= 1
+                            r0:32 += t0:32
+                            if_arch aarch64
+                                udiv @r0:32, @r0:32, @a3:32
+                            elseif_arch x86
+                                xor edx, edx
+                                div @a3:32
+                            end                     // span
+
+                            t0:32 = s_w:32
+                            t0:32 >>= 1             // cx
+                            a3:32 = t0:32
+                            a3:32 += r0:32
+                            a3:32 += 1              // x1 = cx + span + 1
+                            t0:32 -= r0:32          // x0 = cx - span
+                            a3:32 <<= 16
+                            t0:32 &= 0xFFFF
+                            a3:32 |= t0:32
+                            a4:32 = s_idx:32
+                            a4:32 += 1
+                            a4:32 <<= 16
+                            r0:32 = s_idx:32
+                            r0:32 &= 0xFFFF
+                            a4:32 |= r0:32
+                            a0 = s_buf
+                            a1:32 = s_w:32
+                            a2:32 = s_h:32
+                            a5:32 = 255
+                            invoke font_fill_rect
+
+                            s_idx:32 += 1
+                            r0:32 = s_h:32
+                            r0:32 >>= 1
+                            a3:32 = s_aux:32
+                            a3:32 &= 0xFFFF
+                            r0:32 += a3:32
+                        end
+                    end
+                    r0:32 = 1
+                else
+                    r0:32 = 0
+                end
+            end
+        end
+        ret
+    end
 
 // ============================================================================
 // Embedded Read-Only Tables
