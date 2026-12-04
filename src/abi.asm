@@ -16,6 +16,14 @@ EV_CURRENT     = 1
 ELFOSABI_NONE  = 0
 ET_EXEC        = 2
 EM_X86_64      = 62
+EM_AARCH64     = 183
+if_arch aarch64
+    ELF_MACHINE = EM_AARCH64
+elseif_arch x86
+    ELF_MACHINE = EM_X86_64
+else
+    assert 0
+end
 PT_LOAD        = 1
 PT_GNU_STACK   = 0x6474e551
 PF_X           = 1
@@ -32,7 +40,7 @@ region elf64_wx_header(entry, base, rx_size, rw_off, rw_vaddr, rw_filesz, rw_mem
     byte ELFCLASS64, ELFDATA2LSB, EV_CURRENT, ELFOSABI_NONE
     fill 8, 0
     word ET_EXEC
-    word EM_X86_64
+    word ELF_MACHINE
     dword EV_CURRENT
     qword entry
     qword ELF64_EHDR_SIZE       // e_phoff = 64
@@ -67,45 +75,86 @@ region elf64_wx_header(entry, base, rx_size, rw_off, rw_vaddr, rw_filesz, rw_mem
 end
 
 // ============================================================================
-// Linux x86-64 Syscall Numbers
+// Linux Syscall Numbers (Dual-Arch: aarch64 + x86-64)
 // ============================================================================
 
-SYS_READ            = 0
-SYS_WRITE           = 1
-SYS_CLOSE           = 3
-SYS_POLL            = 7
-SYS_LSEEK           = 8
-SYS_MMAP            = 9
-SYS_MUNMAP          = 11
-SYS_RT_SIGACTION    = 13
-SYS_RT_SIGPROCMASK  = 14
-SYS_IOCTL           = 16
-SYS_DUP2            = 33
-SYS_NANOSLEEP       = 35
-SYS_GETPID          = 39
-SYS_SOCKET          = 41
-SYS_CONNECT         = 42
-SYS_SENDMSG         = 46
-SYS_RECVMSG         = 47
-SYS_CLONE           = 56
-SYS_EXECVE          = 59
-SYS_EXIT            = 60
-SYS_WAIT4           = 61
-SYS_KILL            = 62
-SYS_FCNTL           = 72
-SYS_FTRUNCATE       = 77
-SYS_CHDIR           = 80
-SYS_SETSID          = 112
-SYS_GETDENTS64      = 217
-SYS_CLOCK_GETTIME   = 228
-SYS_EXIT_GROUP      = 231
-SYS_OPENAT          = 257
-SYS_READLINKAT      = 267
-SYS_TIMERFD_CREATE  = 283
-SYS_TIMERFD_SETTIME = 286
-SYS_SIGNALFD4       = 289
-SYS_PIPE2           = 293
-SYS_MEMFD_CREATE    = 319
+if_arch aarch64
+    SYS_DUP3            = 24
+    SYS_FCNTL           = 25
+    SYS_IOCTL           = 29
+    SYS_FTRUNCATE       = 46
+    SYS_CHDIR           = 49
+    SYS_OPENAT          = 56
+    SYS_CLOSE           = 57
+    SYS_PIPE2           = 59
+    SYS_GETDENTS64      = 61
+    SYS_LSEEK           = 62
+    SYS_READ            = 63
+    SYS_WRITE           = 64
+    SYS_PPOLL           = 73
+    SYS_SIGNALFD4       = 74
+    SYS_READLINKAT      = 78
+    SYS_TIMERFD_CREATE  = 85
+    SYS_TIMERFD_SETTIME = 86
+    SYS_EXIT            = 93
+    SYS_EXIT_GROUP      = 94
+    SYS_NANOSLEEP       = 101
+    SYS_CLOCK_GETTIME   = 113
+    SYS_KILL            = 129
+    SYS_RT_SIGACTION    = 134
+    SYS_RT_SIGPROCMASK  = 135
+    SYS_SETSID          = 157
+    SYS_GETPID          = 172
+    SYS_SOCKET          = 198
+    SYS_CONNECT         = 203
+    SYS_SENDMSG         = 211
+    SYS_RECVMSG         = 212
+    SYS_MUNMAP          = 215
+    SYS_CLONE           = 220
+    SYS_EXECVE          = 221
+    SYS_MMAP            = 222
+    SYS_WAIT4           = 260
+    SYS_MEMFD_CREATE    = 279
+elseif_arch x86
+    SYS_READ            = 0
+    SYS_WRITE           = 1
+    SYS_CLOSE           = 3
+    SYS_POLL            = 7
+    SYS_LSEEK           = 8
+    SYS_MMAP            = 9
+    SYS_MUNMAP          = 11
+    SYS_RT_SIGACTION    = 13
+    SYS_RT_SIGPROCMASK  = 14
+    SYS_IOCTL           = 16
+    SYS_DUP2            = 33
+    SYS_NANOSLEEP       = 35
+    SYS_GETPID          = 39
+    SYS_SOCKET          = 41
+    SYS_CONNECT         = 42
+    SYS_SENDMSG         = 46
+    SYS_RECVMSG         = 47
+    SYS_CLONE           = 56
+    SYS_EXECVE          = 59
+    SYS_EXIT            = 60
+    SYS_WAIT4           = 61
+    SYS_KILL            = 62
+    SYS_FCNTL           = 72
+    SYS_FTRUNCATE       = 77
+    SYS_CHDIR           = 80
+    SYS_SETSID          = 112
+    SYS_GETDENTS64      = 217
+    SYS_CLOCK_GETTIME   = 228
+    SYS_EXIT_GROUP      = 231
+    SYS_OPENAT          = 257
+    SYS_READLINKAT      = 267
+    SYS_TIMERFD_CREATE  = 283
+    SYS_TIMERFD_SETTIME = 286
+    SYS_SIGNALFD4       = 289
+    SYS_PIPE2           = 293
+    SYS_MEMFD_CREATE    = 319
+else
+    assert 0
+end
 
 // ============================================================================
 // Linux File, Signal, Socket, Poll, Timer & PTY Constants
@@ -123,7 +172,13 @@ O_CREAT    = 0x40
 O_NOCTTY   = 0x100
 O_TRUNC    = 0x200
 O_NONBLOCK = 0x800
-O_DIRECTORY = 0x10000
+if_arch aarch64
+    O_DIRECTORY = 0x4000
+elseif_arch x86
+    O_DIRECTORY = 0x10000
+else
+    assert 0
+end
 O_CLOEXEC  = 0x80000
 
 SEEK_SET = 0
