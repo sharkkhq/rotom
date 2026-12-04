@@ -20,6 +20,8 @@ X11_REQ_DESTROY_WINDOW  = 4
 X11_REQ_MAP_WINDOW      = 8
 X11_REQ_INTERN_ATOM     = 16
 X11_REQ_CHANGE_PROPERTY = 18
+X11_REQ_SEND_EVENT      = 25
+X11_REQ_UNGRAB_POINTER  = 27
 X11_REQ_CREATE_GC       = 55
 X11_REQ_FREE_GC         = 60
 X11_REQ_PUT_IMAGE       = 72
@@ -43,8 +45,27 @@ X11_EV_BUTTON_PRESS_MASK     = 1 << 2
 X11_EV_BUTTON_RELEASE_MASK   = 1 << 3
 X11_EV_POINTER_MOTION_MASK   = 1 << 6
 X11_EV_EXPOSURE_MASK         = 1 << 15
-X11_EV_STRUCTURE_NOTIFY_MASK = 1 << 17
-X11_EV_FOCUS_CHANGE_MASK     = 1 << 21
+X11_EV_STRUCTURE_NOTIFY_MASK      = 1 << 17
+X11_EV_SUBSTRUCTURE_NOTIFY_MASK   = 1 << 19
+X11_EV_SUBSTRUCTURE_REDIRECT_MASK = 1 << 20
+X11_EV_FOCUS_CHANGE_MASK          = 1 << 21
+
+X11_ROOT_SEND_MASK = X11_EV_SUBSTRUCTURE_NOTIFY_MASK | X11_EV_SUBSTRUCTURE_REDIRECT_MASK
+assert X11_ROOT_SEND_MASK == 0x00180000
+
+X11_MOVERESIZE_SIZE_TOPLEFT     = 0
+X11_MOVERESIZE_SIZE_TOP         = 1
+X11_MOVERESIZE_SIZE_TOPRIGHT    = 2
+X11_MOVERESIZE_SIZE_RIGHT       = 3
+X11_MOVERESIZE_SIZE_BOTTOMRIGHT = 4
+X11_MOVERESIZE_SIZE_BOTTOM      = 5
+X11_MOVERESIZE_SIZE_BOTTOMLEFT  = 6
+X11_MOVERESIZE_SIZE_LEFT        = 7
+X11_MOVERESIZE_MOVE             = 8
+
+X11_NET_WM_STATE_TOGGLE   = 2
+X11_ICONIC_STATE          = 3
+X11_MWM_HINTS_DECORATIONS = 2
 
 X11_EVENT_MASK = X11_EV_KEY_PRESS_MASK | X11_EV_KEY_RELEASE_MASK | X11_EV_BUTTON_PRESS_MASK | X11_EV_BUTTON_RELEASE_MASK | X11_EV_POINTER_MOTION_MASK | X11_EV_EXPOSURE_MASK | X11_EV_STRUCTURE_NOTIFY_MASK | X11_EV_FOCUS_CHANGE_MASK
 assert X11_EVENT_MASK == 0x0022804F
@@ -86,7 +107,7 @@ X11_EV_RING_MASK         = 63
 X11_EV_RING_BYTES        = X11_EV_RING_CAP * abi.InputEvent.SIZE
 
 // ============================================================================
-// X11Display State Struct (4224 bytes, caller-owned, zero globals)
+// X11Display State Struct (4272 bytes, caller-owned, zero globals)
 // ============================================================================
 
 struct X11Display
@@ -119,8 +140,18 @@ struct X11Display
     _pad1:       u8[8]                  // +120..127 align ev_ring to 16 bytes
     ev_ring:     u8[X11_EV_RING_BYTES]  // +128..2175 64 x 32-byte InputEvent FIFO
     km_syms:     u32[512]               // +2176..4223 [kc*2 + 0/1] normal/shift Rotom xkb_sym
+    win_state:   u32                    // +4224 abi.WIN_STATE_* bitmask
+    last_root_x: i32                    // +4228 latched from ButtonPress i16 ev[20]
+    last_root_y: i32                    // +4232 latched from ButtonPress i16 ev[22]
+    atom_motif:        u32              // +4236 _MOTIF_WM_HINTS atom
+    atom_moveresize:   u32              // +4240 _NET_WM_MOVERESIZE atom
+    atom_change_state: u32              // +4244 WM_CHANGE_STATE atom
+    atom_net_state:    u32              // +4248 _NET_WM_STATE atom
+    atom_max_vert:     u32              // +4252 _NET_WM_STATE_MAXIMIZED_VERT atom
+    atom_max_horz:     u32              // +4256 _NET_WM_STATE_MAXIMIZED_HORZ atom
+    _csd_pad:          u8[12]           // +4260..4271 pad to 16-byte alignment
 end
-assert X11Display.SIZE == 4224
+assert X11Display.SIZE == 4272
 assert X11Display.width == 4
 assert X11Display.height == 8
 assert X11Display.has_alpha == 12
@@ -232,6 +263,22 @@ contract x11_close
     outputs   none
     clobbers  rax, rcx, rdi, r11, flags
     stack_max 32
+    stack_net 0
+end
+
+contract x11_win_state
+    inputs    rdi
+    outputs   rax
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract x11_window_op
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 128
     stack_net 0
 end
 
@@ -1389,9 +1436,9 @@ x11_open:
         mov edx, 26
         call x11_intern_atom
         test r12d, r12d
-        jz .do_map
+        jz .do_csd
         test eax, eax
-        jz .do_map
+        jz .do_csd
         mov byte [rsp + frame.tx + 0], X11_REQ_CHANGE_PROPERTY
         mov byte [rsp + frame.tx + 1], X11_PROP_MODE_REPLACE
         mov word [rsp + frame.tx + 2], 7
@@ -1410,6 +1457,81 @@ x11_open:
         call linux.sys_write_all
         test rax, rax
         jl .fail_close
+
+    .do_csd:
+        // 9b. Intern EWMH window-operation atoms
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rel .s_net_moveresize]
+        mov edx, 18
+        call x11_intern_atom
+        mov [rbx + X11Display.atom_moveresize], eax
+
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rel .s_wm_change_state]
+        mov edx, 15
+        call x11_intern_atom
+        mov [rbx + X11Display.atom_change_state], eax
+
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rel .s_net_state]
+        mov edx, 13
+        call x11_intern_atom
+        mov [rbx + X11Display.atom_net_state], eax
+
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rel .s_net_max_vert]
+        mov edx, 28
+        call x11_intern_atom
+        mov [rbx + X11Display.atom_max_vert], eax
+
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rel .s_net_max_horz]
+        mov edx, 28
+        call x11_intern_atom
+        mov [rbx + X11Display.atom_max_horz], eax
+
+        // Unified CSD by default; opt out via abi.DISP_OPT_SSD
+        mov rax, [rsp + frame.opts_ptr]
+        test dword [rax + abi.DisplayOpts.backend_mode], abi.DISP_OPT_SSD
+        jnz .use_ssd
+
+        mov dword [rbx + X11Display.win_state], abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
+
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rel .s_motif_hints]
+        mov edx, 15
+        call x11_intern_atom
+        mov [rbx + X11Display.atom_motif], eax
+        test eax, eax
+        jz .do_map
+
+        // ChangeProperty _MOTIF_WM_HINTS = [MWM_HINTS_DECORATIONS(2), 0, 0, 0, 0] (44B = 11 dwords)
+        mov byte [rsp + frame.tx + 0], X11_REQ_CHANGE_PROPERTY
+        mov byte [rsp + frame.tx + 1], X11_PROP_MODE_REPLACE
+        mov word [rsp + frame.tx + 2], 11
+        mov ecx, [rbx + X11Display.wid]
+        mov [rsp + frame.tx + 4], ecx
+        mov [rsp + frame.tx + 8], eax
+        mov [rsp + frame.tx + 12], eax
+        mov byte [rsp + frame.tx + 16], 32
+        mov byte [rsp + frame.tx + 17], 0
+        mov word [rsp + frame.tx + 18], 0
+        mov dword [rsp + frame.tx + 20], 5
+        mov dword [rsp + frame.tx + 24], X11_MWM_HINTS_DECORATIONS
+        mov dword [rsp + frame.tx + 28], 0
+        mov dword [rsp + frame.tx + 32], 0
+        mov dword [rsp + frame.tx + 36], 0
+        mov dword [rsp + frame.tx + 40], 0
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 44
+        call linux.sys_write_all
+        test rax, rax
+        jl .fail_close
+        jmp .do_map
+
+    .use_ssd:
+        mov dword [rbx + X11Display.win_state], abi.WIN_STATE_FOCUSED
 
     .do_map:
         // 10. Query live X11 keyboard mapping (GetKeyboardMapping) before MapWindow
@@ -1475,8 +1597,14 @@ x11_open:
 .s_wm_class_def: byte "rotom", 0
 .s_wm_proto:     byte "WM_PROTOCOLS", 0
 .s_wm_del:       byte "WM_DELETE_WINDOW", 0
-.s_net_wtype:    byte "_NET_WM_WINDOW_TYPE", 0
-.s_net_wnorm:    byte "_NET_WM_WINDOW_TYPE_NORMAL", 0
+.s_net_wtype:      byte "_NET_WM_WINDOW_TYPE", 0
+.s_net_wnorm:      byte "_NET_WM_WINDOW_TYPE_NORMAL", 0
+.s_motif_hints:    byte "_MOTIF_WM_HINTS", 0
+.s_net_moveresize: byte "_NET_WM_MOVERESIZE", 0
+.s_wm_change_state: byte "WM_CHANGE_STATE", 0
+.s_net_state:      byte "_NET_WM_STATE", 0
+.s_net_max_vert:   byte "_NET_WM_STATE_MAXIMIZED_VERT", 0
+.s_net_max_horz:   byte "_NET_WM_STATE_MAXIMIZED_HORZ", 0
 
 // x11_fd(rdi=X11Display*) -> eax=i32 (-1 if null/closed)
 x11_fd:
@@ -1651,6 +1779,10 @@ x11_pump:
         jmp .push_it
 
     .ev_btn_press:
+        movsx eax, word [rbx + X11Display.rx_ev + 20]
+        mov [rbx + X11Display.last_root_x], eax
+        movsx eax, word [rbx + X11Display.rx_ev + 22]
+        mov [rbx + X11Display.last_root_y], eax
         movzx ecx, byte [rbx + X11Display.rx_ev + 1]
         cmp ecx, 4
         je .ev_scroll_up
@@ -1710,11 +1842,13 @@ x11_pump:
         jmp .push_it
 
     .ev_focus_in:
+        or dword [rbx + X11Display.win_state], abi.WIN_STATE_FOCUSED
         mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_FOCUS
         mov dword [rsp + frame.ev + abi.InputEvent.flags], 1
         jmp .push_it
 
     .ev_focus_out:
+        and dword [rbx + X11Display.win_state], -(abi.WIN_STATE_FOCUSED + 1)
         mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_FOCUS
         mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
         jmp .push_it
@@ -2032,6 +2166,207 @@ x11_close:
         jl .done
         call linux.sys_close
         mov dword [rbx + X11Display.fd], -1
+    .done:
+    end
+    ret
+
+// x11_win_state(rdi=X11Display*) -> eax=u32 (abi.WIN_STATE_* bitmask)
+x11_win_state:
+    test rdi, rdi
+    jz .zero
+    mov eax, [rdi + X11Display.win_state]
+    ret
+.zero:
+    xor eax, eax
+    ret
+
+// x11_window_op(rdi=X11Display*, esi=op_u32, edx=arg_u32) -> rax=0 or -errno
+// Dispatches EWMH _NET_WM_MOVERESIZE, WM_CHANGE_STATE (IconicState), and _NET_WM_STATE (Maximized).
+x11_window_op:
+    frame save rbx, locals(tx: u8[56], ev: abi.InputEvent), align 16
+        test rdi, rdi
+        jz .bad
+        mov rbx, rdi
+        cmp dword [rbx + X11Display.fd], 0
+        jl .bad
+
+        cmp esi, abi.WIN_OP_START_MOVE
+        je .op_move
+        cmp esi, abi.WIN_OP_START_RESIZE
+        je .op_resize
+        cmp esi, abi.WIN_OP_MINIMIZE
+        je .op_minimize
+        cmp esi, abi.WIN_OP_TOGGLE_MAX
+        je .op_toggle_max
+        cmp esi, abi.WIN_OP_SET_CURSOR
+        je .ok
+        mov rax, -abi.ENOSYS
+        jmp .done
+
+    .op_move:
+        mov eax, [rbx + X11Display.atom_moveresize]
+        test eax, eax
+        jz .ok
+        mov r8d, X11_MOVERESIZE_MOVE
+        jmp .send_moveresize
+
+    .op_resize:
+        mov eax, [rbx + X11Display.atom_moveresize]
+        test eax, eax
+        jz .ok
+        cmp edx, abi.EDGE_TOP_LEFT
+        je .dir_tl
+        cmp edx, abi.EDGE_TOP
+        je .dir_t
+        cmp edx, abi.EDGE_TOP_RIGHT
+        je .dir_tr
+        cmp edx, abi.EDGE_RIGHT
+        je .dir_r
+        cmp edx, abi.EDGE_BOTTOM_RIGHT
+        je .dir_br
+        cmp edx, abi.EDGE_BOTTOM
+        je .dir_b
+        cmp edx, abi.EDGE_BOTTOM_LEFT
+        je .dir_bl
+        cmp edx, abi.EDGE_LEFT
+        je .dir_l
+        jmp .bad
+    .dir_tl:
+        mov r8d, X11_MOVERESIZE_SIZE_TOPLEFT
+        jmp .send_moveresize
+    .dir_t:
+        mov r8d, X11_MOVERESIZE_SIZE_TOP
+        jmp .send_moveresize
+    .dir_tr:
+        mov r8d, X11_MOVERESIZE_SIZE_TOPRIGHT
+        jmp .send_moveresize
+    .dir_r:
+        mov r8d, X11_MOVERESIZE_SIZE_RIGHT
+        jmp .send_moveresize
+    .dir_br:
+        mov r8d, X11_MOVERESIZE_SIZE_BOTTOMRIGHT
+        jmp .send_moveresize
+    .dir_b:
+        mov r8d, X11_MOVERESIZE_SIZE_BOTTOM
+        jmp .send_moveresize
+    .dir_bl:
+        mov r8d, X11_MOVERESIZE_SIZE_BOTTOMLEFT
+        jmp .send_moveresize
+    .dir_l:
+        mov r8d, X11_MOVERESIZE_SIZE_LEFT
+
+    .send_moveresize:
+        // UngrabPointer (8B at tx+0..7) so WM can acquire pointer grab
+        mov byte [rsp + frame.tx + 0], X11_REQ_UNGRAB_POINTER
+        mov byte [rsp + frame.tx + 1], 0
+        mov word [rsp + frame.tx + 2], 2
+        mov dword [rsp + frame.tx + 4], 0               // CurrentTime
+
+        // SendEvent _NET_WM_MOVERESIZE ClientMessage (44B at tx+8..51)
+        mov byte [rsp + frame.tx + 8], X11_REQ_SEND_EVENT
+        mov byte [rsp + frame.tx + 9], 0                // propagate = 0
+        mov word [rsp + frame.tx + 10], 11              // 44 / 4
+        mov ecx, [rbx + X11Display.root_win]
+        mov [rsp + frame.tx + 12], ecx
+        mov dword [rsp + frame.tx + 16], X11_ROOT_SEND_MASK
+        mov byte [rsp + frame.tx + 20], X11_EVENT_CLIENT_MESSAGE
+        mov byte [rsp + frame.tx + 21], 32              // format = 32
+        mov word [rsp + frame.tx + 22], 0
+        mov ecx, [rbx + X11Display.wid]
+        mov [rsp + frame.tx + 24], ecx
+        mov [rsp + frame.tx + 28], eax                  // atom_moveresize
+        mov ecx, [rbx + X11Display.last_root_x]
+        mov [rsp + frame.tx + 32], ecx
+        mov ecx, [rbx + X11Display.last_root_y]
+        mov [rsp + frame.tx + 36], ecx
+        mov [rsp + frame.tx + 40], r8d                  // direction (0..8)
+        mov dword [rsp + frame.tx + 44], 1              // button = 1 (left)
+        mov dword [rsp + frame.tx + 48], 1              // source = 1 (normal app)
+
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 52
+        call linux.sys_write_all
+        jmp .done
+
+    .op_minimize:
+        mov eax, [rbx + X11Display.atom_change_state]
+        test eax, eax
+        jz .ok
+        mov byte [rsp + frame.tx + 0], X11_REQ_SEND_EVENT
+        mov byte [rsp + frame.tx + 1], 0
+        mov word [rsp + frame.tx + 2], 11
+        mov ecx, [rbx + X11Display.root_win]
+        mov [rsp + frame.tx + 4], ecx
+        mov dword [rsp + frame.tx + 8], X11_ROOT_SEND_MASK
+        mov byte [rsp + frame.tx + 12], X11_EVENT_CLIENT_MESSAGE
+        mov byte [rsp + frame.tx + 13], 32
+        mov word [rsp + frame.tx + 14], 0
+        mov ecx, [rbx + X11Display.wid]
+        mov [rsp + frame.tx + 16], ecx
+        mov [rsp + frame.tx + 20], eax                  // atom_change_state
+        mov dword [rsp + frame.tx + 24], X11_ICONIC_STATE
+        mov dword [rsp + frame.tx + 28], 0
+        mov dword [rsp + frame.tx + 32], 0
+        mov dword [rsp + frame.tx + 36], 0
+        mov dword [rsp + frame.tx + 40], 0
+
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 44
+        call linux.sys_write_all
+        jmp .done
+
+    .op_toggle_max:
+        mov eax, [rbx + X11Display.atom_net_state]
+        test eax, eax
+        jz .ok
+        mov byte [rsp + frame.tx + 0], X11_REQ_SEND_EVENT
+        mov byte [rsp + frame.tx + 1], 0
+        mov word [rsp + frame.tx + 2], 11
+        mov ecx, [rbx + X11Display.root_win]
+        mov [rsp + frame.tx + 4], ecx
+        mov dword [rsp + frame.tx + 8], X11_ROOT_SEND_MASK
+        mov byte [rsp + frame.tx + 12], X11_EVENT_CLIENT_MESSAGE
+        mov byte [rsp + frame.tx + 13], 32
+        mov word [rsp + frame.tx + 14], 0
+        mov ecx, [rbx + X11Display.wid]
+        mov [rsp + frame.tx + 16], ecx
+        mov [rsp + frame.tx + 20], eax                  // atom_net_state
+        mov dword [rsp + frame.tx + 24], X11_NET_WM_STATE_TOGGLE
+        mov ecx, [rbx + X11Display.atom_max_vert]
+        mov [rsp + frame.tx + 28], ecx
+        mov ecx, [rbx + X11Display.atom_max_horz]
+        mov [rsp + frame.tx + 32], ecx
+        mov dword [rsp + frame.tx + 36], 1              // source = 1 (normal app)
+        mov dword [rsp + frame.tx + 40], 0
+
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 44
+        call linux.sys_write_all
+        test rax, rax
+        jl .done
+
+        mov eax, [rbx + X11Display.win_state]
+        xor eax, abi.WIN_STATE_MAXIMIZED
+        mov [rbx + X11Display.win_state], eax
+
+        mov qword [rsp + frame.ev + 0], 0
+        mov qword [rsp + frame.ev + 8], 0
+        mov qword [rsp + frame.ev + 16], 0
+        mov qword [rsp + frame.ev + 24], 0
+        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_STATE
+        mov [rsp + frame.ev + abi.InputEvent.flags], eax
+        mov rdi, rbx
+        lea rsi, [rsp + frame.ev]
+        call x11_push_ev
+
+    .ok:
+        xor eax, eax
+        jmp .done
+    .bad:
+        mov rax, -abi.EINVAL
     .done:
     end
     ret

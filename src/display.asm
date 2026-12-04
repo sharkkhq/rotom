@@ -1,6 +1,7 @@
-// src/display.asm — Layer 3: Unified Wayland + X11 Display Dispatcher
+// src/display.asm — Layer 3: Unified Cross-Platform Display Dispatcher
 // Dependencies: Layer 0 (abi.asm), Layer 2 (wayland.asm, x11.asm)
 // Auto-selects native Wayland first and falls back cleanly to X11, or honors forced mode.
+// Prepared with clean platform dispatch slots for future Win32/DWM and macOS/Cocoa backends.
 
 bits 64
 
@@ -9,15 +10,16 @@ import "wayland.asm" as wl
 import "x11.asm" as x11
 
 // Unified caller-owned display handle (embeds WlDisplay or X11Display union storage)
-// Note: WlDisplay.SIZE (21768) > X11Display.SIZE (2176)
+// Note: WlDisplay.SIZE (21792) > X11Display.SIZE (4272) -> Display.SIZE == 21808
 struct Display
     backend:   u32                   // +0   DISP_WAYLAND (1) or DISP_X11 (2), 0 if closed
     width:     u32                   // +4   current width in pixels
     height:    u32                   // +8   current height in pixels
     has_alpha: u32                   // +12  1 if transparent ARGB active, else 0
-    storage:   u8[wl.WlDisplay.SIZE] // +16..21783
+    storage:   u8[wl.WlDisplay.SIZE] // +16..21807
 end
 assert Display.SIZE == 16 + wl.WlDisplay.SIZE
+assert Display.SIZE == 21808
 assert Display.storage == 16
 assert wl.WlDisplay.SIZE >= x11.X11Display.SIZE
 
@@ -89,6 +91,22 @@ contract disp_close
     stack_net 0
 end
 
+contract disp_win_state
+    inputs    rdi
+    outputs   rax
+    clobbers  rdi, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract disp_window_op
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 288
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -108,10 +126,15 @@ disp_open:
         mov dword [rbx + Display.has_alpha], 0
 
         mov eax, [r13 + abi.DisplayOpts.backend_mode]
+        and eax, abi.DISP_BACKEND_MASK
+        cmp eax, abi.DISP_WIN32
+        je .unimpl_platform             // Future Windows Win32/DWM CSD backend entry point
+        cmp eax, abi.DISP_MACOS
+        je .unimpl_platform             // Future macOS Cocoa/NSWindow CSD backend entry point
         cmp eax, abi.DISP_X11
         je .try_x11
 
-        // DISP_AUTO or DISP_WAYLAND: try Wayland first
+        // DISP_AUTO or DISP_WAYLAND: try Wayland first (opts.backend_mode preserves DISP_OPT_SSD)
         lea rdi, [rbx + Display.storage]
         mov rsi, r12
         mov rdx, r13
@@ -120,7 +143,9 @@ disp_open:
         jz .wl_ok
 
         // If forced Wayland, return its exact error
-        cmp dword [r13 + abi.DisplayOpts.backend_mode], abi.DISP_WAYLAND
+        mov ecx, [r13 + abi.DisplayOpts.backend_mode]
+        and ecx, abi.DISP_BACKEND_MASK
+        cmp ecx, abi.DISP_WAYLAND
         je .done
 
     .try_x11:
@@ -149,6 +174,11 @@ disp_open:
         mov [rbx + Display.height], eax
         mov dword [rbx + Display.has_alpha], 1
         xor eax, eax
+        jmp .done
+
+    .unimpl_platform:
+        // Win32/DWM (DISP_WIN32) and macOS/Cocoa (DISP_MACOS) dispatch slots
+        mov rax, -abi.ENOSYS
 
     .done:
     end
@@ -296,5 +326,37 @@ disp_close:
     .done:
     end
     ret
+
+// disp_win_state(rdi=Display*) -> eax=abi.WIN_STATE_* (0 if closed/unimplemented)
+disp_win_state:
+    mov eax, [rdi + Display.backend]
+    cmp eax, abi.DISP_WAYLAND
+    je .wl
+    cmp eax, abi.DISP_X11
+    je .x11
+    xor eax, eax
+    ret
+.wl:
+    add rdi, Display.storage
+    jmp wl.wl_win_state
+.x11:
+    add rdi, Display.storage
+    jmp x11.x11_win_state
+
+// disp_window_op(rdi=Display*, esi=op_u32, edx=arg_u32) -> rax=0 or -errno
+disp_window_op:
+    mov eax, [rdi + Display.backend]
+    cmp eax, abi.DISP_WAYLAND
+    je .wl
+    cmp eax, abi.DISP_X11
+    je .x11
+    mov rax, -abi.ENOSYS
+    ret
+.wl:
+    add rdi, Display.storage
+    jmp wl.wl_window_op
+.x11:
+    add rdi, Display.storage
+    jmp x11.x11_window_op
 
 end

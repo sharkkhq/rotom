@@ -81,10 +81,14 @@ struct AppState
     rep_sym:       u32
     rep_rate:      u32
     rep_delay_ms:  u32
-    rr_cursor:     u32
-    last_blink_ms: u64
-    read_buf:      u8[APP_READ_BUF_CAP]
-    panes:         PaneSlot[abi.MAX_PANES]
+    rr_cursor:           u32
+    win_state:           u32
+    hover_tl:            u32
+    last_cursor:         u32
+    last_blink_ms:       u64
+    last_title_click_ms: u64
+    read_buf:            u8[APP_READ_BUF_CAP]
+    panes:               PaneSlot[abi.MAX_PANES]
 end
 
 // ============================================================================
@@ -1083,10 +1087,14 @@ _app_handle_event:
         je .ev_close
         cmp eax, abi.EV_EXPOSE
         je .ev_expose
+        cmp eax, abi.EV_STATE
+        je .ev_state
         cmp eax, abi.EV_FOCUS
         je .ev_focus
         cmp eax, abi.EV_RESIZE
         je .ev_resize
+        cmp eax, abi.EV_POINTER_MOTION
+        je .ev_motion
         cmp eax, abi.EV_POINTER_BUTTON
         je .ev_button
         cmp eax, abi.EV_POINTER_AXIS
@@ -1104,6 +1112,17 @@ _app_handle_event:
         mov dword [rbx + AppState.need_paint], 1
         jmp .done
 
+    .ev_state:
+        mov eax, [r12 + abi.InputEvent.flags]
+        mov [rbx + AppState.win_state], eax
+        xor ecx, ecx
+        test eax, abi.WIN_STATE_FOCUSED
+        setnz cl
+        mov [rbx + AppState.focused], ecx
+        mov dword [rbx + AppState.full_repaint], 1
+        mov dword [rbx + AppState.need_paint], 1
+        jmp .done
+
     .ev_focus:
         xor eax, eax
         cmp dword [r12 + abi.InputEvent.flags], 0
@@ -1111,9 +1130,13 @@ _app_handle_event:
         mov [rbx + AppState.focused], eax
         test eax, eax
         jnz .focus_on
+        and dword [rbx + AppState.win_state], ~abi.WIN_STATE_FOCUSED
         mov rdi, rbx
         call _app_stop_repeat
+        jmp .focus_common
     .focus_on:
+        or dword [rbx + AppState.win_state], abi.WIN_STATE_FOCUSED
+    .focus_common:
         mov dword [rbx + AppState.blink_on], 1
         call linux.now_mono_ms
         mov [rbx + AppState.last_blink_ms], rax
@@ -1141,6 +1164,114 @@ _app_handle_event:
         mov dword [rbx + AppState.need_paint], 1
         jmp .done
 
+    .ev_motion:
+        // 1. Traffic-light hover zone: [8..72] x [4..32] (when CSD is active)
+        xor eax, eax
+        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
+        jz .mot_cmp_hover
+        mov ecx, [r12 + abi.InputEvent.a]
+        mov edx, [r12 + abi.InputEvent.b]
+        cmp ecx, 8
+        jl .mot_cmp_hover
+        cmp ecx, 72
+        jg .mot_cmp_hover
+        cmp edx, 4
+        jl .mot_cmp_hover
+        cmp edx, 32
+        jg .mot_cmp_hover
+        mov eax, 1
+    .mot_cmp_hover:
+        cmp eax, [rbx + AppState.hover_tl]
+        je .mot_cursor
+        mov [rbx + AppState.hover_tl], eax
+        mov dword [rbx + AppState.full_repaint], 1
+        mov dword [rbx + AppState.need_paint], 1
+
+    .mot_cursor:
+        // 2. Determine desired cursor shape: resize edge -> header bar -> terminal text
+        mov edi, [r12 + abi.InputEvent.a]
+        mov esi, [r12 + abi.InputEvent.b]
+        mov edx, [rbx + AppState.surf + abi.Surface.width]
+        mov ecx, [rbx + AppState.surf + abi.Surface.height]
+        mov r8d, [rbx + AppState.win_state]
+        call lay.layout_hit_resize_edge
+        test eax, eax
+        jz .mot_not_edge
+
+        cmp eax, abi.EDGE_TOP_LEFT
+        je .cur_nwse
+        cmp eax, abi.EDGE_BOTTOM_RIGHT
+        je .cur_nwse
+        cmp eax, abi.EDGE_TOP_RIGHT
+        je .cur_nesw
+        cmp eax, abi.EDGE_BOTTOM_LEFT
+        je .cur_nesw
+        cmp eax, abi.EDGE_LEFT
+        je .cur_ew
+        cmp eax, abi.EDGE_RIGHT
+        je .cur_ew
+        mov edx, abi.CURSOR_SHAPE_NS
+        jmp .mot_apply_cur
+    .cur_nwse:
+        mov edx, abi.CURSOR_SHAPE_NWSE
+        jmp .mot_apply_cur
+    .cur_nesw:
+        mov edx, abi.CURSOR_SHAPE_NESW
+        jmp .mot_apply_cur
+    .cur_ew:
+        mov edx, abi.CURSOR_SHAPE_EW
+        jmp .mot_apply_cur
+
+    .mot_not_edge:
+        cmp dword [r12 + abi.InputEvent.b], abi.TABBAR_H
+        jge .cur_text
+        cmp dword [rbx + AppState.test_card], 0
+        jne .cur_default
+
+        // In header bar: pointer over buttons/tabs, default over empty drag space
+        mov rdi, rbx
+        lea rsi, [rsp + frame.crect]
+        call _app_content_rect
+        lea rdi, [rbx + AppState.layout]
+        mov esi, [r12 + abi.InputEvent.a]
+        mov edx, [r12 + abi.InputEvent.b]
+        lea rcx, [rsp + frame.crect]
+        lea r8, [rsp + frame.hit_id]
+        call lay.layout_hit_test
+        cmp eax, abi.HIT_TAB_ITEM
+        je .cur_pointer
+        cmp eax, abi.HIT_TAB_CLOSE
+        je .cur_pointer
+        cmp eax, abi.HIT_TAB_NEW
+        je .cur_pointer
+        cmp eax, abi.HIT_WIN_CLOSE
+        je .cur_tl_ptr
+        cmp eax, abi.HIT_WIN_MIN
+        je .cur_tl_ptr
+        cmp eax, abi.HIT_WIN_MAX
+        je .cur_tl_ptr
+        jmp .cur_default
+    .cur_tl_ptr:
+        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
+        jz .cur_default
+    .cur_pointer:
+        mov edx, abi.CURSOR_SHAPE_POINTER
+        jmp .mot_apply_cur
+    .cur_default:
+        xor edx, edx                    // abi.CURSOR_SHAPE_DEFAULT == 0
+        jmp .mot_apply_cur
+    .cur_text:
+        mov edx, abi.CURSOR_SHAPE_TEXT
+
+    .mot_apply_cur:
+        cmp edx, [rbx + AppState.last_cursor]
+        je .done
+        mov [rbx + AppState.last_cursor], edx
+        lea rdi, [rbx + AppState.disp]
+        mov esi, abi.WIN_OP_SET_CURSOR
+        call disp.disp_window_op
+        jmp .done
+
     .ev_button:
         cmp dword [rbx + AppState.test_card], 0
         jne .done
@@ -1149,6 +1280,22 @@ _app_handle_event:
         cmp dword [r12 + abi.InputEvent.c], abi.BTN_LEFT
         jne .done
 
+        // First: check outer resize band for native drag-to-resize
+        mov edi, [r12 + abi.InputEvent.a]
+        mov esi, [r12 + abi.InputEvent.b]
+        mov edx, [rbx + AppState.surf + abi.Surface.width]
+        mov ecx, [rbx + AppState.surf + abi.Surface.height]
+        mov r8d, [rbx + AppState.win_state]
+        call lay.layout_hit_resize_edge
+        test eax, eax
+        jz .btn_hit_layout
+        lea rdi, [rbx + AppState.disp]
+        mov esi, abi.WIN_OP_START_RESIZE
+        mov edx, eax
+        call disp.disp_window_op
+        jmp .done
+
+    .btn_hit_layout:
         mov rdi, rbx
         lea rsi, [rsp + frame.crect]
         call _app_content_rect
@@ -1160,6 +1307,14 @@ _app_handle_event:
         lea r8, [rsp + frame.hit_id]
         call lay.layout_hit_test
 
+        cmp eax, abi.HIT_WIN_CLOSE
+        je .hit_win_close
+        cmp eax, abi.HIT_WIN_MIN
+        je .hit_win_min
+        cmp eax, abi.HIT_WIN_MAX
+        je .hit_win_max
+        cmp eax, abi.HIT_TITLE_DRAG
+        je .hit_title_drag
         cmp eax, abi.HIT_TAB_NEW
         je .hit_tab_new
         cmp eax, abi.HIT_TAB_ITEM
@@ -1168,6 +1323,53 @@ _app_handle_event:
         je .hit_tab_close
         cmp eax, abi.HIT_PANE
         je .hit_pane
+        jmp .done
+
+    .hit_win_close:
+        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
+        jz .done
+        mov dword [rbx + AppState.running], 0
+        jmp .done
+
+    .hit_win_min:
+        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
+        jz .done
+        lea rdi, [rbx + AppState.disp]
+        mov esi, abi.WIN_OP_MINIMIZE
+        xor edx, edx
+        call disp.disp_window_op
+        jmp .done
+
+    .hit_win_max:
+        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
+        jz .done
+        lea rdi, [rbx + AppState.disp]
+        mov esi, abi.WIN_OP_TOGGLE_MAX
+        xor edx, edx
+        call disp.disp_window_op
+        jmp .done
+
+    .hit_title_drag:
+        call linux.now_mono_ms
+        mov rcx, [rbx + AppState.last_title_click_ms]
+        test rcx, rcx
+        jz .title_single
+        mov rdx, rax
+        sub rdx, rcx
+        cmp rdx, 350
+        ja .title_single
+        mov qword [rbx + AppState.last_title_click_ms], 0
+        lea rdi, [rbx + AppState.disp]
+        mov esi, abi.WIN_OP_TOGGLE_MAX
+        xor edx, edx
+        call disp.disp_window_op
+        jmp .done
+    .title_single:
+        mov [rbx + AppState.last_title_click_ms], rax
+        lea rdi, [rbx + AppState.disp]
+        mov esi, abi.WIN_OP_START_MOVE
+        xor edx, edx
+        call disp.disp_window_op
         jmp .done
 
     .hit_tab_new:
@@ -1495,11 +1697,24 @@ _app_paint_and_present:
         jmp .present
 
     .paint_normal:
-        // 1. Tab bar
+        // 1. Unified CSD Header + Tab Bar
+        xor ecx, ecx
+        cmp dword [rbx + AppState.focused], 0
+        je .hc_csd
+        or ecx, paint.PAINT_CHROME_FOCUSED
+    .hc_csd:
+        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
+        jz .hc_hov
+        or ecx, paint.PAINT_CHROME_CSD
+    .hc_hov:
+        cmp dword [rbx + AppState.hover_tl], 0
+        je .hc_call
+        or ecx, paint.PAINT_CHROME_HOVER_TL
+    .hc_call:
         lea rdi, [rbx + AppState.surf]
         lea rsi, [rbx + AppState.layout]
         mov edx, [rbx + AppState.bg_alpha]
-        call paint.paint_tabbar
+        call paint.paint_header_bar
 
         // 2. Content rect, panes & dividers
         mov rdi, rbx
@@ -1528,7 +1743,7 @@ _app_paint_and_present:
         xor r13d, r13d
     .pane_lp:
         cmp r13d, r12d
-        jae .present
+        jae .paint_frame
         mov eax, r13d
         imul rax, rax, abi.PanePlacement.SIZE
         lea r14, [rsp + frame.placements + rax]
@@ -1592,10 +1807,29 @@ _app_paint_and_present:
         add r13d, 1
         jmp .pane_lp
 
+    .paint_frame:
+        // 4. Rounded corners + frosted-glass 1px specular rim (wraps full frame cleanly)
+        lea rdi, [rbx + AppState.surf]
+        mov esi, [rbx + AppState.bg_alpha]
+        mov edx, [rbx + AppState.win_state]
+        mov ecx, [rbx + AppState.disp + disp.Display.has_alpha]
+        call paint.paint_window_frame
+
     .present:
+        // is_opaque = 0 whenever bg_alpha < 255 OR rounded corners are active
         xor ecx, ecx
         cmp dword [rbx + AppState.bg_alpha], 255
-        setae cl
+        jb .do_present
+        cmp dword [rbx + AppState.disp + disp.Display.has_alpha], 0
+        je .is_opaque
+        mov eax, [rbx + AppState.win_state]
+        test eax, abi.WIN_STATE_CSD
+        jz .is_opaque
+        test eax, abi.WIN_STATE_TILED | abi.WIN_STATE_MAXIMIZED | abi.WIN_STATE_FULLSCREEN
+        jz .do_present
+    .is_opaque:
+        mov ecx, 1
+    .do_present:
         lea rdi, [rbx + AppState.disp]
         lea rsi, [rbx + AppState.surf]
         xor edx, edx
@@ -1624,6 +1858,7 @@ app_run:
         // Initialize scalar fields
         mov dword [rbx + AppState.sigfd], -1
         mov dword [rbx + AppState.timerfd], -1
+        mov dword [rbx + AppState.last_cursor], 0xFFFFFFFF
         mov [rbx + AppState.envp], r13
         mov rax, [r12 + AppConfig.opt_cmd]
         mov [rbx + AppState.opt_cmd], rax
@@ -1711,6 +1946,11 @@ app_run:
         call disp.disp_open
         test rax, rax
         js .cleanup
+
+        // Query initial window state (CSD, tiled/maximized, focus)
+        lea rdi, [rbx + AppState.disp]
+        call disp.disp_win_state
+        mov [rbx + AppState.win_state], eax
 
         // Query initial key repeat info
         lea rdi, [rbx + AppState.disp]

@@ -80,14 +80,41 @@ XDG_SURFACE_EV_CONFIGURE            = 0
 XDG_TOPLEVEL_REQ_DESTROY            = 0
 XDG_TOPLEVEL_REQ_SET_TITLE          = 2
 XDG_TOPLEVEL_REQ_SET_APP_ID         = 3
+XDG_TOPLEVEL_REQ_MOVE               = 5
+XDG_TOPLEVEL_REQ_RESIZE             = 6
 XDG_TOPLEVEL_REQ_SET_MIN_SIZE       = 8
+XDG_TOPLEVEL_REQ_SET_MAXIMIZED      = 9
+XDG_TOPLEVEL_REQ_UNSET_MAXIMIZED    = 10
+XDG_TOPLEVEL_REQ_SET_MINIMIZED      = 13
 XDG_TOPLEVEL_EV_CONFIGURE           = 0
 XDG_TOPLEVEL_EV_CLOSE               = 1
+
+XDG_TOPLEVEL_STATE_MAXIMIZED        = 1
+XDG_TOPLEVEL_STATE_FULLSCREEN       = 2
+XDG_TOPLEVEL_STATE_ACTIVATED        = 4
+XDG_TOPLEVEL_STATE_TILED_LEFT       = 5
+XDG_TOPLEVEL_STATE_TILED_RIGHT      = 6
+XDG_TOPLEVEL_STATE_TILED_TOP        = 7
+XDG_TOPLEVEL_STATE_TILED_BOTTOM     = 8
 
 // zxdg_decoration_manager_v1 / zxdg_toplevel_decoration_v1
 ZXDG_DECOR_MGR_REQ_GET_TOPLEVEL     = 1
 ZXDG_TOPLEVEL_DECOR_REQ_SET_MODE    = 1
+ZXDG_TOPLEVEL_DECOR_MODE_CLIENT     = 1
 ZXDG_TOPLEVEL_DECOR_MODE_SERVER     = 2
+
+// wp_cursor_shape_manager_v1 / wp_cursor_shape_device_v1
+WP_CURSOR_SHAPE_MGR_REQ_GET_POINTER = 1
+WP_CURSOR_SHAPE_DEV_REQ_DESTROY     = 0
+WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE   = 1
+
+WP_CURSOR_SHAPE_DEFAULT             = 1
+WP_CURSOR_SHAPE_TEXT                = 9
+WP_CURSOR_SHAPE_POINTER             = 10
+WP_CURSOR_SHAPE_EW_RESIZE           = 24
+WP_CURSOR_SHAPE_NESW_RESIZE         = 26
+WP_CURSOR_SHAPE_NWSE_RESIZE         = 27
+WP_CURSOR_SHAPE_NS_RESIZE           = 28
 
 // wl_seat / wl_pointer / wl_keyboard
 WL_SEAT_REQ_GET_POINTER     = 0
@@ -210,14 +237,23 @@ struct WlDisplay
     rx_buf:          u8[WL_RX_BUF_CAP] // +2224..10415
 
     // XKB keyboard state & SCM_RIGHTS fd FIFO queue
-    raw_mods:        u32            // +10416 exact depressed|latched|(locked&2)
-    xkb_group:       u32            // +10420 active XKB layout group
-    fd_q_head:       u32            // +10424 SCM_RIGHTS fd queue consumer index
-    fd_q_tail:       u32            // +10428 SCM_RIGHTS fd queue producer index
-    fd_q:            i32[WL_FD_Q_CAP] // +10432..10495 received SCM_RIGHTS fds
-    xkb_map:         xkb.XkbKeymap  // +10496..21767 compiled XKB keymap (11272B)
+    raw_mods:         u32            // +10416 exact depressed|latched|(locked&2)
+    xkb_group:        u32            // +10420 active XKB layout group
+    fd_q_head:        u32            // +10424 SCM_RIGHTS fd queue consumer index
+    fd_q_tail:        u32            // +10428 SCM_RIGHTS fd queue producer index
+    fd_q:             i32[WL_FD_Q_CAP] // +10432..10495 received SCM_RIGHTS fds
+
+    // Window state, pointer serials & wp_cursor_shape_v1
+    win_state:        u32            // +10496 abi.WIN_STATE_* bitmask
+    btn_serial:       u32            // +10500 latest wl_pointer.button serial
+    ptr_enter_serial: u32            // +10504 latest wl_pointer.enter serial
+    cshape_mgr_name:  u32            // +10508 global name for wp_cursor_shape_manager_v1
+    cshape_mgr_id:    u32            // +10512 bound wp_cursor_shape_manager_v1 id (0 if absent)
+    cshape_dev_id:    u32            // +10516 bound wp_cursor_shape_device_v1 id (0 if none)
+
+    xkb_map:          xkb.XkbKeymap  // +10520..21791 compiled XKB keymap (11272B)
 end
-assert WlDisplay.SIZE == 21768
+assert WlDisplay.SIZE == 21792
 assert WlDisplay.width == 0
 assert WlDisplay.height == 4
 assert WlDisplay.repeat_rate == 8
@@ -338,6 +374,22 @@ contract wl_close
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
     stack_max 64
+    stack_net 0
+end
+
+contract wl_win_state
+    inputs    rdi
+    outputs   rax
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract wl_window_op
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 288
     stack_net 0
 end
 
@@ -591,16 +643,26 @@ wl_dispatch_one:
         jmp .ok
 
     .chk_decor:
-        // Match "zxdg_decoration_manager_v1" (27B)
+        // Match "zxdg_decoration_manager_v1" (27B) or "wp_cursor_shape_manager_v1" (27B)
         cmp r11d, 27
         jne .ok
         lea rsi, [rel wl_s_decor]
         mov edx, 27
         call linux.mem_eq
         test rax, rax
-        jz .ok
+        jz .chk_cshape
         mov [rbx + WlDisplay.decor_name], r14d
         or dword [rbx + WlDisplay.flags], WL_F_HAS_DECOR
+        jmp .ok
+
+    .chk_cshape:
+        lea rdi, [r12 + 16]
+        lea rsi, [rel wl_s_cshape]
+        mov edx, 27
+        call linux.mem_eq
+        test rax, rax
+        jz .ok
+        mov [rbx + WlDisplay.cshape_mgr_name], r14d
         jmp .ok
 
     .chk_cb:
@@ -692,6 +754,63 @@ wl_dispatch_one:
         mov ecx, [r12 + 12]         // h (0 = keep current)
         mov [rbx + WlDisplay.pending_w], eax
         mov [rbx + WlDisplay.pending_h], ecx
+        cmp r13d, 20
+        jb .ok
+        mov edx, [r12 + 16]         // states_byte_len
+        mov eax, r13d
+        sub eax, 20                 // clamp to available payload bytes
+        cmp edx, eax
+        jbe .tl_len_ok
+        mov edx, eax
+    .tl_len_ok:
+        mov r8d, [rbx + WlDisplay.win_state]
+        mov r9d, r8d
+        and r9d, abi.WIN_STATE_CSD
+        xor ecx, ecx
+    .tl_st_lp:
+        lea eax, [ecx + 4]
+        cmp eax, edx
+        ja .tl_st_done
+        mov eax, [r12 + 20 + rcx]
+        cmp eax, XDG_TOPLEVEL_STATE_MAXIMIZED
+        jne .tl_st_fs
+        or r9d, abi.WIN_STATE_MAXIMIZED
+        jmp .tl_st_nx
+    .tl_st_fs:
+        cmp eax, XDG_TOPLEVEL_STATE_FULLSCREEN
+        jne .tl_st_act
+        or r9d, abi.WIN_STATE_FULLSCREEN
+        jmp .tl_st_nx
+    .tl_st_act:
+        cmp eax, XDG_TOPLEVEL_STATE_ACTIVATED
+        jne .tl_st_tiled
+        or r9d, abi.WIN_STATE_FOCUSED
+        jmp .tl_st_nx
+    .tl_st_tiled:
+        cmp eax, XDG_TOPLEVEL_STATE_TILED_LEFT
+        jb .tl_st_nx
+        cmp eax, XDG_TOPLEVEL_STATE_TILED_BOTTOM
+        ja .tl_st_nx
+        or r9d, abi.WIN_STATE_TILED
+    .tl_st_nx:
+        add ecx, 4
+        jmp .tl_st_lp
+    .tl_st_done:
+        cmp r9d, r8d
+        je .ok
+        mov [rbx + WlDisplay.win_state], r9d
+        test dword [rbx + WlDisplay.flags], WL_F_OPEN_DONE
+        jz .ok
+        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_STATE
+        mov [rsp + frame.ev + abi.InputEvent.flags], r9d
+        mov dword [rsp + frame.ev + abi.InputEvent.a], 0
+        mov dword [rsp + frame.ev + abi.InputEvent.b], 0
+        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
+        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
+        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
+        mov rdi, rbx
+        lea rsi, [rsp + frame.ev]
+        call wl_push_event
         jmp .ok
 
     .chk_seat_ev:
@@ -766,19 +885,51 @@ wl_dispatch_one:
         mov edx, 12
         mov ecx, -1
         call wl_send_raw
+        test rax, rax
+        jnz .done
+        mov ecx, [rbx + WlDisplay.cshape_mgr_id]
+        test ecx, ecx
+        jz .ok
+        mov eax, [rbx + WlDisplay.next_id]
+        mov [rbx + WlDisplay.cshape_dev_id], eax
+        add dword [rbx + WlDisplay.next_id], 1
+        mov [rsp + frame.tx + 0], ecx
+        mov dword [rsp + frame.tx + 4], (16 << 16) | WP_CURSOR_SHAPE_MGR_REQ_GET_POINTER
+        mov [rsp + frame.tx + 8], eax
+        mov edx, [rbx + WlDisplay.ptr_id]
+        mov [rsp + frame.tx + 12], edx
+        mov edi, [rbx + WlDisplay.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 16
+        mov ecx, -1
+        call wl_send_raw
         jmp .done
     .seat_ptr_rem:
         test dword [rbx + WlDisplay.flags], WL_F_HAS_PTR
         jz .ok
         and dword [rbx + WlDisplay.flags], ~WL_F_HAS_PTR
-        mov ecx, [rbx + WlDisplay.ptr_id]
+        mov r14d, [rbx + WlDisplay.ptr_id]
         mov dword [rbx + WlDisplay.ptr_id], 0
+        mov eax, [rbx + WlDisplay.cshape_dev_id]
+        test eax, eax
+        jz .seat_ptr_rel
+        mov dword [rbx + WlDisplay.cshape_dev_id], 0
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (8 << 16) | WP_CURSOR_SHAPE_DEV_REQ_DESTROY
+        mov edi, [rbx + WlDisplay.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 8
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .done
+    .seat_ptr_rel:
         cmp dword [rbx + WlDisplay.seat_ver], 3
         jb .ok
-        test ecx, ecx
+        test r14d, r14d
         jz .ok
         // wl_pointer.release (opcode 1, 8 bytes)
-        mov [rsp + frame.tx + 0], ecx
+        mov [rsp + frame.tx + 0], r14d
         mov dword [rsp + frame.tx + 4], (8 << 16) | 1
         mov edi, [rbx + WlDisplay.fd]
         lea rsi, [rsp + frame.tx]
@@ -904,6 +1055,7 @@ wl_dispatch_one:
     .kbd_enter:
         cmp r9d, WL_KEYBOARD_EV_ENTER
         jne .kbd_leave
+        or dword [rbx + WlDisplay.win_state], abi.WIN_STATE_FOCUSED
         mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_FOCUS
         mov dword [rsp + frame.ev + abi.InputEvent.flags], 1
         mov dword [rsp + frame.ev + abi.InputEvent.a], 0
@@ -919,18 +1071,9 @@ wl_dispatch_one:
     .kbd_leave:
         cmp r9d, WL_KEYBOARD_EV_LEAVE
         jne .kbd_mods
+        // Clear modifier state on keyboard leave; window focus is governed by xdg_toplevel ACTIVATED
         mov dword [rbx + WlDisplay.mods], 0
         mov dword [rbx + WlDisplay.raw_mods], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_FOCUS
-        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.a], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.b], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
         jmp .ok
 
     .kbd_mods:
@@ -1002,6 +1145,8 @@ wl_dispatch_one:
         jne .ptr_axis
         cmp r13d, 24
         jb .ok
+        mov eax, [r12 + 8]          // serial
+        mov [rbx + WlDisplay.btn_serial], eax
         mov r10d, [r12 + 12]        // time
         mov eax, [r12 + 16]         // Linux BTN_*
         mov ecx, [r12 + 20]         // state (0=up, 1=down)
@@ -1065,15 +1210,42 @@ wl_dispatch_one:
 
     .ptr_enter:
         test r9d, r9d
-        jnz .ok
+        jnz .ptr_leave
         cmp r13d, 24
         jb .ok
+        mov eax, [r12 + 8]          // serial
+        mov [rbx + WlDisplay.ptr_enter_serial], eax
         mov eax, [r12 + 16]
         sar eax, 8
         mov ecx, [r12 + 20]
         sar ecx, 8
         mov [rbx + WlDisplay.ptr_x], eax
         mov [rbx + WlDisplay.ptr_y], ecx
+        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_POINTER_MOTION
+        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
+        mov [rsp + frame.ev + abi.InputEvent.a], eax
+        mov [rsp + frame.ev + abi.InputEvent.b], ecx
+        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
+        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
+        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
+        mov rdi, rbx
+        lea rsi, [rsp + frame.ev]
+        call wl_push_event
+        jmp .ok
+
+    .ptr_leave:
+        cmp r9d, WL_POINTER_EV_LEAVE
+        jne .ok
+        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_POINTER_MOTION
+        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
+        mov dword [rsp + frame.ev + abi.InputEvent.a], -1
+        mov dword [rsp + frame.ev + abi.InputEvent.b], -1
+        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
+        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
+        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
+        mov rdi, rbx
+        lea rsi, [rsp + frame.ev]
+        call wl_push_event
         jmp .ok
 
     .chk_buf_rel:
@@ -1099,12 +1271,13 @@ wl_dispatch_one:
     end
     ret
 
-wl_s_comp:  byte "wl_compositor", 0
-wl_s_shm:   byte "wl_shm", 0
-wl_s_xdg:   byte "xdg_wm_base", 0
-wl_s_seat:  byte "wl_seat", 0
-wl_s_decor: byte "zxdg_decoration_manager_v1", 0
-wl_s_memfd: byte "rotom-shm", 0
+wl_s_comp:   byte "wl_compositor", 0
+wl_s_shm:    byte "wl_shm", 0
+wl_s_xdg:    byte "xdg_wm_base", 0
+wl_s_seat:   byte "wl_seat", 0
+wl_s_decor:  byte "zxdg_decoration_manager_v1", 0
+wl_s_cshape: byte "wp_cursor_shape_manager_v1", 0
+wl_s_memfd:  byte "rotom-shm", 0
 
 // Internal: wl_poll_internal(rdi=WlDisplay*, esi=timeout_ms) -> rax=0 ok / -errno
 // When timeout_ms > 0, waits with poll(POLLIN); always drains non-blockingly with MSG_DONTWAIT|MSG_CMSG_CLOEXEC
@@ -1468,7 +1641,7 @@ wl_recreate_shm:
 
 // wl_open(rdi=WlDisplay*, rsi=envp, rdx=abi.DisplayOpts*) -> rax=0 ok / -errno
 wl_open:
-    frame save rbx, r12, r13, r14, r15, locals(sa: abi.SockAddrUn, tx: u8[256], title_p: u64, appid_p: u64, bg_alpha: u32), align 16
+    frame save rbx, r12, r13, r14, r15, locals(sa: abi.SockAddrUn, tx: u8[256], title_p: u64, appid_p: u64, bg_alpha: u32, backend_mode: u32), align 16
         test rdi, rdi
         jz .bad
         test rsi, rsi
@@ -1477,6 +1650,8 @@ wl_open:
         jz .bad
         mov rbx, rdi                // WlDisplay*
         mov r13, rsi                // envp
+        mov eax, [rdx + abi.DisplayOpts.backend_mode]
+        mov [rsp + frame.backend_mode], eax
         mov r14d, [rdx + abi.DisplayOpts.width]
         test r14d, r14d
         jnz .w_ok
@@ -1507,6 +1682,12 @@ wl_open:
         mov dword [rbx + WlDisplay.next_id], WL_ID_FIRST_DYN
         mov dword [rbx + WlDisplay.last_slot], 2
         mov dword [rbx + WlDisplay.last_opaque], 0xffffffff
+        mov eax, abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
+        test dword [rsp + frame.backend_mode], abi.DISP_OPT_SSD
+        jz .init_win_state
+        mov eax, abi.WIN_STATE_FOCUSED
+    .init_win_state:
+        mov [rbx + WlDisplay.win_state], eax
 
         // 1. Socket discovery: WAYLAND_DISPLAY (+ XDG_RUNTIME_DIR if relative)
         mov rdi, r13
@@ -1695,9 +1876,9 @@ wl_open:
         test rax, rax
         jnz .fail_close
 
-        // 6. Optional zxdg_decoration_manager_v1 -> SERVER_SIDE mode (2)
+        // 6. Optional zxdg_decoration_manager_v1 -> CLIENT_SIDE (1) by default, SERVER_SIDE (2) if DISP_OPT_SSD
         test dword [rbx + WlDisplay.flags], WL_F_HAS_DECOR
-        jz .bind_seat
+        jz .bind_cshape
         mov r12d, [rbx + WlDisplay.next_id]
         add dword [rbx + WlDisplay.next_id], 1
         mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
@@ -1725,10 +1906,39 @@ wl_open:
         mov dword [rsp + frame.tx + 12], WL_ID_TOPLEVEL
         mov [rsp + frame.tx + 16], eax
         mov dword [rsp + frame.tx + 20], (12 << 16) | ZXDG_TOPLEVEL_DECOR_REQ_SET_MODE
-        mov dword [rsp + frame.tx + 24], ZXDG_TOPLEVEL_DECOR_MODE_SERVER
+        mov ecx, ZXDG_TOPLEVEL_DECOR_MODE_CLIENT
+        test dword [rbx + WlDisplay.win_state], abi.WIN_STATE_CSD
+        jnz .decor_mode_ok
+        mov ecx, ZXDG_TOPLEVEL_DECOR_MODE_SERVER
+    .decor_mode_ok:
+        mov [rsp + frame.tx + 24], ecx
         mov edi, [rbx + WlDisplay.fd]
         lea rsi, [rsp + frame.tx]
         mov edx, 28
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .fail_close
+
+    .bind_cshape:
+        // 6b. Optional wp_cursor_shape_manager_v1 bind (version 1)
+        mov eax, [rbx + WlDisplay.cshape_mgr_name]
+        test eax, eax
+        jz .bind_seat
+        mov r12d, [rbx + WlDisplay.next_id]
+        mov [rbx + WlDisplay.cshape_mgr_id], r12d
+        add dword [rbx + WlDisplay.next_id], 1
+        mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
+        mov dword [rsp + frame.tx + 4], (52 << 16) | WL_REGISTRY_REQ_BIND
+        mov [rsp + frame.tx + 8], eax
+        lea rdi, [rsp + frame.tx + 12]
+        lea rsi, [rel wl_s_cshape]
+        call wl_append_str          // 32B (12..43)
+        mov dword [rsp + frame.tx + 44], 1
+        mov [rsp + frame.tx + 48], r12d
+        mov edi, [rbx + WlDisplay.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 52
         mov ecx, -1
         call wl_send_raw
         test rax, rax
@@ -2216,5 +2426,130 @@ wl_close:
     .done:
     end
     ret
+
+// wl_win_state(rdi=WlDisplay*) -> eax=u32 (abi.WIN_STATE_* bitmask)
+wl_win_state:
+    test rdi, rdi
+    jz .zero
+    mov eax, [rdi + WlDisplay.win_state]
+    ret
+.zero:
+    xor eax, eax
+    ret
+
+// wl_window_op(rdi=WlDisplay*, esi=op_u32, edx=arg_u32) -> rax=0 or -errno
+wl_window_op:
+    frame save rbx, locals(tx: u32[8]), align 16
+        test rdi, rdi
+        jz .bad
+        mov rbx, rdi
+        cmp dword [rbx + WlDisplay.fd], 0
+        jl .bad
+
+        cmp esi, abi.WIN_OP_START_MOVE
+        je .op_move
+        cmp esi, abi.WIN_OP_START_RESIZE
+        je .op_resize
+        cmp esi, abi.WIN_OP_MINIMIZE
+        je .op_min
+        cmp esi, abi.WIN_OP_TOGGLE_MAX
+        je .op_tmax
+        cmp esi, abi.WIN_OP_SET_CURSOR
+        je .op_cursor
+        mov rax, -abi.ENOSYS
+        jmp .done
+
+    .op_move:
+        mov eax, [rbx + WlDisplay.seat_id]
+        test eax, eax
+        jz .ok
+        mov ecx, [rbx + WlDisplay.btn_serial]
+        test ecx, ecx
+        jz .ok
+        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
+        mov dword [rsp + frame.tx + 4], (16 << 16) | XDG_TOPLEVEL_REQ_MOVE
+        mov [rsp + frame.tx + 8], eax
+        mov [rsp + frame.tx + 12], ecx
+        mov edx, 16
+        jmp .send
+
+    .op_resize:
+        test edx, edx
+        jz .ok
+        mov eax, [rbx + WlDisplay.seat_id]
+        test eax, eax
+        jz .ok
+        mov ecx, [rbx + WlDisplay.btn_serial]
+        test ecx, ecx
+        jz .ok
+        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
+        mov dword [rsp + frame.tx + 4], (20 << 16) | XDG_TOPLEVEL_REQ_RESIZE
+        mov [rsp + frame.tx + 8], eax
+        mov [rsp + frame.tx + 12], ecx
+        mov [rsp + frame.tx + 16], edx
+        mov edx, 20
+        jmp .send
+
+    .op_min:
+        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
+        mov dword [rsp + frame.tx + 4], (8 << 16) | XDG_TOPLEVEL_REQ_SET_MINIMIZED
+        mov edx, 8
+        jmp .send
+
+    .op_tmax:
+        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
+        mov ecx, (8 << 16) | XDG_TOPLEVEL_REQ_SET_MAXIMIZED
+        test dword [rbx + WlDisplay.win_state], abi.WIN_STATE_MAXIMIZED
+        jz .tmax_send
+        mov ecx, (8 << 16) | XDG_TOPLEVEL_REQ_UNSET_MAXIMIZED
+    .tmax_send:
+        mov [rsp + frame.tx + 4], ecx
+        mov edx, 8
+        jmp .send
+
+    .op_cursor:
+        mov r8d, [rbx + WlDisplay.cshape_dev_id]
+        test r8d, r8d
+        jz .ok
+        mov r9d, [rbx + WlDisplay.ptr_enter_serial]
+        test r9d, r9d
+        jz .ok
+        mov eax, edx
+        cmp eax, 6
+        jbe .cs_ok
+        xor eax, eax
+    .cs_ok:
+        lea rcx, [rel .cshape_tbl]
+        movzx eax, byte [rcx + rax]
+        mov [rsp + frame.tx + 0], r8d
+        mov dword [rsp + frame.tx + 4], (16 << 16) | WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE
+        mov [rsp + frame.tx + 8], r9d
+        mov [rsp + frame.tx + 12], eax
+        mov edx, 16
+
+    .send:
+        mov edi, [rbx + WlDisplay.fd]
+        lea rsi, [rsp + frame.tx]
+        mov ecx, -1
+        call wl_send_raw
+        jmp .done
+
+    .ok:
+        xor eax, eax
+        jmp .done
+    .bad:
+        mov rax, -abi.EINVAL
+    .done:
+    end
+    ret
+
+.cshape_tbl:
+    byte WP_CURSOR_SHAPE_DEFAULT
+    byte WP_CURSOR_SHAPE_TEXT
+    byte WP_CURSOR_SHAPE_POINTER
+    byte WP_CURSOR_SHAPE_EW_RESIZE
+    byte WP_CURSOR_SHAPE_NS_RESIZE
+    byte WP_CURSOR_SHAPE_NWSE_RESIZE
+    byte WP_CURSOR_SHAPE_NESW_RESIZE
 
 end

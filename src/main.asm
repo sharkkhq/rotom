@@ -143,6 +143,13 @@ main_entry:
         test rax, rax
         jnz .set_x11
 
+        // --ssd
+        mov rdi, rbx
+        lea rsi, [opt_ssd]
+        call linux.cstr_eq
+        test rax, rax
+        jnz .set_ssd
+
         // --test-card
         mov rdi, rbx
         lea rsi, [opt_test_card]
@@ -188,12 +195,19 @@ main_entry:
         jmp .bad_usage
 
     .set_wayland:
-        mov dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_WAYLAND
+        and dword [rsp + frame.cfg + app.AppConfig.backend_mode], ~abi.DISP_BACKEND_MASK
+        or  dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_WAYLAND
         add r15, 1
         jmp .arg_lp
 
     .set_x11:
-        mov dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_X11
+        and dword [rsp + frame.cfg + app.AppConfig.backend_mode], ~abi.DISP_BACKEND_MASK
+        or  dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_X11
+        add r15, 1
+        jmp .arg_lp
+
+    .set_ssd:
+        or  dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_OPT_SSD
         add r15, 1
         jmp .arg_lp
 
@@ -331,6 +345,7 @@ opt_h:         byte "-h", 0
 opt_help:      byte "--help", 0
 opt_wayland:   byte "--wayland", 0
 opt_x11:       byte "--x11", 0
+opt_ssd:       byte "--ssd", 0
 opt_alpha:     byte "--alpha", 0
 opt_width:     byte "--width", 0
 opt_height:    byte "--height", 0
@@ -345,6 +360,7 @@ msg_usage:
     byte "Options:", 10
     byte "  --wayland          Force native Wayland backend", 10
     byte "  --x11              Force native X11 backend", 10
+    byte "  --ssd              Request server-side window decorations (disable CSD)", 10
     byte "  --alpha <0..255>   Background opacity (default: 218)", 10
     byte "  --width <px>       Initial window width (default: 1080)", 10
     byte "  --height <px>      Initial window height (default: 680)", 10
