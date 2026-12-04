@@ -1084,6 +1084,39 @@ _start:
     cmp eax, 1
     jne .fail9
 
+    // ========================================================================
+    // 9. Runtime Surface.font_atlas integration test
+    // ========================================================================
+    // Fill custom_atlas regular '!' glyph with solid 0xFF block so pixel (40, 40) is guaranteed opaque
+    lea rdi, [custom_atlas + abi.FontAtlas.regular + ('!' - 0x20) * abi.FONT_GLYPH_BYTES]
+    mov ecx, abi.FONT_GLYPH_BYTES
+.ca_fill:
+    mov byte [rdi + rcx - 1], 0xFF
+    sub ecx, 1
+    jnz .ca_fill
+    mov dword [custom_atlas + abi.FontAtlas.loaded], 1
+
+    lea rax, [custom_atlas]
+    mov qword [surf + abi.Surface.font_atlas], rax
+
+    lea rdi, [surf]
+    mov esi, 40
+    mov edx, 40
+    lea rcx, [str_bang]
+    mov r8d, 1
+    mov r9d, 0x00AABBCC
+    call paint.paint_draw_text_line
+
+    cmp dword [fb + (40 * SURF_W + 40) * 4], 0xFFAABBCC
+    jne .fail9
+    mov qword [surf + abi.Surface.font_atlas], 0
+
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
+    jne .fail9
+
     // All tests passed!
     mov edi, abi.STDOUT
     lea rsi, [msg_pass]
@@ -1137,6 +1170,7 @@ emit paint.text
 align 16
 str_tab0:     byte "shell", 0
 str_tab1:     byte "editor", 0
+str_bang:     byte "!", 0
 str_smart_title:
               byte "sky@sky-home:~/Projects/rotom", 0
 str_smart_title_end:
@@ -1159,6 +1193,7 @@ lstate1:      reserve layout.LayoutState, align=16
 scr:          reserve screen.Screen, align=16
 panes:        reserve abi.PanePlacement[abi.MAX_LEAVES_TAB], align=16
 divs:         reserve abi.Rect[abi.MAX_NODES_PER_TAB], align=16
+custom_atlas: reserve abi.FontAtlas, align=16
 fb:           reserve u32[SURF_PIXELS], align=16
 bss_end:      reserve u8[0], align=16
 end

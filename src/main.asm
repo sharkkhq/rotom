@@ -10,6 +10,8 @@ import "linux.asm" as linux
 import "unicode.asm" as unicode
 import "font.asm" as font
 import "icons.asm" as icons
+import "ttf.asm" as ttf
+import "sysfont.asm" as sysfont
 import "keys.asm" as keys
 import "layout.asm" as lay
 import "pty.asm" as pty
@@ -108,6 +110,7 @@ main_entry:
         mov qword [rsp + frame.cfg + app.AppConfig.opt_cmd], 0
         mov dword [rsp + frame.cfg + app.AppConfig.ui_style], abi.STYLE_TAHOE
         mov dword [rsp + frame.cfg + app.AppConfig._pad], 0
+        mov qword [rsp + frame.cfg + app.AppConfig.opt_font], 0
 
         // Iterate argv[1..argc-1]
         mov r15d, 1
@@ -193,6 +196,13 @@ main_entry:
         call linux.cstr_eq
         test rax, rax
         jnz .set_style
+
+        // --font <path|builtin>
+        mov rdi, rbx
+        lea rsi, [opt_font]
+        call linux.cstr_eq
+        test rax, rax
+        jnz .set_font
 
         // -e <cmd>
         mov rdi, rbx
@@ -317,6 +327,17 @@ main_entry:
         add r15, 1
         jmp .arg_lp
 
+    .set_font:
+        add r15, 1
+        cmp r15, r12
+        jge .bad_usage
+        mov rax, [r13 + r15 * 8]
+        test rax, rax
+        jz .bad_usage
+        mov [rsp + frame.cfg + app.AppConfig.opt_font], rax
+        add r15, 1
+        jmp .arg_lp
+
     .set_cmd:
         add r15, 1
         cmp r15, r12
@@ -370,6 +391,8 @@ emit linux.text
 emit unicode.text
 emit font.text
 emit icons.text
+emit ttf.text
+emit sysfont.text
 emit keys.text
 emit lay.text
 emit pty.text
@@ -397,6 +420,7 @@ opt_width:     byte "--width", 0
 opt_height:    byte "--height", 0
 opt_scale:     byte "--scale", 0
 opt_style:     byte "--style", 0
+opt_font:      byte "--font", 0
 val_tahoe:     byte "tahoe", 0
 val_classic:   byte "classic", 0
 val_minimal:   byte "minimal", 0
@@ -412,6 +436,7 @@ msg_usage:
     byte "  --x11                    Force native X11 backend", 10
     byte "  --ssd                    Request server-side window decorations (disable CSD)", 10
     byte "  --style <tahoe|classic|minimal>  UI theme style (default: tahoe; Ctrl+Shift+S cycles)", 10
+    byte "  --font <path|builtin>    TrueType font path or 'builtin' (default: system monospace font)", 10
     byte "  --alpha <0..255>         Background opacity (default: auto: 186 frosted w/ blur, 244 opaque without)", 10
     byte "  --width <px>             Initial window width (default: 1080)", 10
     byte "  --height <px>            Initial window height (default: 680)", 10

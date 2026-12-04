@@ -1732,7 +1732,8 @@ paint_draw_text_line:
         je .next_ch
 
         xor esi, esi                        // Regular weight
-        call font.font_ascii_glyph          // rax = 9x18 glyph ptr
+        mov rdx, qword [rbx + abi.Surface.font_atlas]
+        call font.font_ascii_glyph_atlas    // rax = 9x18 glyph ptr
 
         mov rdi, rbx
         mov rsi, rax
@@ -3297,7 +3298,9 @@ paint_pane:
         xor esi, esi
         test dword [rsp + frame.cur_attrs], abi.ATTR_BOLD
         setnz sil
-        call font.font_ascii_glyph          // rax = 9x18 glyph ptr
+        mov rax, qword [rsp + frame.surf]
+        mov rdx, qword [rax + abi.Surface.font_atlas]
+        call font.font_ascii_glyph_atlas    // rax = 9x18 glyph ptr
 
         cmp dword [rsp + frame.scale], 2
         je .ascii_2x

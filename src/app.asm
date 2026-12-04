@@ -14,6 +14,7 @@ import "screen.asm" as scr
 import "vt.asm" as vt
 import "display.asm" as disp
 import "paint.asm" as paint
+import "sysfont.asm" as sysfont
 
 // ============================================================================
 // Constants & Structs
@@ -38,8 +39,9 @@ struct AppConfig
     opt_cmd:      u64               // +24  NUL-terminated command string from -e <cmd>, or 0
     ui_style:     u32               // +32  STYLE_TAHOE / STYLE_CLASSIC / STYLE_MINIMAL
     _pad:         u32               // +36
+    opt_font:     u64               // +40  NUL-terminated font path or "builtin" from --font, or 0
 end
-assert AppConfig.SIZE == 40
+assert AppConfig.SIZE == 48
 assert AppConfig.backend_mode == 0
 assert AppConfig.width == 4
 assert AppConfig.height == 8
@@ -48,6 +50,7 @@ assert AppConfig.scale == 16
 assert AppConfig.test_card == 20
 assert AppConfig.opt_cmd == 24
 assert AppConfig.ui_style == 32
+assert AppConfig.opt_font == 40
 
 struct PaneSlot
     used:         u32               // +0
@@ -93,6 +96,7 @@ struct AppState
     last_blink_ms:       u64
     last_title_click_ms: u64
     read_buf:            u8[APP_READ_BUF_CAP]
+    font_atlas:          abi.FontAtlas
     panes:               PaneSlot[abi.MAX_PANES]
 end
 
@@ -1976,6 +1980,14 @@ app_run:
         mov dword [rbx + AppState.need_paint], 1
         mov dword [rbx + AppState.full_repaint], 1
         mov dword [rbx + AppState.running], 1
+
+        // 0. Discover and load system default monospace font (or --font override)
+        lea rdi, [rbx + AppState.font_atlas]
+        mov rsi, r13
+        mov rdx, [r12 + AppConfig.opt_font]
+        call sysfont.sysfont_discover_and_load
+        lea rax, [rbx + AppState.font_atlas]
+        mov [rbx + AppState.surf + abi.Surface.font_atlas], rax
 
         // 1. Ignore SIGPIPE
         lea rdi, [rsp + frame.sa]
