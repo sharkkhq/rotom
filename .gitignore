@@ -1,0 +1,10 @@
+# Build outputs
+rotom
+build/
+*.bin
+*.o
+*.lst
+*.map
+*.ppm
+*.png
+tests/bin/
