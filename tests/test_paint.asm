@@ -8,6 +8,7 @@ org 0x400000
 import "abi.asm" as abi
 import "linux.asm" as linux
 import "font.asm" as font
+import "icons.asm" as icons
 import "screen.asm" as screen
 import "layout.asm" as layout
 import "paint.asm" as paint
@@ -594,17 +595,25 @@ _start:
     cmp dword [fb + ((abi.TABBAR_H - 1) * SURF_W + 400) * 4], eax
     jne .fail6
 
-    // Traffic lights centered at (22, 20), (42, 20), (62, 20) with authentic macOS colors + hover glyphs:
+    // Traffic lights centered at (22, 20), (42, 20), (62, 20) with authentic macOS colors + AA Phosphor hover icons:
     cmp dword [fb + (20 * SURF_W + 22) * 4], 0xFF3B0B0A
     jne .fail6
     cmp dword [fb + (18 * SURF_W + 22) * 4], 0xFFFF5F57
     jne .fail6
-    cmp dword [fb + (20 * SURF_W + 42) * 4], 0xFF5A3D04
-    jne .fail6
+    // Minimize AA Phosphor icon darkens amber center (42, 20) while (42, 18) stays #FEBC2E
+    mov eax, dword [fb + (20 * SURF_W + 42) * 4]
+    shr eax, 16
+    and eax, 0xFF
+    cmp eax, 0x90
+    jae .fail6
     cmp dword [fb + (18 * SURF_W + 42) * 4], 0xFFFEBC2E
     jne .fail6
-    cmp dword [fb + (20 * SURF_W + 62) * 4], 0xFF0B4314
-    jne .fail6
+    // Maximize AA Phosphor icon darkens green center (62, 20) while (60, 18) stays #28C840
+    mov eax, dword [fb + (20 * SURF_W + 62) * 4]
+    shr eax, 8
+    and eax, 0xFF
+    cmp eax, 0x60
+    jae .fail6
     cmp dword [fb + (18 * SURF_W + 60) * 4], 0xFF28C840
     jne .fail6
 
@@ -702,6 +711,17 @@ _start:
     shr eax, 24
     cmp eax, abi.DEFAULT_BG_ALPHA
     jbe .fail6
+
+    // Toggle zoom on active split tab and verify Phosphor corners-out badge renders cleanly
+    lea rdi, [lstate]
+    call layout.layout_toggle_zoom
+    lea rdi, [surf]
+    lea rsi, [lstate]
+    mov edx, abi.DEFAULT_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
+    call paint.paint_header_bar
+    lea rdi, [lstate]
+    call layout.layout_toggle_zoom
 
     lea rdi, [fb]
     mov esi, SURF_PIXELS
@@ -1109,6 +1129,7 @@ _start:
 
 emit linux.text
 emit font.text
+emit icons.text
 emit screen.text
 emit layout.text
 emit paint.text

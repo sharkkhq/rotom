@@ -9,6 +9,7 @@ import "abi.asm" as abi
 import "linux.asm" as linux
 import "unicode.asm" as unicode
 import "font.asm" as font
+import "icons.asm" as icons
 import "keys.asm" as keys
 import "layout.asm" as lay
 import "pty.asm" as pty
@@ -368,6 +369,7 @@ _start:
 emit linux.text
 emit unicode.text
 emit font.text
+emit icons.text
 emit keys.text
 emit lay.text
 emit pty.text

@@ -8,6 +8,7 @@ bits 64
 
 import "abi.asm" as abi
 import "font.asm" as font
+import "icons.asm" as icons
 import "screen.asm" as screen
 import "layout.asm" as layout
 
@@ -50,11 +51,6 @@ COLOR_TL_MINIMAL_UNFOC   = 0x002C303D
 COLOR_TL_GLYPH_CLOSE     = 0x003B0B0A
 COLOR_TL_GLYPH_MIN       = 0x005A3D04
 COLOR_TL_GLYPH_MAX       = 0x000B4314
-
-// 5x5 traffic-light hover glyph bitmasks (bit gy*5 + gx)
-TL_GLYPH_MASK_CLOSE   = (0x11) | (0x0A << 5) | (0x04 << 10) | (0x0A << 15) | (0x11 << 20)
-TL_GLYPH_MASK_MIN     = (0x1F << 10)
-TL_GLYPH_MASK_MAX     = (0x04) | (0x04 << 5) | (0x1F << 10) | (0x04 << 15) | (0x04 << 20)
 
 // paint_header_bar chrome_flags (ecx)
 PAINT_CHROME_FOCUSED         = 1 << 0
@@ -188,11 +184,11 @@ contract _paint_draw_disc12
     stack_net 0
 end
 
-contract _paint_draw_glyph5
+contract _paint_draw_icon
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
-    stack_max 64
+    stack_max 224
     stack_net 0
 end
 
@@ -1339,62 +1335,53 @@ _paint_draw_disc12:
     ret
 
 // ----------------------------------------------------------------------------
-// Internal: _paint_draw_glyph5(rdi=abi.Surface*, esi=cx, edx=cy, ecx=mask25, r8d=rgb24)
-// Draws a crisp 5x5 opaque icon centered at (cx, cy).
+// Internal: _paint_draw_icon(rdi=abi.Surface*, esi=cx, edx=cy, ecx=icon_id_u32, r8d=rgb24)
+// Draws a vendored anti-aliased Phosphor icon centered at (cx, cy) via premultiplied src-over.
 // ----------------------------------------------------------------------------
-_paint_draw_glyph5:
-    frame save rbx, r12, r13, r14, r15, align 16
+_paint_draw_icon:
+    frame save rbx, r12, r13, r14, align 16
         test rdi, rdi
         jz .done
-        mov r9, qword [rdi + abi.Surface.pixels]
-        test r9, r9
+        mov rbx, rdi                            // Surface*
+        mov r12d, esi                           // cx
+        mov r13d, edx                           // cy
+        mov r14d, r8d                           // rgb24
+
+        mov edi, ecx
+        call icons.icons_get                    // rax = cov_ptr, edx = (h << 16) | w
+        test rax, rax
         jz .done
 
-        mov r10d, dword [rdi + abi.Surface.width]
-        mov r11d, dword [rdi + abi.Surface.height]
-        mov ebx, dword [rdi + abi.Surface.stride_bytes]
-        lea r12d, [esi - 2]                     // x0 = cx - 2
-        lea r13d, [edx - 2]                     // y0 = cy - 2
-        mov r14d, ecx                           // 25-bit mask
-        mov r15d, r8d
-        and r15d, 0x00FFFFFF
-        or r15d, 0xFF000000                     // opaque ARGB
+        mov r8d, edx
+        and r8d, 0xFFFF                         // w
+        mov r9d, edx
+        shr r9d, 16                             // h
 
-        xor edx, edx                            // gy = 0..4
-.row_lp:
-        cmp edx, 5
-        jae .done
-        xor ecx, ecx                            // gx = 0..4
-.col_lp:
-        cmp ecx, 5
-        jae .next_row
-        shr r14d, 1
-        jnc .next_col
+        // dst_x = cx - (w >> 1), dst_y = cy - (h >> 1)
+        mov ecx, r8d
+        shr ecx, 1
+        sub r12d, ecx                           // dst_x
+        mov ecx, r9d
+        shr ecx, 1
+        sub r13d, ecx                           // dst_y
 
-        lea eax, [r13d + edx]                   // py
-        test eax, eax
-        js .next_col
-        cmp eax, r11d
-        jge .next_col
+        // Pack rdx = (dst_y << 32) | (dst_x & 0xFFFFFFFF)
+        mov edx, r13d
+        shl rdx, 32
+        mov ecx, r12d
+        or rdx, rcx
 
-        lea esi, [r12d + ecx]                   // px
-        test esi, esi
-        js .next_col
-        cmp esi, r10d
-        jge .next_col
+        // Pack rcx = (h << 32) | w
+        mov ecx, r9d
+        shl rcx, 32
+        mov r9d, r8d
+        or rcx, r9
 
-        imul rax, rbx
-        shl rsi, 2
-        add rax, rsi
-        mov dword [r9 + rax], r15d
-
-.next_col:
-        add ecx, 1
-        jmp .col_lp
-
-.next_row:
-        add edx, 1
-        jmp .row_lp
+        mov rdi, rbx
+        mov rsi, rax
+        mov r8d, r14d
+        xor r9d, r9d                            // full surface clip
+        call _paint_blit_alpha
 
 .done:
     end
@@ -1984,30 +1971,30 @@ paint_header_bar:
         mov ecx, r15d
         call _paint_draw_disc12
 
-        // Hover glyphs (x / - / +) when pointer hovers over traffic-light zone
+        // Vendored Phosphor hover icons (x-bold / minus-bold / plus-bold) over traffic lights
         test dword [rsp + frame.chrome_flags], PAINT_CHROME_HOVER_TL
         jz .prep_tabs
 
         mov rdi, rbx
         mov esi, 22
         mov edx, 20
-        mov ecx, TL_GLYPH_MASK_CLOSE
+        mov ecx, icons.ICON_WIN_CLOSE
         mov r8d, COLOR_TL_GLYPH_CLOSE
-        call _paint_draw_glyph5
+        call _paint_draw_icon
 
         mov rdi, rbx
         mov esi, 42
         mov edx, 20
-        mov ecx, TL_GLYPH_MASK_MIN
+        mov ecx, icons.ICON_WIN_MIN
         mov r8d, COLOR_TL_GLYPH_MIN
-        call _paint_draw_glyph5
+        call _paint_draw_icon
 
         mov rdi, rbx
         mov esi, 62
         mov edx, 20
-        mov ecx, TL_GLYPH_MASK_MAX
+        mov ecx, icons.ICON_WIN_MAX
         mov r8d, COLOR_TL_GLYPH_MAX
-        call _paint_draw_glyph5
+        call _paint_draw_icon
 
 .prep_tabs:
         // Precompute CLASSIC active tab glass (#1C1C1E at bg_alpha)
@@ -2029,6 +2016,21 @@ paint_header_bar:
         ja .compute_tabs
 
 .draw_single_centered:
+        // If the single tab has a zoomed split pane, show subtle Phosphor corners-out badge
+        mov eax, dword [rbp + layout.LayoutState.active_tab]
+        cmp eax, abi.MAX_TABS
+        jae .single_title
+        imul rax, rax, layout.TabState.SIZE
+        cmp dword [rbp + layout.LayoutState.tabs + rax + layout.TabState.zoomed], 0
+        je .single_title
+        mov rdi, rbx
+        mov esi, 92
+        mov edx, 20
+        mov ecx, icons.ICON_ZOOM
+        mov r8d, COLOR_ACCENT
+        call _paint_draw_icon
+
+.single_title:
         mov rdi, rbp
         mov esi, dword [rbp + layout.LayoutState.active_tab]
         call layout.layout_tab_title
@@ -2325,6 +2327,31 @@ paint_header_bar:
         // Common Smart-Shortened Centered Title, Close 'x', and Separators
         // ====================================================================
 .tab_title_common:
+        // Optional Phosphor zoom badge (corners-out) on left of tab when pane is zoomed
+        mov eax, dword [r14 + abi.TabPlacement.tab_idx]
+        cmp eax, abi.MAX_TABS
+        jae .tab_title_fetch
+        imul rax, rax, layout.TabState.SIZE
+        cmp dword [rbp + layout.LayoutState.tabs + rax + layout.TabState.zoomed], 0
+        je .tab_title_fetch
+        cmp dword [rsp + frame.tw], 48
+        jl .tab_title_fetch
+
+        mov r8d, COLOR_ACCENT
+        cmp dword [rsp + frame.style], abi.STYLE_CLASSIC
+        jne .draw_tab_zoom
+        mov r8d, COLOR_ACCENT_CLASSIC
+.draw_tab_zoom:
+        mov rdi, rbx
+        mov esi, dword [rsp + frame.tx]
+        add esi, 12
+        mov edx, dword [rsp + frame.th]
+        shr edx, 1
+        add edx, dword [rsp + frame.ty]
+        mov ecx, icons.ICON_ZOOM
+        call _paint_draw_icon
+
+.tab_title_fetch:
         mov rdi, rbp
         mov esi, dword [r14 + abi.TabPlacement.tab_idx]
         call layout.layout_tab_title
@@ -2382,7 +2409,7 @@ paint_header_bar:
         call _paint_draw_smart_title
 
 .tab_close:
-        // Subtle 'x' close button at (tx + tw - 18, title_y)
+        // Vendored Phosphor 'x' close icon centered in right 22px close zone
         // In TAHOE & MINIMAL: show on active or hovered tab; in CLASSIC: always show
         mov eax, dword [rsp + frame.tw]
         cmp eax, 24
@@ -2399,24 +2426,25 @@ paint_header_bar:
         mov rdi, rbx
         mov esi, dword [rsp + frame.tx]
         add esi, eax
-        sub esi, 18
-        mov edx, dword [rsp + frame.title_y]
-        lea rcx, [str_close_x]
-        mov r8d, 1
+        sub esi, 11                         // center of 22px close zone
+        mov edx, dword [rsp + frame.th]
+        shr edx, 1
+        add edx, dword [rsp + frame.ty]     // vertical center of tab
+        mov ecx, icons.ICON_TAB_CLOSE
         test r15d, r15d
         jz .close_inact
-        mov r9d, COLOR_TAB_CLOSE_ACT
+        mov r8d, COLOR_TAB_CLOSE_ACT
         cmp dword [rsp + frame.tab_hov], 0
         je .draw_close
-        mov r9d, COLOR_TAB_CLOSE_ACT_HOV
+        mov r8d, COLOR_TAB_CLOSE_ACT_HOV
         jmp .draw_close
 .close_inact:
-        mov r9d, COLOR_TAB_CLOSE_INACT
+        mov r8d, COLOR_TAB_CLOSE_INACT
         cmp dword [rsp + frame.tab_hov], 0
         je .draw_close
-        mov r9d, COLOR_TAB_CLOSE_HOV
+        mov r8d, COLOR_TAB_CLOSE_HOV
 .draw_close:
-        call paint_draw_text_line
+        call _paint_draw_icon
 
 .tab_sep:
         // Vertical separator between adjacent inactive tabs (TAHOE & CLASSIC only)
@@ -2494,7 +2522,7 @@ paint_header_bar:
         mov r13d, COLOR_TAB_NEW_HOV_ARGB
 
 .draw_plus_cross:
-        // Pixel-centered 9x9 '+' cross at (btn.x + btn.w/2, btn.y + btn.h/2)
+        // Vendored Phosphor '+' icon centered at (btn.x + btn.w/2, btn.y + btn.h/2)
         mov r14d, dword [rsp + frame.btn_rect + abi.Rect.w]
         shr r14d, 1
         add r14d, dword [rsp + frame.btn_rect + abi.Rect.x]     // r14d = cx
@@ -2503,20 +2531,12 @@ paint_header_bar:
         add r15d, dword [rsp + frame.btn_rect + abi.Rect.y]     // r15d = cy
 
         mov rdi, rbx
-        lea esi, [r14d - 4]
-        mov edx, r15d
-        mov ecx, 9
-        mov r8d, 1
-        mov r9d, r13d
-        call paint_fill_rect
-
-        mov rdi, rbx
         mov esi, r14d
-        lea edx, [r15d - 4]
-        mov ecx, 1
-        mov r8d, 9
-        mov r9d, r13d
-        call paint_fill_rect
+        mov edx, r15d
+        mov ecx, icons.ICON_TAB_NEW
+        mov r8d, r13d
+        and r8d, 0x00FFFFFF
+        call _paint_draw_icon
 
 .done:
     end
@@ -3575,7 +3595,7 @@ paint_test_card:
         mov r14d, 32                        // swatch x
 .sw_lp:
         cmp r13d, 7
-        jae .done
+        jae .draw_icons
         lea rax, [paint_test_swatches]
         mov r9d, dword [rax + r13 * 4]
         mov rdi, rbx
@@ -3588,6 +3608,23 @@ paint_test_card:
         add r14d, 76
         add r13d, 1
         jmp .sw_lp
+
+.draw_icons:
+        // Vendored Phosphor icon set showcase at y = 148, 28px spacing
+        xor r13d, r13d
+        mov r14d, 40
+.ic_lp:
+        cmp r13d, icons.ICON_COUNT
+        jae .done
+        mov rdi, rbx
+        mov esi, r14d
+        mov edx, 148
+        mov ecx, r13d
+        mov r8d, COLOR_FG_DEFAULT
+        call _paint_draw_icon
+        add r14d, 28
+        add r13d, 1
+        jmp .ic_lp
 
 .done:
     end
@@ -3614,9 +3651,6 @@ align 16
 paint_test_swatches:
     dword 0xFFF7768E, 0xFF9ECE6A, 0xFF7AA2F7, 0xFFE0AF68
     dword 0xFFBB9AF7, 0xFF7DCFFF, 0xFFFFFFFF
-
-str_close_x:
-    byte "x", 0
 
 str_alpha_test:
     byte "ROTOM ALPHA TEST", 0
