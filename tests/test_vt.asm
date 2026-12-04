@@ -393,6 +393,39 @@ _start:
     test eax, scr.SCREEN_MODE_CURSOR_VISIBLE
     jnz .fail_6
 
+    // =========================================================================
+    // Test 7: Short 5-field colon truecolor followed by ;1 bold attribute
+    //   \x1b[0;48:2:200:100:50;1mZ  -> bg=(200,100,50) AND ATTR_BOLD set!
+    //   \x1b[0;48:2::200:100:50;1mW -> bg=(200,100,50) AND ATTR_BOLD set!
+    // =========================================================================
+    mov rdi, r12
+    call scr.screen_reset
+    mov rdi, r14
+    call vt.vt_init
+
+    mov rdi, r14
+    mov rsi, r12
+    lea rdx, [t7_seq]
+    mov rcx, t7_seq_end - t7_seq
+    call vt.vt_feed
+
+    mov rdi, r12
+    xor esi, esi
+    call scr.screen_row_ptr
+    cmp dword [rax + abi.Cell.cp], 'Z'
+    jne .fail_6
+    cmp dword [rax + abi.Cell.bg], 0x00C86432       // RGB(200,100,50)
+    jne .fail_6
+    test word [rax + abi.Cell.attrs], abi.ATTR_BOLD
+    jz .fail_6
+
+    cmp dword [rax + 16 + abi.Cell.cp], 'W'
+    jne .fail_6
+    cmp dword [rax + 16 + abi.Cell.bg], 0x00C86432  // RGB(200,100,50)
+    jne .fail_6
+    test word [rax + 16 + abi.Cell.attrs], abi.ATTR_BOLD
+    jz .fail_6
+
     // Clean up screens
     mov rdi, r12
     call scr.screen_destroy
@@ -502,6 +535,8 @@ msg_pass:         byte "PASS test_vt (streaming-equiv + SGR-RGB/ITU + UTF8/CJK +
 msg_pass_end:
 msg_fail:         byte "FAIL test_vt\n"
 msg_fail_end:
+t7_seq:           byte 0x1B, "[0;48:2:200:100:50;1mZ", 0x1B, "[0;48:2::200:100:50;1mW"
+t7_seq_end:
 
 align 0x1000
 text_end:

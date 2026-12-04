@@ -443,14 +443,23 @@ _vt_dispatch_sgr:
         jnc .ext_rgb_5field
 
 .ext_rgb_colon:
-        // 6-field ITU colon form: 38:2:<cs>:R:G:B if (i + 5 < count) && bit(i+2) set
+        // 6-field ITU colon form: 38:2:<cs>:R:G:B (or mixed 38:2::R;G;B) if (i + 5 < count)
+        // and either bit(i+4) is set (6-field pure colon) or (bit(i+2) && !bit(i+3)) (mixed ::R;G;B).
+        // Short 5-field colon form 38:2:R:G:B;1 has bit(i+2)=1, bit(i+3)=1, bit(i+4)=0 -> 5-field!
         lea eax, [r14d + 5]
         cmp eax, r13d
         jae .ext_rgb_5field
+        lea ecx, [r14d + 4]
+        bt r9d, ecx
+        jc .ext_rgb_6field
         lea ecx, [r14d + 2]
         bt r9d, ecx
         jnc .ext_rgb_5field
+        lea ecx, [r14d + 3]
+        bt r9d, ecx
+        jc .ext_rgb_5field
 
+.ext_rgb_6field:
         // Read (R, G, B) from (i+3, i+4, i+5)
         lea r10d, [r14d + 3]
         mov r14d, eax                   // advance i += 5
