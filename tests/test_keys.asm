@@ -35,6 +35,15 @@ contract expect_pty
     stack_net 0
 end
 
+// expect_xkb(edi=keycode, esi=mods, edx=app_cursor, rcx=xkb_sym, r8=expected_ptr, r9=expected_len) -> eax=1 if ok else 0
+contract expect_xkb
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    stack_max 32
+    stack_net 0
+end
+
 align 16
 expect_action:
     call keys.keys_lookup_action
@@ -71,6 +80,37 @@ expect_pty:
 .ep_fail:
     xor eax, eax
 .ep_done:
+    add rsp, 8
+    pop r12
+    pop rbx
+    ret
+
+align 16
+expect_xkb:
+    push rbx
+    push r12
+    sub rsp, 8
+    mov rbx, r8                             // expected_ptr
+    mov r12, r9                             // expected_len
+    mov r8d, ecx                            // xkb_sym
+    lea rcx, [out_buf]
+    call keys.keys_encode_xkb
+    cmp rax, r12
+    jne .ex_fail
+    test r12, r12
+    jz .ex_ok
+    lea rdi, [out_buf]
+    mov rsi, rbx
+    mov rdx, r12
+    call linux.mem_eq
+    cmp rax, 1
+    jne .ex_fail
+.ex_ok:
+    mov eax, 1
+    jmp .ex_done
+.ex_fail:
+    xor eax, eax
+.ex_done:
     add rsp, 8
     pop r12
     pop rbx
@@ -741,6 +781,257 @@ _start:
     test eax, eax
     jz .fail
 
+    // ========================================================================
+    // 5. XKB PTY encoder (keys_encode_xkb): fallback, special, UTF-8, Ctrl/Alt
+    // ========================================================================
+
+    // xkb_sym == 0 falls back to keys_encode_pty (evdev 30 -> 'a')
+    mov edi, 30
+    xor esi, esi
+    xor edx, edx
+    xor ecx, ecx
+    lea r8, [seq_a]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // xkb_sym == 0 falls back to keys_encode_pty (evdev 103 -> "\x1b[A")
+    mov edi, 103
+    xor esi, esi
+    xor edx, edx
+    xor ecx, ecx
+    lea r8, [seq_up_norm]
+    mov r9d, 3
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // XKB_MOD_ONLY_FLAG -> 0 bytes
+    mov edi, 30
+    mov esi, abi.MOD_SHIFT
+    xor edx, edx
+    mov ecx, keys.XKB_MOD_ONLY_FLAG
+    xor r8d, r8d
+    xor r9d, r9d
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // XKB_SP_FLAG | 28 (Return) with synthetic wtype keycode 99 -> "\r"
+    mov edi, 99
+    xor esi, esi
+    xor edx, edx
+    mov ecx, keys.XKB_SP_FLAG | 28
+    lea r8, [seq_cr]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // XKB_SP_FLAG | 103 (Up) with app_cursor=1 -> "\x1bOA"
+    mov edi, 99
+    xor esi, esi
+    mov edx, 1
+    mov ecx, keys.XKB_SP_FLAG | 103
+    lea r8, [seq_up_app]
+    mov r9d, 3
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // XKB_SP_FLAG | 105 (Left) with MOD_CTRL -> "\x1b[1;5D"
+    mov edi, 99
+    mov esi, abi.MOD_CTRL
+    mov edx, 1
+    mov ecx, keys.XKB_SP_FLAG | 105
+    lea r8, [seq_ctrl_left]
+    mov r9d, 6
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // 1-byte ASCII 'z' on QWERTZ Y evdev (21) -> "z"
+    mov edi, 21
+    xor esi, esi
+    xor edx, edx
+    mov ecx, 'z'
+    lea r8, [seq_z]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // 1-byte ASCII 'z' + Alt -> "\x1bz"
+    mov edi, 21
+    mov esi, abi.MOD_ALT
+    xor edx, edx
+    mov ecx, 'z'
+    lea r8, [seq_alt_z]
+    mov r9d, 2
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // 2-byte UTF-8 'é' (U+00E9) -> C3 A9
+    mov edi, 99
+    xor esi, esi
+    xor edx, edx
+    mov ecx, 0x00E9
+    lea r8, [seq_utf8_eacute]
+    mov r9d, 2
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // 2-byte UTF-8 'é' + Alt -> 1B C3 A9
+    mov edi, 99
+    mov esi, abi.MOD_ALT
+    xor edx, edx
+    mov ecx, 0x00E9
+    lea r8, [seq_alt_eacute]
+    mov r9d, 3
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // 3-byte UTF-8 '╭' (U+256D) -> E2 95 AD
+    mov edi, 99
+    xor esi, esi
+    xor edx, edx
+    mov ecx, 0x256D
+    lea r8, [seq_utf8_arc]
+    mov r9d, 3
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // 3-byte UTF-8 '─' (U+2500) -> E2 94 80
+    mov edi, 99
+    xor esi, esi
+    xor edx, edx
+    mov ecx, 0x2500
+    lea r8, [seq_utf8_hline]
+    mov r9d, 3
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // 4-byte UTF-8 U+1F680 -> F0 9F 9A 80
+    mov edi, 99
+    xor esi, esi
+    xor edx, edx
+    mov ecx, 0x1F680
+    lea r8, [seq_utf8_rocket]
+    mov r9d, 4
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // Ctrl + 'c' -> 0x03, Ctrl + 'D' -> 0x04
+    mov edi, 99
+    mov esi, abi.MOD_CTRL
+    xor edx, edx
+    mov ecx, 'c'
+    lea r8, [seq_ctrl_c]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    mov edi, 99
+    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
+    xor edx, edx
+    mov ecx, 'D'
+    lea r8, [seq_ctrl_d]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // Ctrl + ' ' -> 0x00, '[' -> 0x1B, '\\' -> 0x1C, ']' -> 0x1D, '^' -> 0x1E, '_' -> 0x1F
+    mov edi, 99
+    mov esi, abi.MOD_CTRL
+    xor edx, edx
+    mov ecx, ' '
+    lea r8, [seq_nul]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    mov edi, 99
+    mov esi, abi.MOD_CTRL
+    xor edx, edx
+    mov ecx, '['
+    lea r8, [seq_esc]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    mov edi, 99
+    mov esi, abi.MOD_CTRL
+    xor edx, edx
+    mov ecx, 0x5C
+    lea r8, [seq_1c]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    mov edi, 99
+    mov esi, abi.MOD_CTRL
+    xor edx, edx
+    mov ecx, ']'
+    lea r8, [seq_1d]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    mov edi, 99
+    mov esi, abi.MOD_CTRL
+    xor edx, edx
+    mov ecx, '^'
+    lea r8, [seq_1e]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    mov edi, 99
+    mov esi, abi.MOD_CTRL
+    xor edx, edx
+    mov ecx, '_'
+    lea r8, [seq_1f]
+    mov r9d, 1
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // Ctrl + Alt + 'c' -> 0x1B, 0x03
+    mov edi, 99
+    mov esi, abi.MOD_CTRL | abi.MOD_ALT
+    xor edx, edx
+    mov ecx, 'c'
+    lea r8, [seq_ctrl_alt_c]
+    mov r9d, 2
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
+    // Ctrl + non-ASCII (0x256D) -> 0 bytes
+    mov edi, 99
+    mov esi, abi.MOD_CTRL
+    xor edx, edx
+    mov ecx, 0x256D
+    xor r8d, r8d
+    xor r9d, r9d
+    call expect_xkb
+    test eax, eax
+    jz .fail
+
     // Print PASS and exit 0
     mov edi, abi.STDOUT
     lea rsi, [msg_pass]
@@ -794,6 +1085,14 @@ seq_f1:        byte 0x1B, "OP"
 seq_shift_f1:  byte 0x1B, "[1;2P"
 seq_f12:       byte 0x1B, "[24~"
 seq_alt_f12:   byte 0x1B, "[24;3~"
+seq_z:         byte "z"
+seq_alt_z:     byte 0x1B, "z"
+seq_utf8_eacute: byte 0xC3, 0xA9
+seq_alt_eacute:  byte 0x1B, 0xC3, 0xA9
+seq_utf8_arc:    byte 0xE2, 0x95, 0xAD
+seq_utf8_hline:  byte 0xE2, 0x94, 0x80
+seq_utf8_rocket: byte 0xF0, 0x9F, 0x9A, 0x80
+seq_ctrl_alt_c:  byte 0x1B, 0x03
 
 msg_pass:      byte "PASS test_keys (actions + VT/xterm PTY encoder)\n"
 msg_pass_end:

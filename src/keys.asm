@@ -56,6 +56,9 @@ MOD_ACTION_MASK = abi.MOD_SHIFT | abi.MOD_CTRL | abi.MOD_ALT | abi.MOD_SUPER
 MOD_CTRL_SHIFT  = abi.MOD_CTRL | abi.MOD_SHIFT
 MOD_CTRL_ALT    = abi.MOD_CTRL | abi.MOD_ALT
 
+XKB_SP_FLAG       = 0x80000000
+XKB_MOD_ONLY_FLAG = 0x40000000
+
 // ============================================================================
 // Machine-Checkable Contracts
 // ============================================================================
@@ -72,6 +75,14 @@ contract keys_encode_pty
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  r8, r9, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract keys_encode_xkb
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  rdi, r8, r9, r10, r11, flags
     stack_max 0
     stack_net 0
 end
@@ -600,6 +611,171 @@ keys_encode_pty:
     ret
 
 .ret_zero:
+    xor eax, eax
+    ret
+
+// keys_encode_xkb(edi=evdev_u32, esi=mods_u8, edx=app_cursor_u32, rcx=out_buf_32, r8d=xkb_sym_u32) -> eax=u32 (byte_count)
+align 16
+keys_encode_xkb:
+    test r8d, r8d
+    jz keys_encode_pty
+    test r8d, XKB_MOD_ONLY_FLAG
+    jnz .xkb_zero
+    test r8d, XKB_SP_FLAG
+    jz .xkb_unicode
+    mov edi, r8d
+    and edi, 0xFF
+    jmp keys_encode_pty
+
+.xkb_unicode:
+    cmp r8d, 0x10FFFF
+    ja .xkb_zero
+    test esi, abi.MOD_CTRL
+    jnz .xkb_ctrl
+
+    // Optional ESC prefix when MOD_ALT is set
+    xor r10d, r10d
+    test esi, abi.MOD_ALT
+    jz .utf8_enc
+    mov byte [rcx], 0x1B
+    mov r10d, 1
+
+.utf8_enc:
+    cmp r8d, 0x80
+    jae .utf8_2
+    mov [rcx + r10], r8b
+    lea eax, [r10d + 1]
+    ret
+
+.utf8_2:
+    cmp r8d, 0x800
+    jae .utf8_3
+    mov eax, r8d
+    shr eax, 6
+    or eax, 0xC0
+    mov [rcx + r10], al
+    mov eax, r8d
+    and eax, 0x3F
+    or eax, 0x80
+    mov [rcx + r10 + 1], al
+    lea eax, [r10d + 2]
+    ret
+
+.utf8_3:
+    cmp r8d, 0x10000
+    jae .utf8_4
+    mov eax, r8d
+    shr eax, 12
+    or eax, 0xE0
+    mov [rcx + r10], al
+    mov eax, r8d
+    shr eax, 6
+    and eax, 0x3F
+    or eax, 0x80
+    mov [rcx + r10 + 1], al
+    mov eax, r8d
+    and eax, 0x3F
+    or eax, 0x80
+    mov [rcx + r10 + 2], al
+    lea eax, [r10d + 3]
+    ret
+
+.utf8_4:
+    mov eax, r8d
+    shr eax, 18
+    or eax, 0xF0
+    mov [rcx + r10], al
+    mov eax, r8d
+    shr eax, 12
+    and eax, 0x3F
+    or eax, 0x80
+    mov [rcx + r10 + 1], al
+    mov eax, r8d
+    shr eax, 6
+    and eax, 0x3F
+    or eax, 0x80
+    mov [rcx + r10 + 2], al
+    mov eax, r8d
+    and eax, 0x3F
+    or eax, 0x80
+    mov [rcx + r10 + 3], al
+    lea eax, [r10d + 4]
+    ret
+
+.xkb_ctrl:
+    cmp r8d, 'a'
+    jb .xc_upper
+    cmp r8d, 'z'
+    ja .xkb_zero
+    mov r9d, r8d
+    and r9d, 0x1F
+    jmp .xkb_emit_ctrl
+
+.xc_upper:
+    cmp r8d, 'A'
+    jb .xc_special
+    cmp r8d, 'Z'
+    ja .xc_special
+    mov r9d, r8d
+    and r9d, 0x1F
+    jmp .xkb_emit_ctrl
+
+.xc_special:
+    cmp r8d, ' '
+    je .xc_nul
+    cmp r8d, '@'
+    je .xc_nul
+    cmp r8d, '2'
+    je .xc_nul
+    cmp r8d, '['
+    je .xc_esc
+    cmp r8d, 0x5C                   // '\\'
+    je .xc_fs
+    cmp r8d, ']'
+    je .xc_gs
+    cmp r8d, '^'
+    je .xc_rs
+    cmp r8d, '6'
+    je .xc_rs
+    cmp r8d, '_'
+    je .xc_us
+    cmp r8d, '-'
+    je .xc_us
+    cmp r8d, '/'
+    je .xc_us
+    jmp .xkb_zero
+
+.xc_nul:
+    xor r9d, r9d
+    jmp .xkb_emit_ctrl
+.xc_esc:
+    mov r9d, 0x1B
+    jmp .xkb_emit_ctrl
+.xc_fs:
+    mov r9d, 0x1C
+    jmp .xkb_emit_ctrl
+.xc_gs:
+    mov r9d, 0x1D
+    jmp .xkb_emit_ctrl
+.xc_rs:
+    mov r9d, 0x1E
+    jmp .xkb_emit_ctrl
+.xc_us:
+    mov r9d, 0x1F
+
+.xkb_emit_ctrl:
+    test esi, abi.MOD_ALT
+    jnz .xkb_alt_ctrl
+    mov byte [rcx], r9b
+    mov eax, 1
+    ret
+.xkb_alt_ctrl:
+    mov byte [rcx], 0x1B
+    mov byte [rcx + 1], r9b
+    mov eax, 2
+    ret
+
+.xkb_zero:
     xor eax, eax
     ret
 

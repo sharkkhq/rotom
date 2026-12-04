@@ -14,6 +14,7 @@ import "layout.asm" as lay
 import "pty.asm" as pty
 import "screen.asm" as scr
 import "vt.asm" as vt
+import "xkb.asm" as xkb
 import "wayland.asm" as wl
 import "x11.asm" as x11
 import "display.asm" as disp
@@ -314,6 +315,7 @@ emit lay.text
 emit pty.text
 emit scr.text
 emit vt.text
+emit xkb.text
 emit wl.text
 emit x11.text
 emit disp.text

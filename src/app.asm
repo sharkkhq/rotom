@@ -78,6 +78,7 @@ struct AppState
     rep_active:    u32
     rep_key:       u32
     rep_mods:      u32
+    rep_sym:       u32
     rep_rate:      u32
     rep_delay_ms:  u32
     rr_cursor:     u32
@@ -187,7 +188,7 @@ contract _app_stop_repeat
 end
 
 contract _app_send_key_to_active_pane
-    inputs    rdi, rsi, rdx
+    inputs    rdi, rsi, rdx, rcx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
     stack_max 192
@@ -703,12 +704,13 @@ _app_stop_repeat:
 .done:
     ret
 
-// _app_send_key_to_active_pane(rdi=AppState*, esi=evdev_u32, edx=mods_u32)
+// _app_send_key_to_active_pane(rdi=AppState*, esi=evdev_u32, edx=mods_u32, ecx=xkb_sym_u32)
 _app_send_key_to_active_pane:
-    frame save rbx, r12, r13, r14, locals(key_buf: u8[32]), align 16
+    frame save rbx, r12, r13, r14, r15, locals(key_buf: u8[32]), align 16
         mov rbx, rdi
         mov r12d, esi                   // evdev
         mov r13d, edx                   // mods
+        mov r15d, ecx                   // xkb_sym
 
         cmp dword [rbx + AppState.test_card], 0
         jne .done
@@ -733,7 +735,8 @@ _app_send_key_to_active_pane:
         mov edi, r12d
         mov esi, r13d
         lea rcx, [rsp + frame.key_buf]
-        call keys.keys_encode_pty
+        mov r8d, r15d
+        call keys.keys_encode_xkb
         test eax, eax
         jz .done
         mov r12d, eax                   // byte_count
@@ -1262,6 +1265,7 @@ _app_handle_event:
         mov rdi, rbx
         mov esi, [r12 + abi.InputEvent.a]
         mov edx, [r12 + abi.InputEvent.b]
+        mov ecx, [r12 + abi.InputEvent.c]
         call _app_send_key_to_active_pane
 
         // Arm Wayland repeat timer on fresh press (X11 returns rep_rate=0)
@@ -1282,6 +1286,8 @@ _app_handle_event:
         mov [rbx + AppState.rep_key], eax
         mov eax, [r12 + abi.InputEvent.b]
         mov [rbx + AppState.rep_mods], eax
+        mov eax, [r12 + abi.InputEvent.c]
+        mov [rbx + AppState.rep_sym], eax
         mov dword [rbx + AppState.rep_active], 1
         mov rdi, rbx
         mov esi, 1
@@ -1914,6 +1920,7 @@ app_run:
         mov rdi, rbx
         mov esi, [rbx + AppState.rep_key]
         mov edx, [rbx + AppState.rep_mods]
+        mov ecx, [rbx + AppState.rep_sym]
         call _app_send_key_to_active_pane
 
     .check_panes:

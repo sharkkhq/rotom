@@ -6,8 +6,9 @@ TARGET ?= sysv_x64
 all: rotom
 
 rotom: src/main.asm $(wildcard src/*.asm)
-	$(KYOGRE) build --target $(TARGET) --prune -I src src/main.asm -o $@
-	chmod +x $@
+	$(KYOGRE) build --target $(TARGET) --prune -I src src/main.asm -o $@.tmp
+	chmod +x $@.tmp
+	mv -f $@.tmp $@
 
 check: $(wildcard src/*.asm)
 	@for f in src/*.asm; do \

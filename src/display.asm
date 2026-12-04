@@ -9,15 +9,15 @@ import "wayland.asm" as wl
 import "x11.asm" as x11
 
 // Unified caller-owned display handle (embeds WlDisplay or X11Display union storage)
-// Note: WlDisplay.SIZE (10416) > X11Display.SIZE (2176)
+// Note: WlDisplay.SIZE (21768) > X11Display.SIZE (2176)
 struct Display
     backend:   u32                   // +0   DISP_WAYLAND (1) or DISP_X11 (2), 0 if closed
     width:     u32                   // +4   current width in pixels
     height:    u32                   // +8   current height in pixels
     has_alpha: u32                   // +12  1 if transparent ARGB active, else 0
-    storage:   u8[wl.WlDisplay.SIZE] // +16..10431
+    storage:   u8[wl.WlDisplay.SIZE] // +16..21783
 end
-assert Display.SIZE == 10432
+assert Display.SIZE == 16 + wl.WlDisplay.SIZE
 assert Display.storage == 16
 assert wl.WlDisplay.SIZE >= x11.X11Display.SIZE
 

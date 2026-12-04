@@ -12,6 +12,7 @@ bits 64
 
 import "abi.asm" as abi
 import "linux.asm" as linux
+import "xkb.asm" as xkb
 
 // ============================================================================
 // Wayland 1.x & xdg-shell Binary Wire Protocol Constants
@@ -107,6 +108,7 @@ WL_KEYBOARD_EV_LEAVE        = 2
 WL_KEYBOARD_EV_KEY          = 3
 WL_KEYBOARD_EV_MODIFIERS    = 4
 WL_KEYBOARD_EV_REPEAT_INFO  = 5
+WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 = 1
 
 // Linux input button codes
 LINUX_BTN_LEFT   = 0x110
@@ -134,6 +136,8 @@ WL_RX_BUF_CAP   = 8192
 WL_EV_RING_CAP  = 64
 WL_EV_RING_MASK = 63
 WL_BUF_SLOTS    = 3
+WL_FD_Q_CAP     = 16
+WL_FD_Q_MASK    = 15
 
 WL_F_HAS_COMP   = 1 << 0
 WL_F_HAS_SHM    = 1 << 1
@@ -204,8 +208,16 @@ struct WlDisplay
 
     // Wire RX buffer (8192 bytes)
     rx_buf:          u8[WL_RX_BUF_CAP] // +2224..10415
+
+    // XKB keyboard state & SCM_RIGHTS fd FIFO queue
+    raw_mods:        u32            // +10416 exact depressed|latched|(locked&2)
+    xkb_group:       u32            // +10420 active XKB layout group
+    fd_q_head:       u32            // +10424 SCM_RIGHTS fd queue consumer index
+    fd_q_tail:       u32            // +10428 SCM_RIGHTS fd queue producer index
+    fd_q:            i32[WL_FD_Q_CAP] // +10432..10495 received SCM_RIGHTS fds
+    xkb_map:         xkb.XkbKeymap  // +10496..21767 compiled XKB keymap (11272B)
 end
-assert WlDisplay.SIZE == 10416
+assert WlDisplay.SIZE == 21768
 assert WlDisplay.width == 0
 assert WlDisplay.height == 4
 assert WlDisplay.repeat_rate == 8
@@ -695,7 +707,7 @@ wl_dispatch_one:
         jb .ok
         mov r14d, [r12 + 8]         // caps
         test r14d, WL_SEAT_CAP_KEYBOARD
-        jz .seat_ptr
+        jz .seat_kbd_rem
         test dword [rbx + WlDisplay.flags], WL_F_HAS_KBD
         jnz .seat_ptr
         or dword [rbx + WlDisplay.flags], WL_F_HAS_KBD
@@ -713,9 +725,32 @@ wl_dispatch_one:
         call wl_send_raw
         test rax, rax
         jnz .done
+        jmp .seat_ptr
+    .seat_kbd_rem:
+        test dword [rbx + WlDisplay.flags], WL_F_HAS_KBD
+        jz .seat_ptr
+        and dword [rbx + WlDisplay.flags], ~WL_F_HAS_KBD
+        mov ecx, [rbx + WlDisplay.kbd_id]
+        mov dword [rbx + WlDisplay.kbd_id], 0
+        mov dword [rbx + WlDisplay.mods], 0
+        mov dword [rbx + WlDisplay.raw_mods], 0
+        cmp dword [rbx + WlDisplay.seat_ver], 3
+        jb .seat_ptr
+        test ecx, ecx
+        jz .seat_ptr
+        // wl_keyboard.release (opcode 0, 8 bytes)
+        mov [rsp + frame.tx + 0], ecx
+        mov dword [rsp + frame.tx + 4], (8 << 16) | 0
+        mov edi, [rbx + WlDisplay.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 8
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .done
     .seat_ptr:
         test r14d, WL_SEAT_CAP_POINTER
-        jz .ok
+        jz .seat_ptr_rem
         test dword [rbx + WlDisplay.flags], WL_F_HAS_PTR
         jnz .ok
         or dword [rbx + WlDisplay.flags], WL_F_HAS_PTR
@@ -732,6 +767,25 @@ wl_dispatch_one:
         mov ecx, -1
         call wl_send_raw
         jmp .done
+    .seat_ptr_rem:
+        test dword [rbx + WlDisplay.flags], WL_F_HAS_PTR
+        jz .ok
+        and dword [rbx + WlDisplay.flags], ~WL_F_HAS_PTR
+        mov ecx, [rbx + WlDisplay.ptr_id]
+        mov dword [rbx + WlDisplay.ptr_id], 0
+        cmp dword [rbx + WlDisplay.seat_ver], 3
+        jb .ok
+        test ecx, ecx
+        jz .ok
+        // wl_pointer.release (opcode 1, 8 bytes)
+        mov [rsp + frame.tx + 0], ecx
+        mov dword [rsp + frame.tx + 4], (8 << 16) | 1
+        mov edi, [rbx + WlDisplay.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 8
+        mov ecx, -1
+        call wl_send_raw
+        jmp .done
 
     .chk_kbd:
         // 7. wl_keyboard events: keymap(0), enter(1), leave(2), key(3), modifiers(4), repeat_info(5)
@@ -742,28 +796,109 @@ wl_dispatch_one:
         jne .chk_ptr
 
         cmp r9d, WL_KEYBOARD_EV_KEY
-        jne .kbd_enter
+        jne .kbd_keymap
         cmp r13d, 24
         jb .ok
         mov eax, [r12 + 12]         // time (u32 ms)
-        mov ecx, [r12 + 16]         // key (evdev)
+        mov r14d, [r12 + 16]        // key (evdev)
         mov edx, [r12 + 20]         // state (0=release, 1=press)
         mov r8d, abi.EVF_RELEASE
         test edx, edx
-        jz .kbd_key_push
+        jz .kbd_key_fill
         mov r8d, abi.EVF_PRESS
-    .kbd_key_push:
+    .kbd_key_fill:
         mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_KEY
         mov [rsp + frame.ev + abi.InputEvent.flags], r8d
-        mov [rsp + frame.ev + abi.InputEvent.a], ecx
+        mov [rsp + frame.ev + abi.InputEvent.a], r14d
         mov edx, [rbx + WlDisplay.mods]
         mov [rsp + frame.ev + abi.InputEvent.b], edx
         mov dword [rsp + frame.ev + abi.InputEvent.c], 0
         mov dword [rsp + frame.ev + abi.InputEvent.d], 0
         mov [rsp + frame.ev + abi.InputEvent.time_ms], rax
+
+        cmp dword [rbx + WlDisplay.xkb_map + xkb.XkbKeymap.valid], 0
+        je .kbd_key_push
+
+        // Lookup active symbol with raw XKB modifiers & group
+        lea rdi, [rbx + WlDisplay.xkb_map]
+        mov esi, r14d
+        mov edx, [rbx + WlDisplay.raw_mods]
+        mov ecx, [rbx + WlDisplay.xkb_group]
+        call xkb.xkb_lookup
+        mov r13d, eax
+        mov [rsp + frame.ev + abi.InputEvent.c], eax
+
+        // Lookup unmodified base symbol -> canonical QWERTY evdev for shortcuts
+        lea rdi, [rbx + WlDisplay.xkb_map]
+        mov esi, r14d
+        xor edx, edx
+        mov ecx, [rbx + WlDisplay.xkb_group]
+        call xkb.xkb_lookup
+        mov edi, eax
+        call xkb.xkb_sym_to_canon_evdev
+        test eax, eax
+        jnz .kbd_set_canon
+        test r13d, xkb.XKB_SP_FLAG
+        jz .kbd_key_push
+        mov eax, r13d
+        and eax, 0xFF
+    .kbd_set_canon:
+        mov [rsp + frame.ev + abi.InputEvent.a], eax
+    .kbd_key_push:
         mov rdi, rbx
         lea rsi, [rsp + frame.ev]
         call wl_push_event
+        jmp .ok
+
+    .kbd_keymap:
+        test r9d, r9d
+        jnz .kbd_enter
+        cmp r13d, 16
+        jb .ok
+        // Pop one SCM_RIGHTS fd from fd_q (if available)
+        mov eax, [rbx + WlDisplay.fd_q_head]
+        cmp eax, [rbx + WlDisplay.fd_q_tail]
+        je .ok
+        mov ecx, eax
+        and ecx, WL_FD_Q_MASK
+        mov r14d, [rbx + WlDisplay.fd_q + rcx * 4]
+        add eax, 1
+        mov [rbx + WlDisplay.fd_q_head], eax
+        test r14d, r14d
+        js .ok
+
+        // Compile XKB v1 keymap if format == 1 and 0 < size <= 1048576
+        cmp dword [r12 + 8], WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
+        jne .kbd_km_close
+        mov r13d, [r12 + 12]
+        test r13d, r13d
+        jz .kbd_km_close
+        cmp r13d, 1048576
+        ja .kbd_km_close
+
+        xor edi, edi
+        mov esi, r13d
+        mov edx, abi.PROT_READ
+        mov ecx, abi.MAP_PRIVATE
+        mov r8d, r14d
+        xor r9d, r9d
+        call linux.sys_mmap
+        cmp rax, -4095
+        jae .kbd_km_close
+        mov r12, rax
+
+        lea rdi, [rbx + WlDisplay.xkb_map]
+        mov rsi, r12
+        mov edx, r13d
+        call xkb.xkb_compile
+
+        mov rdi, r12
+        mov rsi, r13
+        call linux.sys_munmap
+
+    .kbd_km_close:
+        mov edi, r14d
+        call linux.sys_close
         jmp .ok
 
     .kbd_enter:
@@ -785,6 +920,7 @@ wl_dispatch_one:
         cmp r9d, WL_KEYBOARD_EV_LEAVE
         jne .kbd_mods
         mov dword [rbx + WlDisplay.mods], 0
+        mov dword [rbx + WlDisplay.raw_mods], 0
         mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_FOCUS
         mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
         mov dword [rsp + frame.ev + abi.InputEvent.a], 0
@@ -807,6 +943,9 @@ wl_dispatch_one:
         mov ecx, [r12 + 20]         // locked
         and ecx, 2                  // CapsLock bit
         or eax, ecx                 // eff = depressed | latched | (locked & 2)
+        mov [rbx + WlDisplay.raw_mods], eax
+        mov edx, [r12 + 24]         // group
+        mov [rbx + WlDisplay.xkb_group], edx
         mov ecx, eax
         and ecx, 0x0F               // Shift(0)->1, Caps(1)->2, Ctrl(2)->4, Alt(3)->8
         test eax, 0x40              // Super/Mod4 (bit 6)
@@ -1028,7 +1167,7 @@ wl_poll_internal:
 
     .got_bytes:
         add [rbx + WlDisplay.rx_len], eax
-        // Close EVERY ancillary SCM_RIGHTS fd (e.g. wl_keyboard.keymap) to prevent fd leaks!
+        // Queue ancillary SCM_RIGHTS fds (e.g. wl_keyboard.keymap) into fd_q; close on overflow.
         mov r14, [rsp + frame.msg + abi.Msghdr.msg_controllen]
         cmp r14, 20
         jb .parse
@@ -1057,7 +1196,20 @@ wl_poll_internal:
         lea rcx, [rsp + frame.cbuf]
         add rcx, r13
         mov edi, [rcx + r15]
+        mov eax, [rbx + WlDisplay.fd_q_tail]
+        mov edx, eax
+        sub edx, [rbx + WlDisplay.fd_q_head]
+        cmp edx, WL_FD_Q_CAP
+        jae .fd_overflow
+        mov edx, eax
+        and edx, WL_FD_Q_MASK
+        mov [rbx + WlDisplay.fd_q + rdx * 4], edi
+        add eax, 1
+        mov [rbx + WlDisplay.fd_q_tail], eax
+        jmp .fd_next
+    .fd_overflow:
         call linux.sys_close
+    .fd_next:
         add r15, 4
         jmp .fd_lp
     .cmsg_nx:
@@ -2028,6 +2180,20 @@ wl_close:
         test rdi, rdi
         jz .done
         mov rbx, rdi
+    .drain_fd_q:
+        mov eax, [rbx + WlDisplay.fd_q_head]
+        cmp eax, [rbx + WlDisplay.fd_q_tail]
+        je .no_fd_q
+        mov ecx, eax
+        and ecx, WL_FD_Q_MASK
+        mov edi, [rbx + WlDisplay.fd_q + rcx * 4]
+        add eax, 1
+        mov [rbx + WlDisplay.fd_q_head], eax
+        test edi, edi
+        js .drain_fd_q
+        call linux.sys_close
+        jmp .drain_fd_q
+    .no_fd_q:
         mov rdi, [rbx + WlDisplay.shm_ptr]
         test rdi, rdi
         jz .no_unmap
