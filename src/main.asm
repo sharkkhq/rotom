@@ -185,6 +185,13 @@ main_entry:
         test rax, rax
         jnz .set_scale
 
+        // --style <tahoe|classic|minimal>
+        mov rdi, rbx
+        lea rsi, [opt_style]
+        call linux.cstr_eq
+        test rax, rax
+        jnz .set_style
+
         // -e <cmd>
         mov rdi, rbx
         lea rsi, [opt_e]
@@ -272,6 +279,42 @@ main_entry:
         add r15, 1
         jmp .arg_lp
 
+    .set_style:
+        add r15, 1
+        cmp r15, r12
+        jge .bad_usage
+        mov rbx, [r13 + r15 * 8]
+        test rbx, rbx
+        jz .bad_usage
+        mov rdi, rbx
+        lea rsi, [val_tahoe]
+        call linux.cstr_eq
+        test rax, rax
+        jnz .st_tahoe
+        mov rdi, rbx
+        lea rsi, [val_classic]
+        call linux.cstr_eq
+        test rax, rax
+        jnz .st_classic
+        mov rdi, rbx
+        lea rsi, [val_minimal]
+        call linux.cstr_eq
+        test rax, rax
+        jnz .st_minimal
+        jmp .bad_usage
+    .st_tahoe:
+        mov dword [rsp + frame.cfg + app.AppConfig.ui_style], abi.STYLE_TAHOE
+        add r15, 1
+        jmp .arg_lp
+    .st_classic:
+        mov dword [rsp + frame.cfg + app.AppConfig.ui_style], abi.STYLE_CLASSIC
+        add r15, 1
+        jmp .arg_lp
+    .st_minimal:
+        mov dword [rsp + frame.cfg + app.AppConfig.ui_style], abi.STYLE_MINIMAL
+        add r15, 1
+        jmp .arg_lp
+
     .set_cmd:
         add r15, 1
         cmp r15, r12
@@ -350,6 +393,10 @@ opt_alpha:     byte "--alpha", 0
 opt_width:     byte "--width", 0
 opt_height:    byte "--height", 0
 opt_scale:     byte "--scale", 0
+opt_style:     byte "--style", 0
+val_tahoe:     byte "tahoe", 0
+val_classic:   byte "classic", 0
+val_minimal:   byte "minimal", 0
 opt_test_card: byte "--test-card", 0
 opt_e:         byte "-e", 0
 
@@ -358,16 +405,17 @@ msg_usage:
     byte "Usage: rotom [OPTIONS]", 10
     byte 10
     byte "Options:", 10
-    byte "  --wayland          Force native Wayland backend", 10
-    byte "  --x11              Force native X11 backend", 10
-    byte "  --ssd              Request server-side window decorations (disable CSD)", 10
-    byte "  --alpha <0..255>   Background opacity (default: 218)", 10
-    byte "  --width <px>       Initial window width (default: 1080)", 10
-    byte "  --height <px>      Initial window height (default: 680)", 10
-    byte "  --scale <1|2>      UI/glyph integer scale factor (default: 1)", 10
-    byte "  --test-card        Render premultiplied alpha test card", 10
-    byte "  -e <cmd>           Execute command via /bin/sh -c <cmd>", 10
-    byte "  -h, --help         Show this help message and exit", 10
+    byte "  --wayland                Force native Wayland backend", 10
+    byte "  --x11                    Force native X11 backend", 10
+    byte "  --ssd                    Request server-side window decorations (disable CSD)", 10
+    byte "  --style <tahoe|classic|minimal>  UI theme style (default: tahoe; Ctrl+Shift+S cycles)", 10
+    byte "  --alpha <0..255>         Background opacity (default: 218)", 10
+    byte "  --width <px>             Initial window width (default: 1080)", 10
+    byte "  --height <px>            Initial window height (default: 680)", 10
+    byte "  --scale <1|2>            UI/glyph integer scale factor (default: 1)", 10
+    byte "  --test-card              Render premultiplied alpha test card", 10
+    byte "  -e <cmd>                 Execute command via /bin/sh -c <cmd>", 10
+    byte "  -h, --help               Show this help message and exit", 10
 msg_usage_end:
 
 align 0x1000

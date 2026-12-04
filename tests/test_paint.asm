@@ -84,7 +84,7 @@ _start:
     xor esi, esi
     xor edx, edx
     call paint.paint_resolve_color
-    cmp eax, 0x0012141B
+    cmp eax, 0x0014151B
     jne .fail1
 
     // ANSI 0..15 spot checks
@@ -388,22 +388,28 @@ _start:
     cmp eax, 1
     jne .fail4
 
-    // Check divider pixel is opaque 0xFF2A2F40
+    // Check divider pixel is translucent white blend over glass (A > DEFAULT_BG_ALPHA && A < 255)
     lea rbx, [fb]
     mov eax, dword [divs + abi.Rect.y]
     imul eax, SURF_W
     add eax, dword [divs + abi.Rect.x]
-    cmp dword [rbx + rax * 4], 0xFF2A2F40
-    jne .fail4
+    mov eax, dword [rbx + rax * 4]
+    shr eax, 24
+    cmp eax, abi.DEFAULT_BG_ALPHA
+    jbe .fail4
+    cmp eax, 255
+    jae .fail4
 
-    // Check active pane (panes[1]) has:
-    // - top accent bar at (rect.x + 10, rect.y) == 0xFF7AA2F7
+    // Check active pane (panes[1]) in STYLE_TAHOE has:
+    // - NO loud top accent bar: (rect.x + 10, rect.y) is translucent #14151B glass (A == DEFAULT_BG_ALPHA)
     lea r14, [panes + abi.PanePlacement.SIZE]
     mov eax, dword [r14 + abi.PanePlacement.rect + abi.Rect.y]
     imul eax, SURF_W
     add eax, dword [r14 + abi.PanePlacement.rect + abi.Rect.x]
     add eax, 10
-    cmp dword [rbx + rax * 4], 0xFF7AA2F7
+    mov eax, dword [rbx + rax * 4]
+    shr eax, 24
+    cmp eax, abi.DEFAULT_BG_ALPHA
     jne .fail4
 
     // - translucent default background pixel in empty bottom-right of pane has A == DEFAULT_BG_ALPHA
@@ -562,63 +568,97 @@ _start:
     jz .fail5
 
     // ========================================================================
-    // 5. paint_header_bar: seamless integrated tabs, hover states & traffic lights
+    // 5a. STYLE_TAHOE (1-tab progressive disclosure + smart title shortening)
     // ========================================================================
+    lea rdi, [lstate1]
+    call layout.layout_init
+    lea rdi, [lstate1]
+    mov esi, 1
+    call layout.layout_add_tab
+    lea rdi, [lstate1]
+    xor esi, esi
+    lea rdx, [str_smart_title]
+    mov ecx, str_smart_title_end - str_smart_title - 1
+    call layout.layout_set_tab_title
+
     lea rdi, [surf]
-    lea rsi, [lstate]
+    lea rsi, [lstate1]
     mov edx, abi.DEFAULT_BG_ALPHA
-    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_TL
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_TL | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
     call paint.paint_header_bar
 
-    // Open header bottom hairline at (600, TABBAR_H - 1): translucent white blend over recessed header
-    mov eax, dword [fb + ((abi.TABBAR_H - 1) * SURF_W + 600) * 4]
-    shr eax, 24
-    mov ecx, dword [fb + (18 * SURF_W + 600) * 4]
-    shr ecx, 24
-    cmp eax, ecx                        // hairline alpha > recessed header alpha
-    jbe .fail6
-    cmp eax, 255                        // still translucent (not a solid opaque bar)
-    jae .fail6
-
-    // Active tab 1 (x=296..515, y=6..35) erases bottom hairline with exact terminal body glass!
-    mov edi, paint.COLOR_BG_DEFAULT
+    // Progressive disclosure: NO bottom hairline at (400, TABBAR_H - 1), exact #14151B glass!
+    mov edi, paint.COLOR_BG_TAHOE
     mov esi, abi.DEFAULT_BG_ALPHA
     call paint.paint_premul_rgb
     cmp dword [fb + ((abi.TABBAR_H - 1) * SURF_W + 400) * 4], eax
     jne .fail6
 
-    // Active tab top-left 6px rounded outer corner (296, 6) stays recessed header glass
-    mov ecx, dword [fb + (18 * SURF_W + 600) * 4]
-    cmp dword [fb + (6 * SURF_W + 296) * 4], ecx
+    // Traffic lights centered at (22, 20), (42, 20), (62, 20) with authentic macOS colors + hover glyphs:
+    cmp dword [fb + (20 * SURF_W + 22) * 4], 0xFF3B0B0A
+    jne .fail6
+    cmp dword [fb + (18 * SURF_W + 22) * 4], 0xFFFF5F57
+    jne .fail6
+    cmp dword [fb + (20 * SURF_W + 42) * 4], 0xFF5A3D04
+    jne .fail6
+    cmp dword [fb + (18 * SURF_W + 42) * 4], 0xFFFEBC2E
+    jne .fail6
+    cmp dword [fb + (20 * SURF_W + 62) * 4], 0xFF0B4314
+    jne .fail6
+    cmp dword [fb + (18 * SURF_W + 60) * 4], 0xFF28C840
     jne .fail6
 
-    // '+' button idle center at (522 + 13 = 535, 7 + 13 = 20) == 0xFF8A94B2
-    cmp dword [fb + (20 * SURF_W + 535) * 4], paint.COLOR_TAB_NEW_ARGB
+    // Trailing '+' button in TAHOE: x = 800 - 38 = 762, y = 6, w = 28, h = 28 -> center (776, 20)
+    cmp dword [fb + (20 * SURF_W + 776) * 4], paint.COLOR_TAB_NEW_ARGB
     jne .fail6
 
-    // Traffic lights focused + hover:
-    // Close: center (20,18) has 'x' glyph 0xFF3B0B0A; core (20,16) has red 0xFFFF5F56
-    mov eax, dword [fb + (18 * SURF_W + 20) * 4]
-    cmp eax, 0xFF3B0B0A
-    jne .fail6
-    mov eax, dword [fb + (16 * SURF_W + 20) * 4]
-    cmp eax, 0xFFFF5F56
+    // Centered smart-shortened title ("~/Projects/rotom") renders opaque glyph core pixels in [300..500, 11..29)
+    lea rbx, [fb]
+    xor r12d, r12d
+    mov r13d, 11
+.st_y:
+    cmp r13d, 29
+    jae .st_chk
+    mov r14d, 300
+.st_x:
+    cmp r14d, 500
+    jae .st_ynext
+    mov eax, r13d
+    imul eax, SURF_W
+    add eax, r14d
+    mov eax, dword [rbx + rax * 4]
+    shr eax, 24
+    cmp eax, 255
+    jne .st_xnext
+    add r12d, 1
+.st_xnext:
+    add r14d, 1
+    jmp .st_x
+.st_ynext:
+    add r13d, 1
+    jmp .st_y
+.st_chk:
+    test r12d, r12d
+    jz .fail6
+
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
     jne .fail6
 
-    // Minimize: center (40,18) has '-' glyph 0xFF5A3D04; core (40,16) has amber 0xFFFFBD2E
-    mov eax, dword [fb + (18 * SURF_W + 40) * 4]
-    cmp eax, 0xFF5A3D04
-    jne .fail6
-    mov eax, dword [fb + (16 * SURF_W + 40) * 4]
-    cmp eax, 0xFFFFBD2E
-    jne .fail6
+    // Unfocused TAHOE CSD header (no hover): all 3 traffic lights muted #3D4254 at (22,20), (42,20), (62,20)
+    lea rdi, [surf]
+    lea rsi, [lstate1]
+    mov edx, abi.DEFAULT_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_CSD | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
+    call paint.paint_header_bar
 
-    // Maximize: center (60,18) has '+' glyph 0xFF0B4314; core (58,16) has green 0xFF27C93F
-    mov eax, dword [fb + (18 * SURF_W + 60) * 4]
-    cmp eax, 0xFF0B4314
+    cmp dword [fb + (20 * SURF_W + 22) * 4], 0xFF3D4254
     jne .fail6
-    mov eax, dword [fb + (16 * SURF_W + 58) * 4]
-    cmp eax, 0xFF27C93F
+    cmp dword [fb + (20 * SURF_W + 42) * 4], 0xFF3D4254
+    jne .fail6
+    cmp dword [fb + (20 * SURF_W + 62) * 4], 0xFF3D4254
     jne .fail6
 
     lea rdi, [fb]
@@ -627,23 +667,40 @@ _start:
     cmp eax, 1
     jne .fail6
 
-    // Hover inactive tab 0 (1 << 8) + '+' button (PAINT_CHROME_HOVER_NEW)
+    // ========================================================================
+    // 5b. STYLE_TAHOE (2-tab Liquid Glass capsules + long title ellipsis + hover)
+    // ========================================================================
+    lea rdi, [lstate]
+    mov esi, abi.STYLE_TAHOE
+    call layout.layout_set_style
+    lea rdi, [lstate]
+    mov esi, 1
+    lea rdx, [str_long_title]
+    mov ecx, str_long_title_end - str_long_title - 1
+    call layout.layout_set_tab_title
+
     lea rdi, [surf]
     lea rsi, [lstate]
     mov edx, abi.DEFAULT_BG_ALPHA
-    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_NEW | (1 << paint.PAINT_CHROME_HOVER_TAB_SHIFT)
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_NEW | (1 << paint.PAINT_CHROME_HOVER_TAB_SHIFT) | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
     call paint.paint_header_bar
 
-    // '+' button hovered center (535, 20) brightens to 0xFFE6E9EF
-    cmp dword [fb + (20 * SURF_W + 535) * 4], paint.COLOR_TAB_NEW_HOV_ARGB
+    // 2-tab TAHOE has subtle bottom hairline at (400, 39): alpha > DEFAULT_BG_ALPHA && < 255
+    mov eax, dword [fb + ((abi.TABBAR_H - 1) * SURF_W + 400) * 4]
+    shr eax, 24
+    cmp eax, abi.DEFAULT_BG_ALPHA
+    jbe .fail6
+    cmp eax, 255
+    jae .fail6
+
+    // '+' button hovered center (776, 20) brightens to 0xFFE6E9EF
+    cmp dword [fb + (20 * SURF_W + 776) * 4], paint.COLOR_TAB_NEW_HOV_ARGB
     jne .fail6
 
-    // Inactive tab 0 hover glow at (200, 10) has higher alpha than recessed header (600, 10)
-    mov eax, dword [fb + (10 * SURF_W + 200) * 4]
+    // Active tab 1 capsule interior (600, 8) has elevated glass alpha > DEFAULT_BG_ALPHA
+    mov eax, dword [fb + (8 * SURF_W + 600) * 4]
     shr eax, 24
-    mov ecx, dword [fb + (10 * SURF_W + 600) * 4]
-    shr ecx, 24
-    cmp eax, ecx
+    cmp eax, abi.DEFAULT_BG_ALPHA
     jbe .fail6
 
     lea rdi, [fb]
@@ -652,22 +709,72 @@ _start:
     cmp eax, 1
     jne .fail6
 
-    // Unfocused CSD header (no hover): all 3 traffic lights muted #3D4254
+    // ========================================================================
+    // 5c. STYLE_CLASSIC (Sonoma Graphite attached folder tabs + Apple Blue + 10px corners)
+    // ========================================================================
+    lea rdi, [lstate]
+    mov esi, abi.STYLE_CLASSIC
+    call layout.layout_set_style
+
     lea rdi, [surf]
     lea rsi, [lstate]
     mov edx, abi.DEFAULT_BG_ALPHA
-    mov ecx, paint.PAINT_CHROME_CSD
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_CLASSIC << paint.PAINT_CHROME_STYLE_SHIFT)
     call paint.paint_header_bar
 
-    mov eax, dword [fb + (18 * SURF_W + 20) * 4]
-    cmp eax, 0xFF3D4254
+    // Active tab 1 in CLASSIC (x = 78 + 220 = 298..517, y = 8..39):
+    // - Erases bottom hairline with #1C1C1E at DEFAULT_BG_ALPHA
+    mov edi, paint.COLOR_BG_CLASSIC
+    mov esi, abi.DEFAULT_BG_ALPHA
+    call paint.paint_premul_rgb
+    cmp dword [fb + ((abi.TABBAR_H - 1) * SURF_W + 400) * 4], eax
     jne .fail6
-    mov eax, dword [fb + (18 * SURF_W + 40) * 4]
-    cmp eax, 0xFF3D4254
+
+    // - 2px Apple Blue (#0A84FF) top edge indicator at (400, 8)
+    cmp dword [fb + (8 * SURF_W + 400) * 4], paint.COLOR_ACCENT_CLASSIC_ARGB
     jne .fail6
-    mov eax, dword [fb + (18 * SURF_W + 60) * 4]
-    cmp eax, 0xFF3D4254
+
+    // Paint active split pane in STYLE_CLASSIC -> verify 2px Apple Blue top indicator & #1C1C1E bg
+    lea rdi, [scr]
+    mov esi, 36
+    mov edx, 20
+    call screen.screen_init
+    test rax, rax
+    jnz .fail6
+
+    lea r14, [panes + abi.PanePlacement.SIZE]
+    lea rdi, [surf]
+    lea rsi, [scr]
+    lea rdx, [r14 + abi.PanePlacement.rect]
+    mov ecx, abi.DEFAULT_BG_ALPHA
+    mov r8d, paint.PAINT_FLAG_ACTIVE_PANE | paint.PAINT_FLAG_MULTI_PANE | paint.PAINT_FLAG_WIN_FOCUSED | paint.PAINT_FLAG_CURSOR_BLINK | paint.PAINT_FLAG_FORCE_FULL | (abi.STYLE_CLASSIC << paint.PAINT_FLAG_STYLE_SHIFT)
+    mov r9d, 1
+    call paint.paint_pane
+
+    lea rbx, [fb]
+    mov eax, dword [r14 + abi.PanePlacement.rect + abi.Rect.y]
+    imul eax, SURF_W
+    add eax, dword [r14 + abi.PanePlacement.rect + abi.Rect.x]
+    add eax, 10
+    cmp dword [rbx + rax * 4], paint.COLOR_ACCENT_CLASSIC_ARGB
     jne .fail6
+
+    // Apply 10x10 CLASSIC rounded window frame
+    lea rdi, [surf]
+    mov esi, abi.DEFAULT_BG_ALPHA
+    mov edx, abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
+    mov ecx, 1 | (abi.STYLE_CLASSIC << paint.PAINT_FRAME_STYLE_SHIFT)
+    call paint.paint_window_frame
+
+    // 10x10 corner (0,0) transparent, AA corner pixel (4, 1) has 0 < A < 255
+    cmp dword [fb], 0
+    jne .fail6
+    mov eax, dword [fb + (1 * SURF_W + 4) * 4]
+    shr eax, 24
+    test eax, eax
+    jz .fail6
+    cmp eax, 255
+    jae .fail6
 
     lea rdi, [fb]
     mov esi, SURF_PIXELS
@@ -676,9 +783,79 @@ _start:
     jne .fail6
 
     // ========================================================================
-    // 6. paint_window_frame: floating CSD+ARGB rounded corners & specular rim
+    // 5d. STYLE_MINIMAL (Obsidian borderless underline tabs + monochrome traffic lights)
     // ========================================================================
-    // Refill surface with translucent glass test card so interior has DEFAULT_BG_ALPHA
+    lea rdi, [lstate]
+    mov esi, abi.STYLE_MINIMAL
+    call layout.layout_set_style
+
+    // Focused WITHOUT hover: traffic lights are quiet monochrome #3C4152 at (22, 20), (42, 20), (62, 20)
+    lea rdi, [surf]
+    lea rsi, [lstate]
+    mov edx, abi.DEFAULT_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_MINIMAL << paint.PAINT_CHROME_STYLE_SHIFT)
+    call paint.paint_header_bar
+
+    cmp dword [fb + (20 * SURF_W + 22) * 4], 0xFF3C4152
+    jne .fail6
+    cmp dword [fb + (20 * SURF_W + 42) * 4], 0xFF3C4152
+    jne .fail6
+    cmp dword [fb + (20 * SURF_W + 62) * 4], 0xFF3C4152
+    jne .fail6
+
+    // Active tab 1 in MINIMAL (x = 82 + 194 = 276..465): 2px #7AA2F7 bottom underline at (350, 38..39)
+    cmp dword [fb + (38 * SURF_W + 350) * 4], paint.COLOR_ACCENT_ARGB
+    jne .fail6
+    cmp dword [fb + (39 * SURF_W + 350) * 4], paint.COLOR_ACCENT_ARGB
+    jne .fail6
+
+    // Focused WITH traffic-light hover: lights up in full macOS colors + glyphs!
+    lea rdi, [surf]
+    lea rsi, [lstate]
+    mov edx, abi.DEFAULT_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_TL | (abi.STYLE_MINIMAL << paint.PAINT_CHROME_STYLE_SHIFT)
+    call paint.paint_header_bar
+
+    cmp dword [fb + (18 * SURF_W + 22) * 4], 0xFFFF5F57
+    jne .fail6
+    cmp dword [fb + (18 * SURF_W + 42) * 4], 0xFFFEBC2E
+    jne .fail6
+    cmp dword [fb + (18 * SURF_W + 60) * 4], 0xFF28C840
+    jne .fail6
+
+    // Paint active split pane in STYLE_MINIMAL -> obsidian #0F1117 glass, NO top accent bar!
+    lea r14, [panes + abi.PanePlacement.SIZE]
+    lea rdi, [surf]
+    lea rsi, [scr]
+    lea rdx, [r14 + abi.PanePlacement.rect]
+    mov ecx, abi.DEFAULT_BG_ALPHA
+    mov r8d, paint.PAINT_FLAG_ACTIVE_PANE | paint.PAINT_FLAG_MULTI_PANE | paint.PAINT_FLAG_WIN_FOCUSED | paint.PAINT_FLAG_CURSOR_BLINK | paint.PAINT_FLAG_FORCE_FULL | (abi.STYLE_MINIMAL << paint.PAINT_FLAG_STYLE_SHIFT)
+    mov r9d, 1
+    call paint.paint_pane
+
+    mov edi, paint.COLOR_BG_MINIMAL
+    mov esi, abi.DEFAULT_BG_ALPHA
+    call paint.paint_premul_rgb
+    lea rbx, [fb]
+    mov ecx, dword [r14 + abi.PanePlacement.rect + abi.Rect.y]
+    imul ecx, SURF_W
+    add ecx, dword [r14 + abi.PanePlacement.rect + abi.Rect.x]
+    add ecx, 10
+    cmp dword [rbx + rcx * 4], eax
+    jne .fail6
+
+    lea rdi, [scr]
+    call screen.screen_destroy
+
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
+    jne .fail6
+
+    // ========================================================================
+    // 6. paint_window_frame: 12x12 Golden Gate dual-contrast rounded corners & rim
+    // ========================================================================
     lea rdi, [surf]
     mov esi, abi.DEFAULT_BG_ALPHA
     call paint.paint_test_card
@@ -686,7 +863,7 @@ _start:
     lea rdi, [surf]
     mov esi, abi.DEFAULT_BG_ALPHA
     mov edx, abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
-    mov ecx, 1                          // has_alpha = 1
+    mov ecx, 1                          // has_alpha = 1, style = STYLE_TAHOE (12x12)
     call paint.paint_window_frame
 
     // All 4 outer corners must be 0x00000000 (100% transparent)
@@ -705,14 +882,30 @@ _start:
     cmp eax, abi.DEFAULT_BG_ALPHA
     jne .fail7
 
-    // Top straight specular rim at (400, 0) has A > DEFAULT_BG_ALPHA
+    // Dual-contrast top edge:
+    // - y=0 (400, 0) outer dark contrast stroke has A > DEFAULT_BG_ALPHA
+    // - y=1 (400, 1) inner specular white rim has A > DEFAULT_BG_ALPHA and higher R than y=0!
     mov eax, dword [fb + (0 * SURF_W + 400) * 4]
-    shr eax, 24
-    cmp eax, abi.DEFAULT_BG_ALPHA
+    mov ecx, eax
+    shr ecx, 24
+    cmp ecx, abi.DEFAULT_BG_ALPHA
     jbe .fail7
 
-    // AA rounded corner perimeter pixel (4, 1) has 0 < A < DEFAULT_BG_ALPHA
-    mov eax, dword [fb + (1 * SURF_W + 4) * 4]
+    mov edx, dword [fb + (1 * SURF_W + 400) * 4]
+    mov ecx, edx
+    shr ecx, 24
+    cmp ecx, abi.DEFAULT_BG_ALPHA
+    jbe .fail7
+
+    shr eax, 16
+    and eax, 0xFF                       // R at y=0 (dark stroke)
+    shr edx, 16
+    and edx, 0xFF                       // R at y=1 (bright specular rim)
+    cmp edx, eax
+    jbe .fail7
+
+    // 12x12 AA rounded corner perimeter pixel (6, 1) has 0 < A < DEFAULT_BG_ALPHA
+    mov eax, dword [fb + (1 * SURF_W + 6) * 4]
     shr eax, 24
     test eax, eax
     jz .fail7
@@ -727,7 +920,7 @@ _start:
     jne .fail7
 
     // ========================================================================
-    // 7. paint_window_frame: WIN_STATE_TILED flattens corners to 0xFF282D3E
+    // 7. paint_window_frame: WIN_STATE_TILED flattens corners to 0xFF262A38
     // ========================================================================
     lea rdi, [surf]
     mov esi, abi.DEFAULT_BG_ALPHA
@@ -735,13 +928,13 @@ _start:
     mov ecx, 1
     call paint.paint_window_frame
 
-    cmp dword [fb + (0 * SURF_W + 0) * 4], 0xFF282D3E
+    cmp dword [fb + (0 * SURF_W + 0) * 4], 0xFF262A38
     jne .fail8
-    cmp dword [fb + (0 * SURF_W + (SURF_W - 1)) * 4], 0xFF282D3E
+    cmp dword [fb + (0 * SURF_W + (SURF_W - 1)) * 4], 0xFF262A38
     jne .fail8
-    cmp dword [fb + ((SURF_H - 1) * SURF_W + 0) * 4], 0xFF282D3E
+    cmp dword [fb + ((SURF_H - 1) * SURF_W + 0) * 4], 0xFF262A38
     jne .fail8
-    cmp dword [fb + ((SURF_H - 1) * SURF_W + (SURF_W - 1)) * 4], 0xFF282D3E
+    cmp dword [fb + ((SURF_H - 1) * SURF_W + (SURF_W - 1)) * 4], 0xFF262A38
     jne .fail8
 
     lea rdi, [fb]
@@ -799,7 +992,13 @@ emit paint.text
 align 16
 str_tab0:     byte "shell", 0
 str_tab1:     byte "editor", 0
-msg_pass:     byte "PASS test_paint (colors + premul + header_bar + csd_chrome + window_frame + panes + dividers + test_card + 480k sweep)\n"
+str_smart_title:
+              byte "sky@sky-home:~/Projects/rotom", 0
+str_smart_title_end:
+str_long_title:
+              byte "sky@sky-home:~/Projects/rotom/very/long/path/that/must/truncate/cleanly", 0
+str_long_title_end:
+msg_pass:     byte "PASS test_paint (colors + premul + tahoe_1tab + tahoe_2tab + classic + minimal + smart_title + 12px/10px_corners + tiled + dividers + panes + 480k sweep)\n"
 msg_pass_end:
 msg_fail:     byte "FAIL test_paint\n"
 msg_fail_end:
@@ -811,6 +1010,7 @@ region bss, address=text_end
 surf:         reserve abi.Surface, align=16
 content_rect: reserve abi.Rect, align=16
 lstate:       reserve layout.LayoutState, align=16
+lstate1:      reserve layout.LayoutState, align=16
 scr:          reserve screen.Screen, align=16
 panes:        reserve abi.PanePlacement[abi.MAX_LEAVES_TAB], align=16
 divs:         reserve abi.Rect[abi.MAX_NODES_PER_TAB], align=16

@@ -20,14 +20,9 @@ RATIO_MIN      = 150
 RATIO_MAX      = 850
 
 TAB_RIGHT_W    = 44
-TAB_MIN_W      = 96
-TAB_MAX_W      = 220
-TAB_GAP        = 0
-TAB_TOP_Y      = 6
 TAB_CLOSE_W    = 22
 TAB_NEW_W      = 26
 TAB_NEW_H      = 26
-TAB_NEW_Y      = 7
 TAB_NEW_GAP    = 6
 
 TRAV_STACK_CAP = 32
@@ -78,16 +73,19 @@ assert TabState.title_len == 16
 assert TabState.nodes == 24
 assert TabState.title == 520
 
-// Top-level multiplexer state: 8 + 16 * 656 = 10504 bytes
+// Top-level multiplexer state: 8 + 16 * 656 + 8 = 10512 bytes
 struct LayoutState
     tab_count:  u32                         // +0
     active_tab: u32                         // +4
     tabs:       TabState[abi.MAX_TABS]      // +8..10503
+    ui_style:   u32                         // +10504  abi.STYLE_*
+    _pad_s:     u32                         // +10508
 end
-assert LayoutState.SIZE == 10504
+assert LayoutState.SIZE == 10512
 assert LayoutState.tab_count == 0
 assert LayoutState.active_tab == 4
 assert LayoutState.tabs == 8
+assert LayoutState.ui_style == 10504
 
 // Internal iterative traversal stack entry: 24 bytes
 struct TravItem
@@ -107,6 +105,14 @@ contract layout_init
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdi, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract layout_set_style
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, flags
     stack_max 0
     stack_net 0
 end
@@ -276,6 +282,19 @@ layout_init:
     xor eax, eax
     mov ecx, LayoutState.SIZE >> 3
     rep stosq
+.done:
+    ret
+
+// 1b. layout_set_style(rdi=LayoutState*, esi=style_u32)
+layout_set_style:
+    test rdi, rdi
+    jz .done
+    mov eax, esi
+    cmp eax, abi.STYLE_COUNT
+    jb .store
+    xor eax, eax
+.store:
+    mov [rdi + LayoutState.ui_style], eax
 .done:
     ret
 
@@ -1505,57 +1524,115 @@ layout_compute_tabs:
     test r8d, r8d
     jz .done
 
-    // Guard against narrow windows without underflow (left traffic lights + right '+' reserve)
-    cmp esi, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
-    jbe .done
-    mov eax, esi
-    sub eax, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W  // eax = avail_w
+    mov r11, rdx                    // save out ptr across div
+    mov eax, [rdi + LayoutState.ui_style]
+    cmp eax, abi.STYLE_CLASSIC
+    je .style_classic
+    cmp eax, abi.STYLE_MINIMAL
+    je .style_minimal
 
-    // tab_w = clamp(avail_w / tab_count, TAB_MIN_W, TAB_MAX_W)
-    mov r9, rdx                     // save out ptr
+    // STYLE_TAHOE (0): progressive disclosure (<= 1 tab -> 0)
+    cmp r8d, 1
+    jbe .ret_zero
+    cmp esi, abi.TRAFFIC_LIGHT_W + 6 + TAB_RIGHT_W
+    jbe .ret_zero
+    mov eax, esi
+    sub eax, abi.TRAFFIC_LIGHT_W + 6 + TAB_RIGHT_W  // avail = win_w - 84 - 44
+
+    // If avail < tab_count * 40, clamp avail cleanly
+    imul r9d, r8d, 40
+    cmp eax, r9d
+    jae .tahoe_avail_ok
+    mov eax, r9d
+.tahoe_avail_ok:
+    // tab_w = (avail - (tab_count - 1) * 4) / tab_count
+    lea r9d, [r8d - 1]
+    shl r9d, 2
+    sub eax, r9d
     xor edx, edx
     div r8d                         // eax = tab_w
-    mov rdx, r9
-    cmp eax, TAB_MIN_W
-    jge .chk_max
-    mov eax, TAB_MIN_W
-.chk_max:
-    cmp eax, TAB_MAX_W
-    jle .w_ok
-    mov eax, TAB_MAX_W
-.w_ok:
     mov r9d, eax                    // r9d = tab_w
+    mov esi, abi.TRAFFIC_LIGHT_W + 6 // cur_x = 84
+    mov r10, (28 << 32) | 6         // y = 6, h = 28
+    lea eax, [r9d + 4]              // step = tab_w + 4
+    jmp .emit_prep
+
+.style_classic:
+    cmp esi, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
+    jbe .ret_zero
+    mov eax, esi
+    sub eax, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W      // avail = win_w - 78 - 44
+    xor edx, edx
+    div r8d                         // eax = avail / tab_count
+    cmp eax, 110
+    jge .cl_chk_max
+    mov eax, 110
+.cl_chk_max:
+    cmp eax, 220
+    jle .cl_w_ok
+    mov eax, 220
+.cl_w_ok:
+    mov r9d, eax                    // r9d = tab_w
+    mov esi, abi.TRAFFIC_LIGHT_W    // cur_x = 78
+    mov r10, ((abi.TABBAR_H - 8) << 32) | 8         // y = 8, h = 32
+    mov eax, r9d                    // step = tab_w + 0
+    jmp .emit_prep
+
+.style_minimal:
+    cmp esi, abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
+    jbe .ret_zero
+    mov eax, esi
+    sub eax, abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W  // avail = win_w - 82 - 44
+    xor edx, edx
+    div r8d                         // eax = avail / tab_count
+    cmp eax, 100
+    jge .min_chk_max
+    mov eax, 100
+.min_chk_max:
+    cmp eax, 190
+    jle .min_w_ok
+    mov eax, 190
+.min_w_ok:
+    mov r9d, eax                    // r9d = tab_w
+    mov esi, abi.TRAFFIC_LIGHT_W + 4 // cur_x = 82
+    mov r10, ((abi.TABBAR_H - 6) << 32) | 6         // y = 6, h = 34
+    lea eax, [r9d + 4]              // step = tab_w + 4
+
+.emit_prep:
+    mov rdx, r11                    // restore out ptr
+    mov r11d, eax                   // r11d = step
 
     // limit = min(tab_count, max_out)
     cmp r8d, ecx
     jbe .lim_ok
     mov r8d, ecx
 .lim_ok:
-    mov r10d, [rdi + LayoutState.active_tab]
     xor ecx, ecx                    // ecx = i
-    mov esi, abi.TRAFFIC_LIGHT_W    // esi = cur_x = 76
 .lp:
     cmp ecx, r8d
     jae .ret_n
-    mov eax, ecx
-    imul rax, rax, abi.TabPlacement.SIZE
-    lea r11, [rdx + rax]
-    mov [r11 + abi.TabPlacement.tab_idx], ecx
+    mov [rdx + abi.TabPlacement.tab_idx], ecx
     xor eax, eax
-    cmp ecx, r10d
+    cmp ecx, [rdi + LayoutState.active_tab]
     sete al
-    mov [r11 + abi.TabPlacement.is_active], eax
-    mov [r11 + abi.TabPlacement.rect + abi.Rect.x], esi
-    mov dword [r11 + abi.TabPlacement.rect + abi.Rect.y], TAB_TOP_Y
-    mov [r11 + abi.TabPlacement.rect + abi.Rect.w], r9d
-    mov dword [r11 + abi.TabPlacement.rect + abi.Rect.h], abi.TABBAR_H - TAB_TOP_Y
+    mov [rdx + abi.TabPlacement.is_active], eax
+    mov [rdx + abi.TabPlacement.rect + abi.Rect.x], esi
+    mov [rdx + abi.TabPlacement.rect + abi.Rect.y], r10d
+    mov [rdx + abi.TabPlacement.rect + abi.Rect.w], r9d
+    mov rax, r10
+    shr rax, 32
+    mov [rdx + abi.TabPlacement.rect + abi.Rect.h], eax
 
-    add esi, r9d
+    add esi, r11d
+    add rdx, abi.TabPlacement.SIZE
     add ecx, 1
     jmp .lp
 
 .ret_n:
     mov eax, r8d
+    ret
+.ret_zero:
+    xor eax, eax
 .done:
     ret
 
@@ -1565,41 +1642,96 @@ layout_new_tab_btn_rect:
     test r9, r9
     jz .done
 
-    mov r8d, abi.TRAFFIC_LIGHT_W    // default right_edge when 0 tabs or narrow window
     test rdi, rdi
-    jz .have_edge
+    jz .style_tahoe
+    mov eax, [rdi + LayoutState.ui_style]
+    cmp eax, abi.STYLE_CLASSIC
+    je .style_classic
+    cmp eax, abi.STYLE_MINIMAL
+    je .style_minimal
+
+.style_tahoe:
+    // Trailing right edge: { x = max(0, win_w - 38), y = 6, w = 28, h = 28 }
+    mov eax, esi
+    sub eax, 38
+    jns .tahoe_x_ok
+    xor eax, eax
+.tahoe_x_ok:
+    mov dword [r9 + abi.Rect.x], eax
+    mov dword [r9 + abi.Rect.y], 6
+    mov dword [r9 + abi.Rect.w], 28
+    mov dword [r9 + abi.Rect.h], 28
+    ret
+
+.style_classic:
+    mov r8d, abi.TRAFFIC_LIGHT_W
     mov ecx, [rdi + LayoutState.tab_count]
     test ecx, ecx
-    jz .have_edge
+    jz .cl_have_edge
     cmp esi, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
-    jbe .have_edge
+    jbe .cl_have_edge
 
     mov eax, esi
     sub eax, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
     xor edx, edx
     div ecx                         // eax = avail / tab_count
-    cmp eax, TAB_MIN_W
-    jge .chk_max
-    mov eax, TAB_MIN_W
-.chk_max:
-    cmp eax, TAB_MAX_W
-    jle .w_ok
-    mov eax, TAB_MAX_W
-.w_ok:
+    cmp eax, 110
+    jge .cl_chk_max
+    mov eax, 110
+.cl_chk_max:
+    cmp eax, 220
+    jle .cl_w_ok
+    mov eax, 220
+.cl_w_ok:
     imul eax, ecx
     lea r8d, [eax + abi.TRAFFIC_LIGHT_W]
+.cl_have_edge:
+    add r8d, TAB_NEW_GAP            // btn_x = last_tab_right + 6
+    mov edx, 9                      // btn_y = 9
+    jmp .clamp_and_store
 
-.have_edge:
-    add r8d, TAB_NEW_GAP            // btn_x = right_edge + 6
-    cmp esi, 38
-    jb .store
-    lea eax, [esi - 32]             // max btn_x so btn_x + 26 <= win_w - 6
+.style_minimal:
+    mov r8d, abi.TRAFFIC_LIGHT_W + 4
+    mov ecx, [rdi + LayoutState.tab_count]
+    test ecx, ecx
+    jz .min_have_edge
+    cmp esi, abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
+    jbe .min_have_edge
+
+    mov eax, esi
+    sub eax, abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
+    xor edx, edx
+    div ecx                         // eax = avail / tab_count
+    cmp eax, 100
+    jge .min_chk_max
+    mov eax, 100
+.min_chk_max:
+    cmp eax, 190
+    jle .min_w_ok
+    mov eax, 190
+.min_w_ok:
+    imul eax, ecx
+    lea edx, [ecx - 1]
+    shl edx, 2                      // (tab_count - 1) * 4
+    add eax, edx
+    lea r8d, [eax + abi.TRAFFIC_LIGHT_W + 4]
+.min_have_edge:
+    add r8d, TAB_NEW_GAP            // btn_x = last_tab_right + 6
+    mov edx, 7                      // btn_y = 7
+
+.clamp_and_store:
+    // Clamp x + 26 <= win_w - 8  =>  x <= max(0, win_w - 34)
+    mov eax, esi
+    sub eax, 34
+    jns .max_ok
+    xor eax, eax
+.max_ok:
     cmp r8d, eax
     jle .store
     mov r8d, eax
 .store:
     mov dword [r9 + abi.Rect.x], r8d
-    mov dword [r9 + abi.Rect.y], TAB_NEW_Y
+    mov dword [r9 + abi.Rect.y], edx
     mov dword [r9 + abi.Rect.w], TAB_NEW_W
     mov dword [r9 + abi.Rect.h], TAB_NEW_H
 .done:
@@ -1637,22 +1769,22 @@ layout_hit_test:
         cmp r12d, esi
         jge .hit_none
 
-        // 1. Check traffic lights (py in [10, 26])
-        cmp r13d, 10
+        // 1. Check traffic lights (py in [12, 28]; discs at x=22, 42, 62, y=20)
+        cmp r13d, 12
         jl .check_tab_pills
-        cmp r13d, 26
+        cmp r13d, 28
         jg .check_tab_pills
-        cmp r12d, 12
+        cmp r12d, 14
         jl .check_tab_pills
-        cmp r12d, 28
+        cmp r12d, 30
         jle .ret_win_close
-        cmp r12d, 32
+        cmp r12d, 34
         jl .check_tab_pills
-        cmp r12d, 48
+        cmp r12d, 50
         jle .ret_win_min
-        cmp r12d, 52
+        cmp r12d, 54
         jl .check_tab_pills
-        cmp r12d, 68
+        cmp r12d, 70
         jle .ret_win_max
         jmp .check_tab_pills
 

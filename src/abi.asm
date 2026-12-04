@@ -290,13 +290,19 @@ GLYPH_W          = 9
 GLYPH_H          = 18
 CELL_W           = 9
 CELL_H           = 20           // 1px top + 18px glyph + 1px bottom breathing room
-TABBAR_H         = 36           // sleek unified macOS-style CSD header + tab bar
-TRAFFIC_LIGHT_W  = 76           // left zone for Close/Min/Max window controls (x=20,40,60)
-CORNER_RADIUS    = 10           // anti-aliased rounded corners when floating + ARGB alpha
+TABBAR_H         = 40           // airy macOS Golden Gate / Tahoe unified header height
+TRAFFIC_LIGHT_W  = 78           // left zone for Close/Min/Max window controls (x=22,42,62)
+CORNER_RADIUS    = 12           // concentric outer window radius (inner tab radius = 6px)
 RESIZE_BORDER    = 6            // outer pixel band for native edge/corner drag-to-resize
-PANE_PAD_X       = 10
-PANE_PAD_Y       = 8
+PANE_PAD_X       = 14           // generous macOS content breathing room
+PANE_PAD_Y       = 10
 DIVIDER_PX       = 1
+
+// Built-in visual styles (--style tahoe|classic|minimal, live cycle Ctrl+Shift+S)
+STYLE_TAHOE      = 0            // macOS 27 Golden Gate / Liquid Glass (default)
+STYLE_CLASSIC    = 1            // macOS Sonoma Graphite attached folder tabs
+STYLE_MINIMAL    = 2            // Zen / Linear obsidian borderless underline tabs
+STYLE_COUNT      = 3
 
 DEFAULT_WIN_W    = 1080
 DEFAULT_WIN_H    = 680
@@ -446,6 +452,7 @@ ACT_RESIZE_LEFT     = 19
 ACT_RESIZE_RIGHT    = 20
 ACT_RESIZE_UP       = 21
 ACT_RESIZE_DOWN     = 22
+ACT_STYLE_CYCLE     = 23        // Ctrl+Shift+S: cycle tahoe -> classic -> minimal
 ACT_TAB_SELECT_BASE = 32        // 32..40 -> select tab 0..8
 
 // Unified header & viewport hit-test results

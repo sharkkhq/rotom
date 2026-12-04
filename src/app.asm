@@ -36,7 +36,8 @@ struct AppConfig
     scale:        u32               // +16  default 1, valid 1..2
     test_card:    u32               // +20  1 for --test-card, else 0
     opt_cmd:      u64               // +24  NUL-terminated command string from -e <cmd>, or 0
-    _pad:         u64               // +32
+    ui_style:     u32               // +32  STYLE_TAHOE / STYLE_CLASSIC / STYLE_MINIMAL
+    _pad:         u32               // +36
 end
 assert AppConfig.SIZE == 40
 assert AppConfig.backend_mode == 0
@@ -46,6 +47,7 @@ assert AppConfig.bg_alpha == 12
 assert AppConfig.scale == 16
 assert AppConfig.test_card == 20
 assert AppConfig.opt_cmd == 24
+assert AppConfig.ui_style == 32
 
 struct PaneSlot
     used:         u32               // +0
@@ -85,6 +87,7 @@ struct AppState
     win_state:           u32
     hover_chrome:        u32
     last_cursor:         u32
+    ui_style:            u32
     last_blink_ms:       u64
     last_title_click_ms: u64
     read_buf:            u8[APP_READ_BUF_CAP]
@@ -783,6 +786,8 @@ _app_handle_action:
         je .act_scale_dec
         cmp r12d, abi.ACT_SCALE_RESET
         je .act_scale_reset
+        cmp r12d, abi.ACT_STYLE_CYCLE
+        je .act_style_cycle
 
         // Other shortcuts only apply in normal terminal mode
         cmp dword [rbx + AppState.test_card], 0
@@ -1009,6 +1014,22 @@ _app_handle_action:
         mov dword [rbx + AppState.need_paint], 1
         jmp .done
 
+    .act_style_cycle:
+        mov eax, [rbx + AppState.ui_style]
+        add eax, 1
+        cmp eax, abi.STYLE_COUNT
+        jb .store_style
+        xor eax, eax
+    .store_style:
+        mov [rbx + AppState.ui_style], eax
+        lea rdi, [rbx + AppState.layout]
+        mov esi, eax
+        call lay.layout_set_style
+        mov dword [rbx + AppState.hover_chrome], 0
+        mov dword [rbx + AppState.full_repaint], 1
+        mov dword [rbx + AppState.need_paint], 1
+        jmp .done
+
     .act_scale_inc:
         mov eax, [rbx + AppState.scale]
         add eax, 1
@@ -1180,16 +1201,16 @@ _app_handle_event:
         cmp dword [rbx + AppState.test_card], 0
         jne .mot_cmp_hover
 
-        // Traffic-light hover cluster: [8..72] x [4..32] when CSD is active
+        // Traffic-light hover cluster: [10..74] x [6..34] when CSD is active
         test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
         jz .mot_hit_header
-        cmp ecx, 8
+        cmp ecx, 10
         jl .mot_hit_header
-        cmp ecx, 72
+        cmp ecx, 74
         jg .mot_hit_header
-        cmp edx, 4
+        cmp edx, 6
         jl .mot_hit_header
-        cmp edx, 32
+        cmp edx, 34
         jg .mot_hit_header
         or dword [rsp + frame.new_hover], paint.PAINT_CHROME_HOVER_TL
 
@@ -1744,6 +1765,9 @@ _app_paint_and_present:
         or ecx, paint.PAINT_CHROME_CSD
     .hc_hov:
         or ecx, dword [rbx + AppState.hover_chrome]
+        mov eax, [rbx + AppState.ui_style]
+        shl eax, paint.PAINT_CHROME_STYLE_SHIFT
+        or ecx, eax
         lea rdi, [rbx + AppState.surf]
         lea rsi, [rbx + AppState.layout]
         mov edx, [rbx + AppState.bg_alpha]
@@ -1806,8 +1830,12 @@ _app_paint_and_present:
         or r8d, paint.PAINT_FLAG_MULTI_PANE
     .f_full:
         cmp dword [rbx + AppState.full_repaint], 0
-        je .do_paint
+        je .f_style
         or r8d, paint.PAINT_FLAG_FORCE_FULL
+    .f_style:
+        mov eax, [rbx + AppState.ui_style]
+        shl eax, paint.PAINT_FLAG_STYLE_SHIFT
+        or r8d, eax
 
     .do_paint:
         // Ensure previous and current cursor rows are always marked dirty (prevents ghost cursors)
@@ -1846,6 +1874,9 @@ _app_paint_and_present:
         mov esi, [rbx + AppState.bg_alpha]
         mov edx, [rbx + AppState.win_state]
         mov ecx, [rbx + AppState.disp + disp.Display.has_alpha]
+        mov eax, [rbx + AppState.ui_style]
+        shl eax, paint.PAINT_FRAME_STYLE_SHIFT
+        or ecx, eax
         call paint.paint_window_frame
 
     .present:
@@ -1916,6 +1947,12 @@ app_run:
 
         mov eax, [r12 + AppConfig.test_card]
         mov [rbx + AppState.test_card], eax
+        mov eax, [r12 + AppConfig.ui_style]
+        cmp eax, abi.STYLE_COUNT
+        jb .st_ok
+        xor eax, eax
+    .st_ok:
+        mov [rbx + AppState.ui_style], eax
         mov dword [rbx + AppState.focused], 1
         mov dword [rbx + AppState.blink_on], 1
         mov dword [rbx + AppState.need_paint], 1
@@ -2002,6 +2039,9 @@ app_run:
         // 6. Initialize Layout & spawn initial shell/command pane (unless --test-card)
         lea rdi, [rbx + AppState.layout]
         call lay.layout_init
+        lea rdi, [rbx + AppState.layout]
+        mov esi, [rbx + AppState.ui_style]
+        call lay.layout_set_style
 
         cmp dword [rbx + AppState.test_card], 0
         jne .init_done

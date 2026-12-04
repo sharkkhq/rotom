@@ -548,7 +548,7 @@ _start:
     jne .fail7
 
     // ========================================================================
-    // 8. Unified CSD Header Bar Layout & Hit Testing
+    // 8. Unified CSD Header Bar Layout & Hit Testing (Tahoe, Classic, Minimal)
     // ========================================================================
     // Split tab 0 right -> left=20, right=21
     lea rdi, [state]
@@ -558,16 +558,35 @@ _start:
     test eax, eax
     jnz .fail8
 
-    // Narrow window guard: win_w <= TRAFFIC_LIGHT_W + 44 (120) -> returns 0 without underflow
+    // Test layout_set_style clamping (out-of-range -> STYLE_TAHOE)
     lea rdi, [state]
-    mov esi, abi.TRAFFIC_LIGHT_W + 44
+    mov esi, 99
+    call layout.layout_set_style
+    cmp dword [state + layout.LayoutState.ui_style], abi.STYLE_TAHOE
+    jne .fail8
+
+    // --- 8a. STYLE_TAHOE (0) with 2 tabs ---
+    // Narrow window guard: win_w <= TRAFFIC_LIGHT_W + 6 + 44 (128) -> returns 0
+    lea rdi, [state]
+    mov esi, abi.TRAFFIC_LIGHT_W + 6 + 44
     lea rdx, [tabs_out]
     mov ecx, abi.MAX_TABS
     call layout.layout_compute_tabs
     test eax, eax
     jnz .fail8
 
-    // Compute tabs for win_w = 1080
+    // Narrow clamp: win_w = 160 (avail = 32 < 2*40 = 80) -> clamped avail = 80, tab_w = (80-4)/2 = 38
+    lea rdi, [state]
+    mov esi, 160
+    lea rdx, [tabs_out]
+    mov ecx, abi.MAX_TABS
+    call layout.layout_compute_tabs
+    cmp eax, 2
+    jne .fail8
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 38
+    jne .fail8
+
+    // Full-width Tahoe 2-tab at win_w = 1080: spans [84..1036), avail = 952, tab_w = (952-4)/2 = 474
     lea rdi, [state]
     mov esi, 1080
     lea rdx, [tabs_out]
@@ -576,82 +595,90 @@ _start:
     cmp eax, 2
     jne .fail8
 
-    // Tab 0: x=76 (TRAFFIC_LIGHT_W), y=6, w=220, h=30, active=1
+    // Tahoe Tab 0: x=84, y=6, w=474, h=28, active=1
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 0
     jne .fail8
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 1
     jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], abi.TRAFFIC_LIGHT_W
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 84
     jne .fail8
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
     jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 220
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 474
     jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 30
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 28
     jne .fail8
 
-    // Tab 1: x=296 (76 + 220, flush gap=0), y=6, w=220, h=30, active=0
+    // Tahoe Tab 1: x=562 (84 + 474 + 4), y=6, w=474, h=28, active=0 (right edge = 1036 = 1080 - 44)
     cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 1
     jne .fail8
     cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 0
     jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 296
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 562
     jne .fail8
     cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
     jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 220
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 474
     jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 30
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 28
     jne .fail8
 
-    // '+' button sits right after last tab: x = 76 + 2*220 + 6 = 522, y = 7, w = 26, h = 26
+    // Tahoe '+' button: trailing right edge { x = 1080 - 38 = 1042, y = 6, w = 28, h = 28 }
     lea rdi, [state]
     mov esi, 1080
     lea rdx, [btn_rect]
     call layout.layout_new_tab_btn_rect
-    cmp dword [btn_rect + abi.Rect.x], 522
+    cmp dword [btn_rect + abi.Rect.x], 1042
     jne .fail8
-    cmp dword [btn_rect + abi.Rect.y], 7
+    cmp dword [btn_rect + abi.Rect.y], 6
     jne .fail8
-    cmp dword [btn_rect + abi.Rect.w], 26
+    cmp dword [btn_rect + abi.Rect.w], 28
     jne .fail8
-    cmp dword [btn_rect + abi.Rect.h], 26
+    cmp dword [btn_rect + abi.Rect.h], 28
     jne .fail8
 
-    // Hit test traffic-light Close (px=20, py=18) -> HIT_WIN_CLOSE
+    // Updated traffic lights (centered at x=22, 42, 62, y=20; py in [12, 28])
     lea rdi, [state]
-    mov esi, 20
-    mov edx, 18
+    mov esi, 22
+    mov edx, 20
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
     cmp eax, abi.HIT_WIN_CLOSE
     jne .fail8
 
-    // Hit test traffic-light Minimize (px=40, py=18) -> HIT_WIN_MIN
     lea rdi, [state]
-    mov esi, 40
-    mov edx, 18
+    mov esi, 42
+    mov edx, 20
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
     cmp eax, abi.HIT_WIN_MIN
     jne .fail8
 
-    // Hit test traffic-light Maximize (px=60, py=18) -> HIT_WIN_MAX
     lea rdi, [state]
-    mov esi, 60
-    mov edx, 18
+    mov esi, 62
+    mov edx, 20
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
     cmp eax, abi.HIT_WIN_MAX
     jne .fail8
 
-    // Hit test tab 0 body (px=120, py=35, bottom-most row of tab) -> HIT_TAB_ITEM, id=0
+    // Gap between traffic lights (px=32, py=20) -> HIT_TITLE_DRAG
     lea rdi, [state]
-    mov esi, 120
-    mov edx, 35
+    mov esi, 32
+    mov edx, 20
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TITLE_DRAG
+    jne .fail8
+
+    // Tahoe hit tests: tab 0 body (200, 20), tab 0 close (550, 20), tab 1 body (700, 20), '+' (1050, 20)
+    lea rdi, [state]
+    mov esi, 200
+    mov edx, 20
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
@@ -660,10 +687,9 @@ _start:
     cmp dword [hit_id], 0
     jne .fail8
 
-    // Hit test tab 0 close button (px=286, py=18) -> HIT_TAB_CLOSE, id=0
     lea rdi, [state]
-    mov esi, 286
-    mov edx, 18
+    mov esi, 550
+    mov edx, 20
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
@@ -672,10 +698,9 @@ _start:
     cmp dword [hit_id], 0
     jne .fail8
 
-    // Hit test tab 1 body (px=350, py=18) -> HIT_TAB_ITEM, id=1
     lea rdi, [state]
-    mov esi, 350
-    mov edx, 18
+    mov esi, 700
+    mov edx, 20
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
@@ -684,47 +709,200 @@ _start:
     cmp dword [hit_id], 1
     jne .fail8
 
-    // Hit test '+' new tab button right next to last tab (px=530, py=18) -> HIT_TAB_NEW
     lea rdi, [state]
-    mov esi, 530
-    mov edx, 18
+    mov esi, 1050
+    mov edx, 20
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
     cmp eax, abi.HIT_TAB_NEW
     jne .fail8
 
-    // Hit test empty header bar drag space (px=700, py=18) -> HIT_TITLE_DRAG
+    // --- 8b. STYLE_CLASSIC (1) with 2 tabs ---
+    lea rdi, [state]
+    mov esi, abi.STYLE_CLASSIC
+    call layout.layout_set_style
+    cmp dword [state + layout.LayoutState.ui_style], abi.STYLE_CLASSIC
+    jne .fail8
+
+    // Narrow guard: win_w <= TRAFFIC_LIGHT_W + 44 (122) -> returns 0
+    lea rdi, [state]
+    mov esi, abi.TRAFFIC_LIGHT_W + 44
+    lea rdx, [tabs_out]
+    mov ecx, abi.MAX_TABS
+    call layout.layout_compute_tabs
+    test eax, eax
+    jnz .fail8
+
+    // Classic 2-tab at win_w = 1080: x=78, y=8, w=220, h=32, gap=0
+    lea rdi, [state]
+    mov esi, 1080
+    lea rdx, [tabs_out]
+    mov ecx, abi.MAX_TABS
+    call layout.layout_compute_tabs
+    cmp eax, 2
+    jne .fail8
+
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 0
+    jne .fail8
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 1
+    jne .fail8
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], abi.TRAFFIC_LIGHT_W
+    jne .fail8
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 8
+    jne .fail8
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 220
+    jne .fail8
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 32
+    jne .fail8
+
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 1
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 0
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 298
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 8
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 220
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 32
+    jne .fail8
+
+    // Classic '+' button: x = 78 + 2*220 + 6 = 524, y = 9, w = 26, h = 26
+    lea rdi, [state]
+    mov esi, 1080
+    lea rdx, [btn_rect]
+    call layout.layout_new_tab_btn_rect
+    cmp dword [btn_rect + abi.Rect.x], 524
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.y], 9
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.w], 26
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.h], 26
+    jne .fail8
+
+    // Classic hit tests: tab 0 body (120, 39), tab 0 close (288, 20), tab 1 (350, 20), '+' (530, 20), drag (700, 20)
+    lea rdi, [state]
+    mov esi, 120
+    mov edx, 39
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TAB_ITEM
+    jne .fail8
+    cmp dword [hit_id], 0
+    jne .fail8
+
+    lea rdi, [state]
+    mov esi, 288
+    mov edx, 20
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TAB_CLOSE
+    jne .fail8
+    cmp dword [hit_id], 0
+    jne .fail8
+
+    lea rdi, [state]
+    mov esi, 350
+    mov edx, 20
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TAB_ITEM
+    jne .fail8
+    cmp dword [hit_id], 1
+    jne .fail8
+
+    lea rdi, [state]
+    mov esi, 530
+    mov edx, 20
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TAB_NEW
+    jne .fail8
+
     lea rdi, [state]
     mov esi, 700
-    mov edx, 18
+    mov edx, 20
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
     cmp eax, abi.HIT_TITLE_DRAG
     jne .fail8
 
-    // Hit test far-right empty header drag space (px=1060, py=18) -> HIT_TITLE_DRAG
+    // --- 8c. STYLE_MINIMAL (2) with 2 tabs ---
     lea rdi, [state]
-    mov esi, 1060
-    mov edx, 18
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TITLE_DRAG
+    mov esi, abi.STYLE_MINIMAL
+    call layout.layout_set_style
+    cmp dword [state + layout.LayoutState.ui_style], abi.STYLE_MINIMAL
     jne .fail8
 
-    // Hit test gap between traffic lights (px=30, py=18) -> HIT_TITLE_DRAG
+    // Minimal 2-tab at win_w = 1080: x0=82, y=6, w=190, h=34, gap=4
     lea rdi, [state]
-    mov esi, 30
-    mov edx, 18
+    mov esi, 1080
+    lea rdx, [tabs_out]
+    mov ecx, abi.MAX_TABS
+    call layout.layout_compute_tabs
+    cmp eax, 2
+    jne .fail8
+
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 82
+    jne .fail8
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
+    jne .fail8
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 190
+    jne .fail8
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 34
+    jne .fail8
+
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 276
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 190
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 34
+    jne .fail8
+
+    // Minimal '+' button: last_tab_right = 276 + 190 = 466, x = 472, y = 7, w = 26, h = 26
+    lea rdi, [state]
+    mov esi, 1080
+    lea rdx, [btn_rect]
+    call layout.layout_new_tab_btn_rect
+    cmp dword [btn_rect + abi.Rect.x], 472
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.y], 7
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.w], 26
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.h], 26
+    jne .fail8
+
+    // Minimal hit tests: gap between tabs (274, 20) -> HIT_TITLE_DRAG, '+' (480, 20) -> HIT_TAB_NEW
+    lea rdi, [state]
+    mov esi, 274
+    mov edx, 20
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
     cmp eax, abi.HIT_TITLE_DRAG
     jne .fail8
 
-    // Hit test left pane 20 (px=100, py=100) -> HIT_PANE, id=20
+    lea rdi, [state]
+    mov esi, 480
+    mov edx, 20
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TAB_NEW
+    jne .fail8
+
+    // --- 8d. Pane hit tests (left pane 20, right pane 21, divider gap) ---
     lea rdi, [state]
     mov esi, 100
     mov edx, 100
@@ -736,7 +914,6 @@ _start:
     cmp dword [hit_id], 20
     jne .fail8
 
-    // Hit test right pane 21 (px=800, py=100) -> HIT_PANE, id=21
     lea rdi, [state]
     mov esi, 800
     mov edx, 100
@@ -748,7 +925,6 @@ _start:
     cmp dword [hit_id], 21
     jne .fail8
 
-    // Hit test divider gap (px=539, py=100) -> HIT_NONE
     lea rdi, [state]
     mov esi, 539
     mov edx, 100
@@ -756,6 +932,60 @@ _start:
     lea r8, [hit_id]
     call layout.layout_hit_test
     cmp eax, abi.HIT_NONE
+    jne .fail8
+
+    // --- 8e. STYLE_TAHOE (0) single-tab progressive disclosure ---
+    // Close tab 1 (pane 30) so tab_count == 1
+    lea rdi, [state]
+    mov esi, 30
+    call layout.layout_close_pane
+    cmp eax, 1
+    jne .fail8
+
+    lea rdi, [state]
+    mov esi, abi.STYLE_TAHOE
+    call layout.layout_set_style
+
+    // Tahoe 1-tab returns 0 tabs!
+    lea rdi, [state]
+    mov esi, 1080
+    lea rdx, [tabs_out]
+    mov ecx, abi.MAX_TABS
+    call layout.layout_compute_tabs
+    test eax, eax
+    jnz .fail8
+
+    // Tahoe 1-tab '+' still sits at trailing right edge {1042, 6, 28, 28}
+    lea rdi, [state]
+    mov esi, 1080
+    lea rdx, [btn_rect]
+    call layout.layout_new_tab_btn_rect
+    cmp dword [btn_rect + abi.Rect.x], 1042
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.y], 6
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.w], 28
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.h], 28
+    jne .fail8
+
+    // Center header on 1-tab Tahoe is draggable title area, trailing '+' is HIT_TAB_NEW
+    lea rdi, [state]
+    mov esi, 500
+    mov edx, 20
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TITLE_DRAG
+    jne .fail8
+
+    lea rdi, [state]
+    mov esi, 1050
+    mov edx, 20
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TAB_NEW
     jne .fail8
 
     // ========================================================================

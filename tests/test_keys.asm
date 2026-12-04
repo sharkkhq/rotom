@@ -250,6 +250,13 @@ _start:
     test eax, eax
     jz .fail
 
+    mov edi, 31                             // S
+    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
+    mov edx, abi.ACT_STYLE_CYCLE
+    call expect_action
+    test eax, eax
+    jz .fail
+
     // Ctrl+Alt resize shortcuts
     mov edi, 105                            // LEFT
     mov esi, abi.MOD_CTRL | abi.MOD_ALT

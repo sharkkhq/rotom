@@ -24,6 +24,7 @@ KEY_T          = 20
 KEY_LEFTBRACE  = 26
 KEY_RIGHTBRACE = 27
 KEY_ENTER      = 28
+KEY_S          = 31
 KEY_D          = 32
 KEY_Z          = 44
 KEY_F1         = 59
@@ -145,6 +146,8 @@ keys_lookup_action:
     je .act_scale_dec
     cmp edi, KEY_0
     je .act_scale_reset
+    cmp edi, KEY_S
+    je .act_style_cycle
     xor eax, eax
     ret
 
@@ -248,6 +251,9 @@ keys_lookup_action:
     ret
 .act_scroll_down:
     mov eax, abi.ACT_SCROLL_DOWN
+    ret
+.act_style_cycle:
+    mov eax, abi.ACT_STYLE_CYCLE
     ret
 
 // keys_encode_pty(edi=evdev_keycode_u32, esi=mods_u8, edx=app_cursor_u32, rcx=out_buf_32) -> eax=u32 (byte_count)
