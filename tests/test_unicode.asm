@@ -1,450 +1,567 @@
 // tests/test_unicode.asm — Unit Tests for src/unicode.asm (UTF-8 decoder & wcwidth)
-bits 64
+// Dual-arch portable Kyogre assembly (sysv_x64 + aapcs64).
+if_arch x86
+    bits 64
+end
 org 0x400000
 
 import "abi.asm" as abi
 import "linux.asm" as linux
 import "unicode.asm" as unicode
 
+MSG_PASS_LEN = 35
+MSG_FAIL_LEN = 18
+
 ehdr:
     emit abi.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=text_end - ehdr, rw_vaddr=text_end, rw_filesz=0, rw_memsz=bss_end - text_end)
+
+contract fail_exit
+    inputs    none
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.lr, abi.syscall_clobbers, flags
+    stack_max 128
+    noreturn
+end
 
 contract _start
     inputs    none
     outputs   none
-    clobbers  rax, rbx, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 64
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.s0, abi.s1, abi.lr, abi.syscall_clobbers, flags
+    stack_max 128
     noreturn
 end
 
 align 16
+fail_exit:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        a0 = abi.STDERR
+        addr.near @a1, msg_fail
+        a2 = MSG_FAIL_LEN
+        invoke linux.sys_write_all
+        a0 = 1
+        invoke linux.sys_exit_group
+    end
+
+align 16
 _start:
-    // 1. Test utf8_init clears dirty state
-    lea rbx, [u8_state]
-    mov qword [rbx], -1
-    mov rdi, rbx
-    call unicode.utf8_init
-    cmp qword [rbx], 0
-    jne .fail
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+        let st @ abi.s0, exp @ abi.s1
+        let tmp @ abi.t0
 
-    // 2. Test ASCII fast path ('A', 0x00, 0x7F)
-    mov rdi, rbx
-    mov esi, 'A'
-    call unicode.utf8_feed
-    cmp rax, 'A'
-    jne .fail
+        // 1. Test utf8_init clears dirty state
+        addr.near @st, u8_state
+        tmp = -1
+        mem64[st] = tmp
+        a0 = st
+        invoke unicode.utf8_init
+        tmp = mem64[st]
+        if tmp ~= 0 then
+            tail_invoke fail_exit
+        end
 
-    mov rdi, rbx
-    mov esi, 0x00
-    call unicode.utf8_feed
-    cmp rax, 0x00
-    jne .fail
+        // 2. Test ASCII fast path ('A', 0x00, 0x7F)
+        a0 = st
+        a1 = 'A'
+        invoke unicode.utf8_feed
+        if r0 ~= 'A' then
+            tail_invoke fail_exit
+        end
 
-    mov rdi, rbx
-    mov esi, 0x7F
-    call unicode.utf8_feed
-    cmp rax, 0x7F
-    jne .fail
+        a0 = st
+        a1 = 0x00
+        invoke unicode.utf8_feed
+        if r0 ~= 0x00 then
+            tail_invoke fail_exit
+        end
 
-    // 3. Test 2-byte UTF-8: 'é' U+00E9 = C3 A9
-    mov rdi, rbx
-    mov esi, 0xC3
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
+        a0 = st
+        a1 = 0x7F
+        invoke unicode.utf8_feed
+        if r0 ~= 0x7F then
+            tail_invoke fail_exit
+        end
 
-    mov rdi, rbx
-    mov esi, 0xA9
-    call unicode.utf8_feed
-    cmp rax, 0x00E9
-    jne .fail
+        // 3. Test 2-byte UTF-8: 'é' U+00E9 = C3 A9
+        exp = -1
+        a0 = st
+        a1 = 0xC3
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
 
-    // 2-byte lower/upper boundaries: U+0080 (C2 80) and U+07FF (DF BF)
-    mov rdi, rbx
-    mov esi, 0xC2
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, 0x0080
-    jne .fail
+        a0 = st
+        a1 = 0xA9
+        invoke unicode.utf8_feed
+        if r0 ~= 0x00E9 then
+            tail_invoke fail_exit
+        end
 
-    mov rdi, rbx
-    mov esi, 0xDF
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xBF
-    call unicode.utf8_feed
-    cmp rax, 0x07FF
-    jne .fail
+        // 2-byte lower/upper boundaries: U+0080 (C2 80) and U+07FF (DF BF)
+        a0 = st
+        a1 = 0xC2
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        if r0 ~= 0x0080 then
+            tail_invoke fail_exit
+        end
 
-    // 4. Test 3-byte UTF-8: '─' U+2500 = E2 94 80
-    mov rdi, rbx
-    mov esi, 0xE2
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x94
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, 0x2500
-    jne .fail
+        a0 = st
+        a1 = 0xDF
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xBF
+        invoke unicode.utf8_feed
+        if r0 ~= 0x07FF then
+            tail_invoke fail_exit
+        end
 
-    // 3-byte UTF-8: '中' U+4E2D = E4 B8 AD
-    mov rdi, rbx
-    mov esi, 0xE4
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xB8
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xAD
-    call unicode.utf8_feed
-    cmp rax, 0x4E2D
-    jne .fail
+        // 4. Test 3-byte UTF-8: '─' U+2500 = E2 94 80
+        a0 = st
+        a1 = 0xE2
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x94
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        tmp = 0x2500
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // 3-byte valid boundaries around surrogates: U+D7FF (ED 9F BF) & U+E000 (EE 80 80)
-    mov rdi, rbx
-    mov esi, 0xED
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x9F
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xBF
-    call unicode.utf8_feed
-    cmp rax, 0xD7FF
-    jne .fail
+        // 3-byte UTF-8: '中' U+4E2D = E4 B8 AD
+        a0 = st
+        a1 = 0xE4
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xB8
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xAD
+        invoke unicode.utf8_feed
+        tmp = 0x4E2D
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    mov rdi, rbx
-    mov esi, 0xEE
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, 0xE000
-    jne .fail
+        // 3-byte valid boundaries around surrogates: U+D7FF (ED 9F BF) & U+E000 (EE 80 80)
+        a0 = st
+        a1 = 0xED
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x9F
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xBF
+        invoke unicode.utf8_feed
+        tmp = 0xD7FF
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // 5. Test 4-byte UTF-8: '🚀' U+1F680 = F0 9F 9A 80
-    mov rdi, rbx
-    mov esi, 0xF0
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x9F
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x9A
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, 0x1F680
-    jne .fail
+        a0 = st
+        a1 = 0xEE
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        tmp = 0xE000
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // 4-byte upper boundary: U+10FFFF = F4 8F BF BF
-    mov rdi, rbx
-    mov esi, 0xF4
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x8F
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xBF
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xBF
-    call unicode.utf8_feed
-    cmp rax, 0x10FFFF
-    jne .fail
+        // 5. Test 4-byte UTF-8: '🚀' U+1F680 = F0 9F 9A 80
+        a0 = st
+        a1 = 0xF0
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x9F
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x9A
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        movi @tmp, 0x1F680
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // 6. Overlong rejection: 0xC0 0xAF -> both 0xFFFD
-    mov rdi, rbx
-    mov esi, 0xC0
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xAF
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
+        // 4-byte upper boundary: U+10FFFF = F4 8F BF BF
+        a0 = st
+        a1 = 0xF4
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x8F
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xBF
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xBF
+        invoke unicode.utf8_feed
+        movi @tmp, 0x10FFFF
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // Overlong 3-byte: 0xE0 0x80 0xAF -> -1, -1, 0xFFFD
-    mov rdi, rbx
-    mov esi, 0xE0
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xAF
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
+        // 6. Overlong rejection: 0xC0 0xAF -> both 0xFFFD
+        a0 = st
+        a1 = 0xC0
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xAF
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // Overlong 4-byte: 0xF0 0x80 0x80 0xAF -> -1, -1, -1, 0xFFFD
-    mov rdi, rbx
-    mov esi, 0xF0
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xAF
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
+        // Overlong 3-byte: 0xE0 0x80 0xAF -> -1, -1, 0xFFFD
+        a0 = st
+        a1 = 0xE0
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xAF
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // 7. Surrogate rejection: 0xED 0xA0 0x80 (U+D800) & 0xED 0xBF 0xBF (U+DFFF) -> 0xFFFD
-    mov rdi, rbx
-    mov esi, 0xED
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xA0
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
+        // Overlong 4-byte: 0xF0 0x80 0x80 0xAF -> -1, -1, -1, 0xFFFD
+        a0 = st
+        a1 = 0xF0
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xAF
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    mov rdi, rbx
-    mov esi, 0xED
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xBF
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0xBF
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
+        // 7. Surrogate rejection: 0xED 0xA0 0x80 (U+D800) & 0xED 0xBF 0xBF (U+DFFF) -> 0xFFFD
+        a0 = st
+        a1 = 0xED
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xA0
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // 8. Out-of-range rejection: 0xF4 0x90 0x80 0x80 (U+110000) -> 0xFFFD
-    mov rdi, rbx
-    mov esi, 0xF4
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x90
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
+        a0 = st
+        a1 = 0xED
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xBF
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0xBF
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // Invalid lead 0xF5..0xFF -> 0xFFFD
-    mov rdi, rbx
-    mov esi, 0xF5
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
+        // 8. Out-of-range rejection: 0xF4 0x90 0x80 0x80 (U+110000) -> 0xFFFD
+        a0 = st
+        a1 = 0xF4
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x90
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // 9. Stray continuation byte: 0x80 -> 0xFFFD
-    mov rdi, rbx
-    mov esi, 0x80
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
+        // Invalid lead 0xF5..0xFF -> 0xFFFD
+        a0 = st
+        a1 = 0xF5
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // 10. Truncated sequence interrupted by ASCII resets state
-    mov rdi, rbx
-    mov esi, 0xE2
-    call unicode.utf8_feed
-    cmp rax, -1
-    jne .fail
-    mov rdi, rbx
-    mov esi, 'A'
-    call unicode.utf8_feed
-    cmp rax, 0xFFFD
-    jne .fail
-    mov rdi, rbx
-    mov esi, 'B'
-    call unicode.utf8_feed
-    cmp rax, 'B'
-    jne .fail
+        // 9. Stray continuation byte: 0x80 -> 0xFFFD
+        a0 = st
+        a1 = 0x80
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
 
-    // 11. Test unicode_wcwidth
-    // Width 0: NUL, C0, DEL, C1, combining marks, ZWJ/ZWNJ, BOM
-    mov edi, 0x0000
-    call unicode.unicode_wcwidth
-    cmp eax, 0
-    jne .fail
+        // 10. Truncated sequence interrupted by ASCII resets state
+        a0 = st
+        a1 = 0xE2
+        invoke unicode.utf8_feed
+        if r0 ~= exp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 'A'
+        invoke unicode.utf8_feed
+        tmp = 0xFFFD
+        if r0 ~= tmp then
+            tail_invoke fail_exit
+        end
+        a0 = st
+        a1 = 'B'
+        invoke unicode.utf8_feed
+        if r0 ~= 'B' then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x001F
-    call unicode.unicode_wcwidth
-    cmp eax, 0
-    jne .fail
+        // 11. Test unicode_wcwidth
+        // Width 0: NUL, C0, DEL, C1, combining marks, ZWJ/ZWNJ, BOM
+        a0 = 0x0000
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 0 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x007F
-    call unicode.unicode_wcwidth
-    cmp eax, 0
-    jne .fail
+        a0 = 0x001F
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 0 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x009F
-    call unicode.unicode_wcwidth
-    cmp eax, 0
-    jne .fail
+        a0 = 0x007F
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 0 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x0301
-    call unicode.unicode_wcwidth
-    cmp eax, 0
-    jne .fail
+        a0 = 0x009F
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 0 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x200D
-    call unicode.unicode_wcwidth
-    cmp eax, 0
-    jne .fail
+        a0 = 0x0301
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 0 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0xFE0F
-    call unicode.unicode_wcwidth
-    cmp eax, 0
-    jne .fail
+        a0 = 0x200D
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 0 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0xFEFF
-    call unicode.unicode_wcwidth
-    cmp eax, 0
-    jne .fail
+        a0 = 0xFE0F
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 0 then
+            tail_invoke fail_exit
+        end
 
-    // Width 1: ASCII, Latin, Box drawing, Braille, Powerline
-    mov edi, 'A'
-    call unicode.unicode_wcwidth
-    cmp eax, 1
-    jne .fail
+        a0 = 0xFEFF
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 0 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x00E9
-    call unicode.unicode_wcwidth
-    cmp eax, 1
-    jne .fail
+        // Width 1: ASCII, Latin, Box drawing, Braille, Powerline
+        a0 = 'A'
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 1 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x2500
-    call unicode.unicode_wcwidth
-    cmp eax, 1
-    jne .fail
+        a0 = 0x00E9
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 1 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x2800
-    call unicode.unicode_wcwidth
-    cmp eax, 1
-    jne .fail
+        a0 = 0x2500
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 1 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0xE0A0
-    call unicode.unicode_wcwidth
-    cmp eax, 1
-    jne .fail
+        a0 = 0x2800
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 1 then
+            tail_invoke fail_exit
+        end
 
-    // Width 2: Hangul Jamo, CJK, Hangul Syllables, Fullwidth, Emoji, CJK Ext B
-    mov edi, 0x1100
-    call unicode.unicode_wcwidth
-    cmp eax, 2
-    jne .fail
+        a0 = 0xE0A0
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 1 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x4E2D
-    call unicode.unicode_wcwidth
-    cmp eax, 2
-    jne .fail
+        // Width 2: Hangul Jamo, CJK, Hangul Syllables, Fullwidth, Emoji, CJK Ext B
+        a0 = 0x1100
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 2 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0xAC00
-    call unicode.unicode_wcwidth
-    cmp eax, 2
-    jne .fail
+        a0 = 0x4E2D
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 2 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0xFF01
-    call unicode.unicode_wcwidth
-    cmp eax, 2
-    jne .fail
+        a0 = 0xAC00
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 2 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x1F680
-    call unicode.unicode_wcwidth
-    cmp eax, 2
-    jne .fail
+        a0 = 0xFF01
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 2 then
+            tail_invoke fail_exit
+        end
 
-    mov edi, 0x20000
-    call unicode.unicode_wcwidth
-    cmp eax, 2
-    jne .fail
+        movi @a0, 0x1F680
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 2 then
+            tail_invoke fail_exit
+        end
 
-    // Print PASS and exit 0
-    mov edi, abi.STDOUT
-    lea rsi, [msg_pass]
-    mov rdx, msg_pass_end - msg_pass
-    call linux.sys_write_all
+        movi @a0, 0x20000
+        invoke unicode.unicode_wcwidth
+        if r0:32 ~= 2 then
+            tail_invoke fail_exit
+        end
 
-    xor edi, edi
-    call linux.sys_exit_group
+        // Print PASS and exit 0
+        a0 = abi.STDOUT
+        addr.near @a1, msg_pass
+        a2 = MSG_PASS_LEN
+        invoke linux.sys_write_all
 
-.fail:
-    mov edi, abi.STDERR
-    lea rsi, [msg_fail]
-    mov rdx, msg_fail_end - msg_fail
-    call linux.sys_write_all
-    mov edi, 1
-    call linux.sys_exit_group
+        a0 = 0
+        invoke linux.sys_exit_group
+    end
 
 emit linux.text
 emit unicode.text
@@ -452,8 +569,10 @@ emit unicode.text
 align 16
 msg_pass:     byte "PASS test_unicode (utf8 + wcwidth)\n"
 msg_pass_end:
+assert msg_pass_end - msg_pass == MSG_PASS_LEN
 msg_fail:     byte "FAIL test_unicode\n"
 msg_fail_end:
+assert msg_fail_end - msg_fail == MSG_FAIL_LEN
 
 align 0x1000
 text_end:

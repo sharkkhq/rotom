@@ -1,8 +1,10 @@
 // src/unicode.asm — Layer 1: Streaming UTF-8 Decoder & Terminal Display Width (wcwidth)
 // Dependencies: Layer 0 (abi.asm)
-// All public routines use SysV AMD64 ABI and have machine-checkable contracts.
+// Dual-arch portable Kyogre assembly (sysv_x64 + aapcs64) with machine-checkable contracts.
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 
@@ -11,25 +13,25 @@ import "abi.asm" as abi
 // ============================================================================
 
 contract utf8_init
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  none
+    clobbers  abi.t0
     stack_max 0
     stack_net 0
 end
 
 contract utf8_feed
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract unicode_wcwidth
-    inputs    rdi
-    outputs   rax
-    clobbers  rcx, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
@@ -40,277 +42,360 @@ end
 
 region text, align=16
 
-// utf8_init(rdi=abi.Utf8State*)
+// utf8_init(arg0=abi.Utf8State*)
 // Zeroes acc, rem, min_cp (all 8 bytes of Utf8State).
 utf8_init:
-    mov qword [rdi], 0
-    ret
+    do
+        let st @ abi.arg0, z @ abi.t0
+        z = 0
+        mem64[st] = z
+        ret
+    end
 
-// utf8_feed(rdi=abi.Utf8State*, esi=byte_u8) -> rax=i64
+// utf8_feed(arg0=abi.Utf8State*, arg1=byte_u8) -> ret0=i64
 // Streaming byte-by-byte UTF-8 decoder:
 //   >= 0 : decoded Unicode scalar value (0x0000..0x10FFFF) or 0xFFFD on error
 //   -1   : valid prefix/continuation accepted, need more bytes
 utf8_feed:
-    movzx eax, sil
-    mov cl, byte [rdi + abi.Utf8State.rem]
-    test cl, cl
-    jnz .in_seq
+    do
+        let st @ abi.arg0, in_b @ abi.arg1
+        let val @ abi.arg2, rem @ abi.arg3, tmp @ abi.t0
+        let res @ abi.ret0
 
-    // Fast path: ASCII 0x00..0x7F when rem == 0
-    cmp eax, 0x80
-    jb .done
+        val = zext8(in_b)
+        rem = mem8[st + abi.Utf8State.rem]
+        if rem == 0 then
+            // Fast path: ASCII 0x00..0x7F when rem == 0
+            if val:32 <u 0x80 then
+                res = val
+                ret
+            end
 
-    // 2-byte lead: 0xC2..0xDF (0xC0..0xC1 are overlong -> 0xFFFD)
-    mov edx, eax
-    sub edx, 0xC2
-    cmp edx, 0xDF - 0xC2
-    jbe .lead2
+            // 2-byte lead: 0xC2..0xDF (0xC0..0xC1 are overlong -> 0xFFFD)
+            tmp:32 = val:32
+            tmp:32 -= 0xC2
+            if tmp:32 <=u 0xDF - 0xC2 then
+                val:32 &= 0x1F
+                mem32[st + abi.Utf8State.acc] = val:32
+                tmp = 1
+                mem8[st + abi.Utf8State.rem] = tmp
+                mem8[st + abi.Utf8State.min_cp] = tmp
+                res = -1
+                ret
+            end
 
-    // 3-byte lead: 0xE0..0xEF
-    mov edx, eax
-    sub edx, 0xE0
-    cmp edx, 0xEF - 0xE0
-    jbe .lead3
+            // 3-byte lead: 0xE0..0xEF
+            tmp:32 = val:32
+            tmp:32 -= 0xE0
+            if tmp:32 <=u 0xEF - 0xE0 then
+                val:32 &= 0x0F
+                mem32[st + abi.Utf8State.acc] = val:32
+                tmp = 2
+                mem8[st + abi.Utf8State.rem] = tmp
+                mem8[st + abi.Utf8State.min_cp] = tmp
+                res = -1
+                ret
+            end
 
-    // 4-byte lead: 0xF0..0xF4 (0xF5..0xFF are out of range -> 0xFFFD)
-    mov edx, eax
-    sub edx, 0xF0
-    cmp edx, 0xF4 - 0xF0
-    jbe .lead4
+            // 4-byte lead: 0xF0..0xF4 (0xF5..0xFF are out of range -> 0xFFFD)
+            tmp:32 = val:32
+            tmp:32 -= 0xF0
+            if tmp:32 <=u 0xF4 - 0xF0 then
+                val:32 &= 0x07
+                mem32[st + abi.Utf8State.acc] = val:32
+                tmp = 3
+                mem8[st + abi.Utf8State.rem] = tmp
+                mem8[st + abi.Utf8State.min_cp] = tmp
+                res = -1
+                ret
+            end
 
-    // Invalid lead / stray continuation (0x80..0xC1, 0xF5..0xFF)
-    mov eax, 0xFFFD
-    ret
+            // Invalid lead / stray continuation (0x80..0xC1, 0xF5..0xFF)
+            res = 0xFFFD
+            ret
+        end
 
-.lead2:
-    and eax, 0x1F
-    mov dword [rdi + abi.Utf8State.acc], eax
-    mov byte [rdi + abi.Utf8State.rem], 1
-    mov byte [rdi + abi.Utf8State.min_cp], 1
-    mov rax, -1
-    ret
+        // In sequence: continuation byte must match 10xxxxxx (0x80..0xBF)
+        tmp:32 = val:32
+        tmp:32 &= 0xC0
+        if tmp:32 ~= 0x80 then
+            tmp = 0
+            mem64[st] = tmp
+            res = 0xFFFD
+            ret
+        end
 
-.lead3:
-    and eax, 0x0F
-    mov dword [rdi + abi.Utf8State.acc], eax
-    mov byte [rdi + abi.Utf8State.rem], 2
-    mov byte [rdi + abi.Utf8State.min_cp], 2
-    mov rax, -1
-    ret
+        val:32 &= 0x3F
+        tmp = mem32[st + abi.Utf8State.acc]
+        tmp:32 <<= 6
+        tmp:32 |= val:32
+        rem:32 -= 1
+        if rem:32 ~= 0 then
+            mem32[st + abi.Utf8State.acc] = tmp:32
+            mem8[st + abi.Utf8State.rem] = rem
+            res = -1
+            ret
+        end
 
-.lead4:
-    and eax, 0x07
-    mov dword [rdi + abi.Utf8State.acc], eax
-    mov byte [rdi + abi.Utf8State.rem], 3
-    mov byte [rdi + abi.Utf8State.min_cp], 3
-    mov rax, -1
-    ret
+        // Sequence complete; capture min_cp and reset state
+        rem = mem8[st + abi.Utf8State.min_cp]
+        val = 0
+        mem64[st] = val
 
-.in_seq:
-    // Continuation byte must match 10xxxxxx (0x80..0xBF)
-    mov edx, eax
-    and edx, 0xC0
-    cmp edx, 0x80
-    jne .invalid
+        if rem:32 == 1 then
+            if tmp:32 <u 0x80 then
+                res = 0xFFFD
+                ret
+            end
+            res:32 = tmp:32
+            ret
+        end
 
-    and eax, 0x3F
-    mov edx, dword [rdi + abi.Utf8State.acc]
-    shl edx, 6
-    or edx, eax
-    sub cl, 1
-    jnz .need_more
+        if rem:32 == 2 then
+            if tmp:32 <u 0x800 then
+                res = 0xFFFD
+                ret
+            end
+            // Reject UTF-16 surrogates 0xD800..0xDFFF
+            val = 0xD800
+            if tmp:32 >=u val:32 then
+                val = 0xDFFF
+                if tmp:32 <=u val:32 then
+                    res = 0xFFFD
+                    ret
+                end
+            end
+            res:32 = tmp:32
+            ret
+        end
 
-    // Sequence complete; capture min_cp and reset state
-    movzx ecx, byte [rdi + abi.Utf8State.min_cp]
-    mov qword [rdi], 0
+        if rem:32 == 3 then
+            movi @val, 0x10000
+            if tmp:32 <u val:32 then
+                res = 0xFFFD
+                ret
+            end
+            movi @val, 0x10FFFF
+            if tmp:32 >u val:32 then
+                res = 0xFFFD
+                ret
+            end
+            res:32 = tmp:32
+            ret
+        end
 
-    cmp ecx, 1
-    je .chk2
-    cmp ecx, 2
-    je .chk3
-    cmp ecx, 3
-    je .chk4
-    jmp .ret_fffd
+        res = 0xFFFD
+        ret
+    end
 
-.chk2:
-    cmp edx, 0x80
-    jb .ret_fffd
-    mov eax, edx
-    ret
-
-.chk3:
-    cmp edx, 0x800
-    jb .ret_fffd
-    // Reject UTF-16 surrogates 0xD800..0xDFFF
-    mov eax, edx
-    sub eax, 0xD800
-    cmp eax, 0xDFFF - 0xD800
-    jbe .ret_fffd
-    mov eax, edx
-    ret
-
-.chk4:
-    cmp edx, 0x10000
-    jb .ret_fffd
-    cmp edx, 0x10FFFF
-    ja .ret_fffd
-    mov eax, edx
-    ret
-
-.need_more:
-    mov dword [rdi + abi.Utf8State.acc], edx
-    mov byte [rdi + abi.Utf8State.rem], cl
-    mov rax, -1
-    ret
-
-.invalid:
-    mov qword [rdi], 0
-.ret_fffd:
-    mov eax, 0xFFFD
-.done:
-    ret
-
-// unicode_wcwidth(edi=cp_u32) -> eax=u32
+// unicode_wcwidth(arg0=cp_u32) -> ret0=u32
 // Returns terminal display cell width: 0, 1, or 2.
 unicode_wcwidth:
-    // Fast paths for C0, printable ASCII, DEL/C1, and Latin
-    cmp edi, 0x20
-    jb .w0
-    cmp edi, 0x7F
-    jb .w1
-    cmp edi, 0xA0
-    jb .w0
-    cmp edi, 0x0300
-    jb .w1
+    do
+        let cp @ abi.arg0, d @ abi.arg3, lim @ abi.t0, res @ abi.ret0
 
-    // ---- Zero-width combining marks & format controls ----
-    // 0x0300..0x036F Combining Diacritical Marks
-    mov ecx, edi
-    sub ecx, 0x0300
-    cmp ecx, 0x036F - 0x0300
-    jbe .w0
+        // Fast paths for C0, printable ASCII, DEL/C1, and Latin
+        if cp:32 <u 0x20 then
+            res = 0
+            ret
+        end
+        if cp:32 <u 0x7F then
+            res = 1
+            ret
+        end
+        if cp:32 <u 0xA0 then
+            res = 0
+            ret
+        end
+        if cp:32 <u 0x0300 then
+            res = 1
+            ret
+        end
 
-    // 0x1AB0..0x1AFF Combining Diacritical Marks Extended
-    mov ecx, edi
-    sub ecx, 0x1AB0
-    cmp ecx, 0x1AFF - 0x1AB0
-    jbe .w0
+        // ---- Zero-width combining marks & format controls ----
+        // 0x0300..0x036F Combining Diacritical Marks
+        d:32 = cp:32
+        d:32 -= 0x0300
+        if d:32 <=u 0x036F - 0x0300 then
+            res = 0
+            ret
+        end
 
-    // 0x1DC0..0x1DFF Combining Diacritical Marks Supplement
-    mov ecx, edi
-    sub ecx, 0x1DC0
-    cmp ecx, 0x1DFF - 0x1DC0
-    jbe .w0
+        // 0x1AB0..0x1AFF Combining Diacritical Marks Extended
+        lim = 0x1AB0
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0x1AFF - 0x1AB0 then
+            res = 0
+            ret
+        end
 
-    // 0x200B..0x200F ZWSP / ZWNJ / ZWJ / LRM / RLM
-    mov ecx, edi
-    sub ecx, 0x200B
-    cmp ecx, 0x200F - 0x200B
-    jbe .w0
+        // 0x1DC0..0x1DFF Combining Diacritical Marks Supplement
+        lim = 0x1DC0
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0x1DFF - 0x1DC0 then
+            res = 0
+            ret
+        end
 
-    // 0x20D0..0x20FF Combining Diacritical Marks for Symbols
-    mov ecx, edi
-    sub ecx, 0x20D0
-    cmp ecx, 0x20FF - 0x20D0
-    jbe .w0
+        // 0x200B..0x200F ZWSP / ZWNJ / ZWJ / LRM / RLM
+        lim = 0x200B
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0x200F - 0x200B then
+            res = 0
+            ret
+        end
 
-    // 0xFE00..0xFE0F Variation Selectors
-    mov ecx, edi
-    sub ecx, 0xFE00
-    cmp ecx, 0xFE0F - 0xFE00
-    jbe .w0
+        // 0x20D0..0x20FF Combining Diacritical Marks for Symbols
+        lim = 0x20D0
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0x20FF - 0x20D0 then
+            res = 0
+            ret
+        end
 
-    // 0xFE20..0xFE2F Combining Half Marks
-    mov ecx, edi
-    sub ecx, 0xFE20
-    cmp ecx, 0xFE2F - 0xFE20
-    jbe .w0
+        // 0xFE00..0xFE0F Variation Selectors
+        lim = 0xFE00
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0xFE0F - 0xFE00 then
+            res = 0
+            ret
+        end
 
-    // 0xFEFF Zero Width No-Break Space (BOM)
-    cmp edi, 0xFEFF
-    je .w0
+        // 0xFE20..0xFE2F Combining Half Marks
+        lim = 0xFE20
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0xFE2F - 0xFE20 then
+            res = 0
+            ret
+        end
 
-    // ---- Wide (2-cell) East Asian / CJK / Fullwidth / Emoji ----
-    // 0x1100..0x115F Hangul Jamo init. consonants
-    mov ecx, edi
-    sub ecx, 0x1100
-    cmp ecx, 0x115F - 0x1100
-    jbe .w2
+        // 0xFEFF Zero Width No-Break Space (BOM)
+        lim = 0xFEFF
+        if cp:32 == lim:32 then
+            res = 0
+            ret
+        end
 
-    // 0x2329..0x232A Angle brackets
-    mov ecx, edi
-    sub ecx, 0x2329
-    cmp ecx, 0x232A - 0x2329
-    jbe .w2
+        // ---- Wide (2-cell) East Asian / CJK / Fullwidth / Emoji ----
+        // 0x1100..0x115F Hangul Jamo init. consonants
+        lim = 0x1100
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0x115F - 0x1100 then
+            res = 2
+            ret
+        end
 
-    // 0x2E80..0x303E CJK Radicals .. Ideographic Half Fill Space
-    mov ecx, edi
-    sub ecx, 0x2E80
-    cmp ecx, 0x303E - 0x2E80
-    jbe .w2
+        // 0x2329..0x232A Angle brackets
+        lim = 0x2329
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0x232A - 0x2329 then
+            res = 2
+            ret
+        end
 
-    // 0x3040..0xA4CF Hiragana .. Yi Radicals
-    mov ecx, edi
-    sub ecx, 0x3040
-    cmp ecx, 0xA4CF - 0x3040
-    jbe .w2
+        // 0x2E80..0x303E CJK Radicals .. Ideographic Half Fill Space
+        lim = 0x2E80
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0x303E - 0x2E80 then
+            res = 2
+            ret
+        end
 
-    // 0xAC00..0xD7A3 Hangul Syllables
-    mov ecx, edi
-    sub ecx, 0xAC00
-    cmp ecx, 0xD7A3 - 0xAC00
-    jbe .w2
+        // 0x3040..0xA4CF Hiragana .. Yi Radicals
+        lim = 0x3040
+        d:32 = cp:32
+        d:32 -= lim:32
+        lim = 0xA4CF - 0x3040
+        if d:32 <=u lim:32 then
+            res = 2
+            ret
+        end
 
-    // 0xF900..0xFAFF CJK Compatibility Ideographs
-    mov ecx, edi
-    sub ecx, 0xF900
-    cmp ecx, 0xFAFF - 0xF900
-    jbe .w2
+        // 0xAC00..0xD7A3 Hangul Syllables
+        lim = 0xAC00
+        d:32 = cp:32
+        d:32 -= lim:32
+        lim = 0xD7A3 - 0xAC00
+        if d:32 <=u lim:32 then
+            res = 2
+            ret
+        end
 
-    // 0xFE10..0xFE19 Vertical Forms
-    mov ecx, edi
-    sub ecx, 0xFE10
-    cmp ecx, 0xFE19 - 0xFE10
-    jbe .w2
+        // 0xF900..0xFAFF CJK Compatibility Ideographs
+        lim = 0xF900
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0xFAFF - 0xF900 then
+            res = 2
+            ret
+        end
 
-    // 0xFE30..0xFE6F CJK Compatibility Forms .. Small Form Variants
-    mov ecx, edi
-    sub ecx, 0xFE30
-    cmp ecx, 0xFE6F - 0xFE30
-    jbe .w2
+        // 0xFE10..0xFE19 Vertical Forms
+        lim = 0xFE10
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0xFE19 - 0xFE10 then
+            res = 2
+            ret
+        end
 
-    // 0xFF00..0xFF60 Fullwidth Forms
-    mov ecx, edi
-    sub ecx, 0xFF00
-    cmp ecx, 0xFF60 - 0xFF00
-    jbe .w2
+        // 0xFE30..0xFE6F CJK Compatibility Forms .. Small Form Variants
+        lim = 0xFE30
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0xFE6F - 0xFE30 then
+            res = 2
+            ret
+        end
 
-    // 0xFFE0..0xFFE6 Fullwidth Symbol Variants
-    mov ecx, edi
-    sub ecx, 0xFFE0
-    cmp ecx, 0xFFE6 - 0xFFE0
-    jbe .w2
+        // 0xFF00..0xFF60 Fullwidth Forms
+        lim = 0xFF00
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0xFF60 - 0xFF00 then
+            res = 2
+            ret
+        end
 
-    // 0x1F300..0x1FAFF Emoji & Pictographs
-    mov ecx, edi
-    sub ecx, 0x1F300
-    cmp ecx, 0x1FAFF - 0x1F300
-    jbe .w2
+        // 0xFFE0..0xFFE6 Fullwidth Symbol Variants
+        lim = 0xFFE0
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0xFFE6 - 0xFFE0 then
+            res = 2
+            ret
+        end
 
-    // 0x20000..0x3FFFD CJK Extension B..G & Tertiary Ideographic Plane
-    mov ecx, edi
-    sub ecx, 0x20000
-    cmp ecx, 0x3FFFD - 0x20000
-    jbe .w2
+        // 0x1F300..0x1FAFF Emoji & Pictographs
+        movi @lim, 0x1F300
+        d:32 = cp:32
+        d:32 -= lim:32
+        if d:32 <=u 0x1FAFF - 0x1F300 then
+            res = 2
+            ret
+        end
 
-.w1:
-    mov eax, 1
-    ret
-.w0:
-    xor eax, eax
-    ret
-.w2:
-    mov eax, 2
-    ret
+        // 0x20000..0x3FFFD CJK Extension B..G & Tertiary Ideographic Plane
+        movi @lim, 0x20000
+        d:32 = cp:32
+        d:32 -= lim:32
+        movi @lim, 0x3FFFD - 0x20000
+        if d:32 <=u lim:32 then
+            res = 2
+            ret
+        end
+
+        res = 1
+        ret
+    end
 
 end
