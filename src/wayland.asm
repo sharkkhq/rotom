@@ -108,13 +108,14 @@ WP_CURSOR_SHAPE_MGR_REQ_GET_POINTER = 1
 WP_CURSOR_SHAPE_DEV_REQ_DESTROY     = 0
 WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE   = 1
 
+// Official wp_cursor_shape_device_v1::shape values (cursor-shape-v1.xml)
 WP_CURSOR_SHAPE_DEFAULT             = 1
+WP_CURSOR_SHAPE_POINTER             = 4
 WP_CURSOR_SHAPE_TEXT                = 9
-WP_CURSOR_SHAPE_POINTER             = 10
-WP_CURSOR_SHAPE_EW_RESIZE           = 24
-WP_CURSOR_SHAPE_NESW_RESIZE         = 26
-WP_CURSOR_SHAPE_NWSE_RESIZE         = 27
-WP_CURSOR_SHAPE_NS_RESIZE           = 28
+WP_CURSOR_SHAPE_EW_RESIZE           = 26
+WP_CURSOR_SHAPE_NS_RESIZE           = 27
+WP_CURSOR_SHAPE_NESW_RESIZE         = 28
+WP_CURSOR_SHAPE_NWSE_RESIZE         = 29
 
 // wl_seat / wl_pointer / wl_keyboard
 WL_SEAT_REQ_GET_POINTER     = 0
