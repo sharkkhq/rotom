@@ -2,9 +2,11 @@
 // Dependencies: Layer 0 (abi.asm), Layer 1 (linux.asm, font.asm)
 // Parses SFNT/TTC tables (head, hhea, hmtx, maxp, cmap fmt 4 & 12, loca fmt 0 & 1, glyf
 // simple & composite) and rasterizes ASCII 0x20..0x7E into 9x18 8-bit AA coverage atlases.
-// Zero libc, zero FreeType, zero writable globals. Strict bounds checking & Kyogre contracts.
+// Zero libc, zero FreeType, zero writable globals. Dual-arch portable (aapcs64 + sysv_x64).
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 import "linux.asm" as linux
@@ -90,102 +92,102 @@ assert TtfWork.wind == 9440
 assert TtfWork.px_cnt == 20384
 
 // ============================================================================
-// Machine-Checkable Contracts
+// Machine-Checkable Portable Contracts (12 routines)
 // ============================================================================
 
 contract _ttf_be16
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract _ttf_be32
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract _ttf_parse_face
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 256
     stack_net 0
 end
 
 contract _ttf_cmap_lookup
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 128
     stack_net 0
 end
 
 contract _ttf_glyph_range
-    inputs    rdi, rsi
-    outputs   rax, rdx
-    clobbers  rcx, r8, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract _ttf_add_edge
-    inputs    rdi, rsi, rdx, rcx, r8
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 96
     stack_net 0
 end
 
 contract _ttf_add_quad
-    inputs    rdi, rsi, rdx, rcx, r8, r9
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
     stack_max 256
     stack_net 0
 end
 
 contract _ttf_raster_simple
-    inputs    rdi, rsi, rdx, rcx, r8
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 448
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 512
     stack_net 0
 end
 
 contract _ttf_raster_glyph
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 640
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 768
     stack_net 0
 end
 
 contract ttf_rasterize_mem
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 832
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 1024
     stack_net 0
 end
 
 contract ttf_load_file
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 960
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 1152
     stack_net 0
 end
 
 contract ttf_load_font_pair
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1088
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 1280
     stack_net 0
 end
 
@@ -197,1562 +199,1891 @@ region text, align=16
 
 // ----------------------------------------------------------------------------
 // Bounds-checked big-endian readers:
-// _ttf_be16(rdi=base, rsi=size, rdx=offset) -> eax=u16 (0 if OOB)
-// _ttf_be32(rdi=base, rsi=size, rdx=offset) -> eax=u32 (0 if OOB)
+// _ttf_be16(arg0=base, arg1=size, arg2=offset) -> ret0=u16 (0 if OOB)
+// _ttf_be32(arg0=base, arg1=size, arg2=offset) -> ret0=u32 (0 if OOB)
 // ----------------------------------------------------------------------------
 _ttf_be16:
-    cmp rdx, rsi
-    jae .oob
-    lea rax, [rdx + 2]
-    cmp rax, rsi
-    ja .oob
-    movzx eax, word [rdi + rdx]
-    xchg al, ah
-    ret
-.oob:
-    xor eax, eax
-    ret
+    do
+        let base @ abi.arg0, size @ abi.arg1, off @ abi.arg2
+        let res @ abi.ret0, end_off @ abi.t0
+        if off >=u size then
+            res:32 = 0
+            ret
+        end
+        end_off = off
+        end_off += 2
+        if end_off >u size then
+            res:32 = 0
+            ret
+        end
+        res:32 = mem16[base + off]
+        if_arch aarch64
+            rev16 @res:32, @res:32
+        elseif_arch x86
+            bswap @res:32
+            shr @res:32, 16
+        end
+        ret
+    end
 
 _ttf_be32:
-    cmp rdx, rsi
-    jae .oob
-    lea rax, [rdx + 4]
-    cmp rax, rsi
-    ja .oob
-    mov eax, dword [rdi + rdx]
-    bswap eax
-    ret
-.oob:
-    xor eax, eax
-    ret
+    do
+        let base @ abi.arg0, size @ abi.arg1, off @ abi.arg2
+        let res @ abi.ret0, end_off @ abi.t0
+        if off >=u size then
+            res:32 = 0
+            ret
+        end
+        end_off = off
+        end_off += 4
+        if end_off >u size then
+            res:32 = 0
+            ret
+        end
+        res:32 = mem32[base + off]
+        if_arch aarch64
+            rev @res:32, @res:32
+        elseif_arch x86
+            bswap @res:32
+        end
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// _ttf_parse_face(rdi=TtfFace*, rsi=data, rdx=size) -> eax=0 ok, -1 err
+// _ttf_parse_face(arg0=TtfFace*, arg1=data, arg2=size) -> ret0=0 ok, -1 err
 // ----------------------------------------------------------------------------
 _ttf_parse_face:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(head_off: u32, hhea_off: u32, maxp_off: u32, cmap_off: u32, cmap_len: u32, sfnt_off: u32, num_tbls: u32, best_pri: u32), align 16
-        mov rbx, rdi
-        mov r12, rsi
-        mov r13, rdx
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_face @ abi.s0, s_tag @ abi.s1, s_data @ abi.s2
+        let s_size @ abi.s3, s_cur @ abi.s4, s_idx @ abi.s5
 
-        test rbx, rbx
-        jz .fail
-        test r12, r12
-        jz .fail
-        cmp r13, 64
-        jb .fail
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(head_off: u32, hhea_off: u32, maxp_off: u32, cmap_off: u32, cmap_len: u32, sfnt_off: u32, num_tbls: u32, best_pri: u32), align 16
+            s_face = a0
+            s_data = a1
+            s_size = a2
 
-        mov rdi, rbx
-        mov esi, TtfFace.SIZE
-        call linux.mem_zero
+            if s_face == 0 then
+                goto .fail
+            end
+            if s_data == 0 then
+                goto .fail
+            end
+            if s_size <u 64 then
+                goto .fail
+            end
 
-        mov [rbx + TtfFace.data], r12
-        mov [rbx + TtfFace.size], r13
-        mov dword [rsp + frame.head_off], 0
-        mov dword [rsp + frame.hhea_off], 0
-        mov dword [rsp + frame.maxp_off], 0
-        mov dword [rsp + frame.cmap_off], 0
-        mov dword [rsp + frame.cmap_len], 0
-        mov dword [rsp + frame.sfnt_off], 0
+            a0 = s_face
+            a1:32 = TtfFace.SIZE
+            invoke linux.mem_zero
 
-        // Check SFNT or TTC magic at offset 0
-        mov rdi, r12
-        mov rsi, r13
-        xor edx, edx
-        call _ttf_be32
-        cmp eax, TAG_TTCF
-        jne .check_sfnt
+            mem64[s_face + TtfFace.data] = s_data
+            mem64[s_face + TtfFace.size] = s_size
+            t0:32 = 0
+            mem32[stack + frame.head_off] = t0:32
+            mem32[stack + frame.hhea_off] = t0:32
+            mem32[stack + frame.maxp_off] = t0:32
+            mem32[stack + frame.cmap_off] = t0:32
+            mem32[stack + frame.cmap_len] = t0:32
+            mem32[stack + frame.sfnt_off] = t0:32
 
-        // TrueType Collection: verify numFonts >= 1 and pick face 0 offset at +12
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, 8
-        call _ttf_be32
-        test eax, eax
-        jz .fail
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, 12
-        call _ttf_be32
-        mov [rsp + frame.sfnt_off], eax
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, eax
-        call _ttf_be32
+            // Check SFNT or TTC magic at offset 0
+            a0 = s_data
+            a1 = s_size
+            a2 = 0
+            invoke _ttf_be32
+            movi @t0, TAG_TTCF
+            if r0:32 == t0:32 then
+                // TrueType Collection: verify numFonts >= 1 and pick face 0 offset at +12
+                a0 = s_data
+                a1 = s_size
+                a2 = 8
+                invoke _ttf_be32
+                if r0:32 == 0 then
+                    goto .fail
+                end
+                a0 = s_data
+                a1 = s_size
+                a2 = 12
+                invoke _ttf_be32
+                mem32[stack + frame.sfnt_off] = r0:32
+                a2 = r0
+                a0 = s_data
+                a1 = s_size
+                invoke _ttf_be32
+            end
 
-    .check_sfnt:
-        cmp eax, SFNT_TRUETYPE
-        je .sfnt_ok
-        cmp eax, SFNT_TRUE
-        jne .fail
-    .sfnt_ok:
-        mov edx, [rsp + frame.sfnt_off]
-        add edx, 4
-        mov rdi, r12
-        mov rsi, r13
-        call _ttf_be16
-        test eax, eax
-        jz .fail
-        cmp eax, 256
-        ja .fail
-        mov [rsp + frame.num_tbls], eax
+            movi @t0, SFNT_TRUETYPE
+            if r0:32 ~= t0:32 then
+                movi @t0, SFNT_TRUE
+                if r0:32 ~= t0:32 then
+                    goto .fail
+                end
+            end
 
-        // Scan table records starting at sfnt_off + 12 (16 bytes each)
-        mov r14d, [rsp + frame.sfnt_off]
-        add r14d, 12
-        xor r15d, r15d
-    .tbl_lp:
-        cmp r15d, [rsp + frame.num_tbls]
-        jae .tbls_done
-        lea eax, [r14d + 16]
-        cmp rax, r13
-        ja .fail
+            a2:32 = mem32[stack + frame.sfnt_off]
+            a2:32 += 4
+            a0 = s_data
+            a1 = s_size
+            invoke _ttf_be16
+            if r0:32 == 0 then
+                goto .fail
+            end
+            if r0:32 >u 256 then
+                goto .fail
+            end
+            mem32[stack + frame.num_tbls] = r0:32
 
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, r14d
-        call _ttf_be32
-        mov ebp, eax                    // tag
+            // Scan table records starting at sfnt_off + 12 (16 bytes each)
+            s_cur:32 = mem32[stack + frame.sfnt_off]
+            s_cur:32 += 12
+            s_idx:32 = 0
+            t0:32 = mem32[stack + frame.num_tbls]
+            while s_idx:32 <u t0:32 do
+                r0 = s_cur
+                r0 += 16
+                if r0 >u s_size then
+                    goto .fail
+                end
 
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 8]
-        call _ttf_be32
-        mov r8d, eax                    // table offset
+                a0 = s_data
+                a1 = s_size
+                a2 = s_cur
+                invoke _ttf_be32
+                s_tag:32 = r0:32                    // tag
 
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 12]
-        call _ttf_be32
-        mov r9d, eax                    // table length
+                a0 = s_data
+                a1 = s_size
+                a2 = s_cur
+                a2 += 8
+                invoke _ttf_be32
+                a4:32 = r0:32                       // table offset
 
-        mov eax, r8d
-        mov ecx, r9d
-        add rax, rcx
-        cmp rax, r13
-        ja .tbl_next
+                a0 = s_data
+                a1 = s_size
+                a2 = s_cur
+                a2 += 12
+                invoke _ttf_be32
+                a5:32 = r0:32                       // table length
 
-        cmp ebp, TAG_HEAD
-        jne .chk_hhea
-        mov [rsp + frame.head_off], r8d
-        jmp .tbl_next
-    .chk_hhea:
-        cmp ebp, TAG_HHEA
-        jne .chk_hmtx
-        mov [rsp + frame.hhea_off], r8d
-        jmp .tbl_next
-    .chk_hmtx:
-        cmp ebp, TAG_HMTX
-        jne .chk_maxp
-        mov [rbx + TtfFace.hmtx_off], r8d
-        mov [rbx + TtfFace.hmtx_len], r9d
-        jmp .tbl_next
-    .chk_maxp:
-        cmp ebp, TAG_MAXP
-        jne .chk_cmap
-        mov [rsp + frame.maxp_off], r8d
-        jmp .tbl_next
-    .chk_cmap:
-        cmp ebp, TAG_CMAP
-        jne .chk_loca
-        mov [rsp + frame.cmap_off], r8d
-        mov [rsp + frame.cmap_len], r9d
-        jmp .tbl_next
-    .chk_loca:
-        cmp ebp, TAG_LOCA
-        jne .chk_glyf
-        mov [rbx + TtfFace.loca_off], r8d
-        mov [rbx + TtfFace.loca_len], r9d
-        jmp .tbl_next
-    .chk_glyf:
-        cmp ebp, TAG_GLYF
-        jne .tbl_next
-        mov [rbx + TtfFace.glyf_off], r8d
-        mov [rbx + TtfFace.glyf_len], r9d
+                r0 = a4
+                r0 += a5
+                if r0 <=u s_size then
+                    movi @t0, TAG_HEAD
+                    if s_tag:32 == t0:32 then
+                        mem32[stack + frame.head_off] = a4:32
+                    else
+                        movi @t0, TAG_HHEA
+                        if s_tag:32 == t0:32 then
+                            mem32[stack + frame.hhea_off] = a4:32
+                        else
+                            movi @t0, TAG_HMTX
+                            if s_tag:32 == t0:32 then
+                                mem32[s_face + TtfFace.hmtx_off] = a4:32
+                                mem32[s_face + TtfFace.hmtx_len] = a5:32
+                            else
+                                movi @t0, TAG_MAXP
+                                if s_tag:32 == t0:32 then
+                                    mem32[stack + frame.maxp_off] = a4:32
+                                else
+                                    movi @t0, TAG_CMAP
+                                    if s_tag:32 == t0:32 then
+                                        mem32[stack + frame.cmap_off] = a4:32
+                                        mem32[stack + frame.cmap_len] = a5:32
+                                    else
+                                        movi @t0, TAG_LOCA
+                                        if s_tag:32 == t0:32 then
+                                            mem32[s_face + TtfFace.loca_off] = a4:32
+                                            mem32[s_face + TtfFace.loca_len] = a5:32
+                                        else
+                                            movi @t0, TAG_GLYF
+                                            if s_tag:32 == t0:32 then
+                                                mem32[s_face + TtfFace.glyf_off] = a4:32
+                                                mem32[s_face + TtfFace.glyf_len] = a5:32
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
 
-    .tbl_next:
-        add r14d, 16
-        add r15d, 1
-        jmp .tbl_lp
+                s_cur:32 += 16
+                s_idx:32 += 1
+                t0:32 = mem32[stack + frame.num_tbls]
+            end
 
-    .tbls_done:
-        cmp dword [rsp + frame.head_off], 0
-        je .fail
-        cmp dword [rsp + frame.hhea_off], 0
-        je .fail
-        cmp dword [rsp + frame.maxp_off], 0
-        je .fail
-        cmp dword [rsp + frame.cmap_off], 0
-        je .fail
-        cmp dword [rbx + TtfFace.hmtx_off], 0
-        je .fail
-        cmp dword [rbx + TtfFace.loca_off], 0
-        je .fail
-        cmp dword [rbx + TtfFace.glyf_off], 0
-        je .fail
+            t0:32 = mem32[stack + frame.head_off]
+            if t0:32 == 0 then
+                goto .fail
+            end
+            t0:32 = mem32[stack + frame.hhea_off]
+            if t0:32 == 0 then
+                goto .fail
+            end
+            t0:32 = mem32[stack + frame.maxp_off]
+            if t0:32 == 0 then
+                goto .fail
+            end
+            t0:32 = mem32[stack + frame.cmap_off]
+            if t0:32 == 0 then
+                goto .fail
+            end
+            t0:32 = mem32[s_face + TtfFace.hmtx_off]
+            if t0:32 == 0 then
+                goto .fail
+            end
+            t0:32 = mem32[s_face + TtfFace.loca_off]
+            if t0:32 == 0 then
+                goto .fail
+            end
+            t0:32 = mem32[s_face + TtfFace.glyf_off]
+            if t0:32 == 0 then
+                goto .fail
+            end
 
-        // head: upem (+18), indexToLocFormat (+50)
-        mov r14d, [rsp + frame.head_off]
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 18]
-        call _ttf_be16
-        cmp eax, 16
-        jb .fail
-        mov [rbx + TtfFace.upem], eax
+            // head: upem (+18), indexToLocFormat (+50)
+            s_cur:32 = mem32[stack + frame.head_off]
+            a0 = s_data
+            a1 = s_size
+            a2 = s_cur
+            a2 += 18
+            invoke _ttf_be16
+            if r0:32 <u 16 then
+                goto .fail
+            end
+            mem32[s_face + TtfFace.upem] = r0:32
 
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 50]
-        call _ttf_be16
-        cmp eax, 1
-        ja .fail
-        mov [rbx + TtfFace.loca_fmt], eax
+            a0 = s_data
+            a1 = s_size
+            a2 = s_cur
+            a2 += 50
+            invoke _ttf_be16
+            if r0:32 >u 1 then
+                goto .fail
+            end
+            mem32[s_face + TtfFace.loca_fmt] = r0:32
 
-        // maxp: numGlyphs (+4)
-        mov r14d, [rsp + frame.maxp_off]
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 4]
-        call _ttf_be16
-        test eax, eax
-        jz .fail
-        mov [rbx + TtfFace.num_glyphs], eax
+            // maxp: numGlyphs (+4)
+            s_cur:32 = mem32[stack + frame.maxp_off]
+            a0 = s_data
+            a1 = s_size
+            a2 = s_cur
+            a2 += 4
+            invoke _ttf_be16
+            if r0:32 == 0 then
+                goto .fail
+            end
+            mem32[s_face + TtfFace.num_glyphs] = r0:32
 
-        // hhea: ascent (+4, i16), descent (+6, i16), numberOfHMetrics (+34, u16)
-        mov r14d, [rsp + frame.hhea_off]
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 4]
-        call _ttf_be16
-        movsx eax, ax
-        mov [rbx + TtfFace.ascent], eax
+            // hhea: ascent (+4, i16), descent (+6, i16), numberOfHMetrics (+34, u16)
+            s_cur:32 = mem32[stack + frame.hhea_off]
+            a0 = s_data
+            a1 = s_size
+            a2 = s_cur
+            a2 += 4
+            invoke _ttf_be16
+            r0:32 = sext16(r0)
+            mem32[s_face + TtfFace.ascent] = r0:32
 
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 6]
-        call _ttf_be16
-        movsx eax, ax
-        mov [rbx + TtfFace.descent], eax
+            a0 = s_data
+            a1 = s_size
+            a2 = s_cur
+            a2 += 6
+            invoke _ttf_be16
+            r0:32 = sext16(r0)
+            mem32[s_face + TtfFace.descent] = r0:32
 
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 34]
-        call _ttf_be16
-        test eax, eax
-        jz .fail
-        mov [rbx + TtfFace.num_hmetrics], eax
+            a0 = s_data
+            a1 = s_size
+            a2 = s_cur
+            a2 += 34
+            invoke _ttf_be16
+            if r0:32 == 0 then
+                goto .fail
+            end
+            mem32[s_face + TtfFace.num_hmetrics] = r0:32
 
-        // cmap: pick best Unicode subtable (format 4 or 12)
-        mov r14d, [rsp + frame.cmap_off]
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 2]
-        call _ttf_be16
-        test eax, eax
-        jz .fail
-        cmp eax, 128
-        jbe .cmap_cnt_ok
-        mov eax, 128
-    .cmap_cnt_ok:
-        mov [rsp + frame.num_tbls], eax
-        mov dword [rsp + frame.best_pri], 0
+            // cmap: pick best Unicode subtable (format 4 or 12)
+            s_cur:32 = mem32[stack + frame.cmap_off]
+            a0 = s_data
+            a1 = s_size
+            a2 = s_cur
+            a2 += 2
+            invoke _ttf_be16
+            if r0:32 == 0 then
+                goto .fail
+            end
+            if r0:32 >u 128 then
+                r0:32 = 128
+            end
+            mem32[stack + frame.num_tbls] = r0:32
+            t0:32 = 0
+            mem32[stack + frame.best_pri] = t0:32
 
-        lea ebp, [r14d + 4]
-        xor r15d, r15d
-    .cmap_lp:
-        cmp r15d, [rsp + frame.num_tbls]
-        jae .cmap_done
+            s_tag:32 = s_cur:32
+            s_tag:32 += 4
+            s_idx:32 = 0
+            t0:32 = mem32[stack + frame.num_tbls]
+            while s_idx:32 <u t0:32 do
+                a0 = s_data
+                a1 = s_size
+                a2 = s_tag
+                invoke _ttf_be16
+                a4:32 = r0:32                       // platformID
 
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, ebp
-        call _ttf_be16
-        mov r8d, eax                    // platformID
+                a0 = s_data
+                a1 = s_size
+                a2 = s_tag
+                a2 += 2
+                invoke _ttf_be16
+                a5:32 = r0:32                       // encodingID
 
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [ebp + 2]
-        call _ttf_be16
-        mov r9d, eax                    // encodingID
+                a0 = s_data
+                a1 = s_size
+                a2 = s_tag
+                a2 += 4
+                invoke _ttf_be32
+                r0:32 += s_cur:32
+                t1:32 = r0:32                       // subtable offset
 
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [ebp + 4]
-        call _ttf_be32
-        add eax, r14d
-        mov r10d, eax                   // subtable offset
+                a0 = s_data
+                a1 = s_size
+                a2 = t1
+                invoke _ttf_be16
+                a3:32 = r0:32                       // format
 
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, r10d
-        call _ttf_be16
-        mov r11d, eax                   // format
+                if a3:32 == 4 then
+                    t0:32 = 1
+                elseif a3:32 == 12 then
+                    t0:32 = 1
+                else
+                    t0:32 = 0
+                end
 
-        cmp r11d, 4
-        je .cmap_valid_fmt
-        cmp r11d, 12
-        jne .cmap_next
-    .cmap_valid_fmt:
-        mov ecx, 1
-        cmp r8d, 3
-        jne .chk_p0
-        cmp r9d, 10
-        jne .chk_p31
-        mov ecx, 4
-        jmp .chk_pri
-    .chk_p31:
-        cmp r9d, 1
-        jne .chk_pri
-        mov ecx, 3
-        jmp .chk_pri
-    .chk_p0:
-        test r8d, r8d
-        jnz .chk_pri
-        mov ecx, 2
-    .chk_pri:
-        cmp ecx, [rsp + frame.best_pri]
-        jbe .cmap_next
-        mov [rsp + frame.best_pri], ecx
-        mov [rbx + TtfFace.cmap_sub], r10d
-        mov [rbx + TtfFace.cmap_fmt], r11d
+                if t0:32 ~= 0 then
+                    r0:32 = 1
+                    if a4:32 == 3 then
+                        if a5:32 == 10 then
+                            r0:32 = 4
+                        elseif a5:32 == 1 then
+                            r0:32 = 3
+                        end
+                    elseif a4:32 == 0 then
+                        r0:32 = 2
+                    end
+                    t0:32 = mem32[stack + frame.best_pri]
+                    if r0:32 >u t0:32 then
+                        mem32[stack + frame.best_pri] = r0:32
+                        mem32[s_face + TtfFace.cmap_sub] = t1:32
+                        mem32[s_face + TtfFace.cmap_fmt] = a3:32
+                    end
+                end
 
-    .cmap_next:
-        add ebp, 8
-        add r15d, 1
-        jmp .cmap_lp
+                s_tag:32 += 8
+                s_idx:32 += 1
+                t0:32 = mem32[stack + frame.num_tbls]
+            end
 
-    .cmap_done:
-        cmp dword [rsp + frame.best_pri], 0
-        je .fail
+            t0:32 = mem32[stack + frame.best_pri]
+            if t0:32 == 0 then
+                goto .fail
+            end
 
-        // Reference advance width from 'M' (fallback '0', fallback upem * 6 / 10)
-        mov rdi, rbx
-        mov esi, 'M'
-        call _ttf_cmap_lookup
-        test eax, eax
-        jnz .got_ref_gid
-        mov rdi, rbx
-        mov esi, '0'
-        call _ttf_cmap_lookup
-    .got_ref_gid:
-        mov ecx, [rbx + TtfFace.num_hmetrics]
-        cmp eax, ecx
-        jb .hm_idx_ok
-        lea eax, [ecx - 1]
-    .hm_idx_ok:
-        shl eax, 2
-        add eax, [rbx + TtfFace.hmtx_off]
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, eax
-        call _ttf_be16
-        test eax, eax
-        jnz .adv_ok
-        mov eax, [rbx + TtfFace.upem]
-        imul eax, eax, 6
-        xor edx, edx
-        mov ecx, 10
-        div ecx
-    .adv_ok:
-        mov [rbx + TtfFace.adv_w], eax
+            // Reference advance width from 'M' (fallback '0', fallback upem * 6 / 10)
+            a0 = s_face
+            a1:32 = 'M'
+            invoke _ttf_cmap_lookup
+            if r0:32 == 0 then
+                a0 = s_face
+                a1:32 = '0'
+                invoke _ttf_cmap_lookup
+            end
+            a3:32 = mem32[s_face + TtfFace.num_hmetrics]
+            if r0:32 >=u a3:32 then
+                r0:32 = a3:32
+                r0:32 -= 1
+            end
+            r0:32 <<= 2
+            t0:32 = mem32[s_face + TtfFace.hmtx_off]
+            r0:32 += t0:32
+            a2 = r0
+            a0 = s_data
+            a1 = s_size
+            invoke _ttf_be16
+            if r0:32 == 0 then
+                r0:32 = mem32[s_face + TtfFace.upem]
+                a3:32 = 6
+                r0:32 *= a3:32
+                a3:32 = 10
+                if_arch aarch64
+                    udiv @r0:32, @r0:32, @a3:32
+                elseif_arch x86
+                    xor edx, edx
+                    div @a3:32
+                end
+            end
+            mem32[s_face + TtfFace.adv_w] = r0:32
 
-        // scale_q16 = min(4561305 / adv_w, 9437184 / line_h)
-        // 4561305 = 8.7 * 8 * 65536; 9437184 = 18.0 * 8 * 65536
-        mov ecx, eax
-        mov eax, 4561305
-        xor edx, edx
-        div ecx
-        mov r14d, eax                   // s1
+            // scale_q16 = min(4561305 / adv_w, 9437184 / line_h)
+            // 4561305 = 8.7 * 8 * 65536; 9437184 = 18.0 * 8 * 65536
+            a3:32 = r0:32
+            movi @r0, 4561305
+            if_arch aarch64
+                udiv @r0:32, @r0:32, @a3:32
+            elseif_arch x86
+                xor edx, edx
+                div @a3:32
+            end
+            s_cur:32 = r0:32                        // s1
 
-        mov ecx, [rbx + TtfFace.ascent]
-        sub ecx, [rbx + TtfFace.descent]
-        cmp ecx, 16
-        jge .lh_ok
-        mov ecx, [rbx + TtfFace.upem]
-        imul ecx, ecx, 13
-        mov eax, ecx
-        xor edx, edx
-        mov ecx, 10
-        div ecx
-        mov ecx, eax
-        mov eax, [rbx + TtfFace.upem]
-        mov [rbx + TtfFace.ascent], eax
-        sub eax, ecx
-        mov [rbx + TtfFace.descent], eax
-    .lh_ok:
-        mov eax, 9437184
-        xor edx, edx
-        div ecx                         // s2
-        cmp eax, r14d
-        jbe .sc_picked
-        mov eax, r14d
-    .sc_picked:
-        test eax, eax
-        jz .fail
-        mov [rbx + TtfFace.scale_q16], eax
-        mov r15d, eax
+            a3:32 = mem32[s_face + TtfFace.ascent]
+            t0:32 = mem32[s_face + TtfFace.descent]
+            a3:32 -= t0:32
+            if a3:32 <s 16 then
+                r0:32 = mem32[s_face + TtfFace.upem]
+                a3:32 = 13
+                r0:32 *= a3:32
+                a3:32 = 10
+                if_arch aarch64
+                    udiv @r0:32, @r0:32, @a3:32
+                elseif_arch x86
+                    xor edx, edx
+                    div @a3:32
+                end
+                a3:32 = r0:32                       // line_h
+                t0:32 = mem32[s_face + TtfFace.upem]
+                mem32[s_face + TtfFace.ascent] = t0:32
+                t0:32 -= a3:32
+                mem32[s_face + TtfFace.descent] = t0:32
+            end
+            movi @r0, 9437184
+            if_arch aarch64
+                udiv @r0:32, @r0:32, @a3:32
+            elseif_arch x86
+                xor edx, edx
+                div @a3:32
+            end
+            if r0:32 >u s_cur:32 then
+                r0:32 = s_cur:32
+            end
+            if r0:32 == 0 then
+                goto .fail
+            end
+            mem32[s_face + TtfFace.scale_q16] = r0:32
+            s_idx:32 = r0:32                        // scale_q16 (zero-extended)
 
-        // x_off_fp = (TTF_SUB_W * 256 - ((adv_w * scale_q16) >> 8)) >> 1
-        mov eax, [rbx + TtfFace.adv_w]
-        imul rax, r15
-        sar rax, 8
-        mov edx, TTF_SUB_W * 256
-        sub edx, eax
-        sar edx, 1
-        mov [rbx + TtfFace.x_off_fp], edx
+            // x_off_fp = (TTF_SUB_W * 256 - ((adv_w * scale_q16) >> 8)) >> 1
+            r0:32 = mem32[s_face + TtfFace.adv_w]
+            r0 *= s_idx
+            r0 >>>= 8
+            a2:32 = TTF_SUB_W * 256
+            a2:32 -= r0:32
+            a2:32 >>>= 1
+            mem32[s_face + TtfFace.x_off_fp] = a2:32
 
-        // y_base_fp = ((ascent * scale_q16) >> 8) + ((TTF_SUB_H * 256 - ((line_h * scale_q16) >> 8)) >> 1)
-        movsxd rax, ecx
-        imul rax, r15
-        sar rax, 8
-        mov edx, TTF_SUB_H * 256
-        sub edx, eax
-        jns .extra_ok
-        xor edx, edx
-    .extra_ok:
-        sar edx, 1
-        movsxd rax, dword [rbx + TtfFace.ascent]
-        imul rax, r15
-        sar rax, 8
-        add eax, edx
-        mov [rbx + TtfFace.y_base_fp], eax
+            // y_base_fp = ((ascent * scale_q16) >> 8) + ((TTF_SUB_H * 256 - ((line_h * scale_q16) >> 8)) >> 1)
+            r0 = sext32(a3)
+            r0 *= s_idx
+            r0 >>>= 8
+            a2:32 = TTF_SUB_H * 256
+            a2:32 -= r0:32
+            if a2:32 <s 0 then
+                a2:32 = 0
+            end
+            a2:32 >>>= 1
+            r0 = smem32[s_face + TtfFace.ascent]
+            r0 *= s_idx
+            r0 >>>= 8
+            r0:32 += a2:32
+            mem32[s_face + TtfFace.y_base_fp] = r0:32
 
-        xor eax, eax
-        jmp .done
+            r0:32 = 0
+            goto .done
 
-    .fail:
-        mov eax, -1
-    .done:
+        .fail:
+            r0 = -1
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _ttf_cmap_lookup(rdi=TtfFace*, esi=cp_u32) -> eax=glyph_id_u32
+// _ttf_cmap_lookup(arg0=TtfFace*, arg1=cp_u32) -> ret0=glyph_id_u32
 // ----------------------------------------------------------------------------
 _ttf_cmap_lookup:
-    frame save rbx, rbp, r12, r13, r14, r15, align 16
-        mov rbx, rdi
-        mov r12d, esi
-        mov r13, [rbx + TtfFace.data]
-        mov r14, [rbx + TtfFace.size]
-        mov ebp, [rbx + TtfFace.cmap_sub]
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_face @ abi.s0, s_sub @ abi.s1, s_cp @ abi.s2
+        let s_data @ abi.s3, s_size @ abi.s4, s_cnt @ abi.s5
 
-        cmp dword [rbx + TtfFace.cmap_fmt], 12
-        je .fmt12
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_face = a0
+            s_cp:32 = a1:32
+            s_data = mem64[s_face + TtfFace.data]
+            s_size = mem64[s_face + TtfFace.size]
+            s_sub:32 = mem32[s_face + TtfFace.cmap_sub]
 
-        // Format 4
-        cmp r12d, 0xFFFF
-        ja .ret_zero
-        mov rdi, r13
-        mov rsi, r14
-        lea edx, [ebp + 6]
-        call _ttf_be16
-        mov r15d, eax                   // segCountX2
-        shr eax, 1
-        test eax, eax
-        jz .ret_zero
+            t0:32 = mem32[s_face + TtfFace.cmap_fmt]
+            if t0:32 == 12 then
+                // Format 12
+                a0 = s_data
+                a1 = s_size
+                a2 = s_sub
+                a2 += 12
+                invoke _ttf_be32
+                s_cnt:32 = r0:32
+                if s_cnt:32 == 0 then
+                    goto .ret_zero
+                end
 
-        xor ecx, ecx
-    .f4_lp:
-        cmp ecx, r15d
-        jae .ret_zero
-        lea edx, [ebp + 14]
-        add edx, ecx
-        mov rdi, r13
-        mov rsi, r14
-        call _ttf_be16
-        cmp r12d, eax
-        jbe .f4_found
-        add ecx, 2
-        jmp .f4_lp
+                a3 = s_sub
+                a3 += 16                            // cur group offset
+                a4:32 = 0                           // group idx
+                while a4:32 <u s_cnt:32 do
+                    a0 = s_data
+                    a1 = s_size
+                    a2 = a3
+                    invoke _ttf_be32
+                    a5:32 = r0:32                   // startCharCode
+                    if s_cp:32 <u a5:32 then
+                        goto .ret_zero
+                    end
 
-    .f4_found:
-        mov r8d, ecx
-        lea edx, [ebp + 16]
-        add edx, r15d
-        add edx, r8d
-        mov rdi, r13
-        mov rsi, r14
-        call _ttf_be16
-        cmp r12d, eax
-        jb .ret_zero
-        mov r9d, eax                    // startCode
+                    a0 = s_data
+                    a1 = s_size
+                    a2 = a3
+                    a2 += 4
+                    invoke _ttf_be32                // endCharCode
+                    if s_cp:32 <=u r0:32 then
+                        a0 = s_data
+                        a1 = s_size
+                        a2 = a3
+                        a2 += 8
+                        invoke _ttf_be32            // startGlyphID
+                        s_cp:32 -= a5:32
+                        r0:32 += s_cp:32
+                        goto .clamp_gid
+                    end
 
-        lea edx, [ebp + 16]
-        add edx, r15d
-        add edx, r15d
-        add edx, r8d
-        mov rdi, r13
-        mov rsi, r14
-        call _ttf_be16
-        mov r10d, eax                   // idDelta
+                    a3 += 12
+                    a4:32 += 1
+                end
+                goto .ret_zero
+            end
 
-        lea edx, [ebp + 16]
-        lea eax, [r15d + r15d * 2]
-        add edx, eax
-        add edx, r8d
-        mov r11d, edx
-        mov rdi, r13
-        mov rsi, r14
-        call _ttf_be16
-        test eax, eax
-        jnz .f4_indirect
+            // Format 4
+            t0:32 = 0xFFFF
+            if s_cp:32 >u t0:32 then
+                goto .ret_zero
+            end
+            a0 = s_data
+            a1 = s_size
+            a2 = s_sub
+            a2 += 6
+            invoke _ttf_be16
+            s_cnt:32 = r0:32                        // segCountX2
+            r0:32 >>= 1
+            if r0:32 == 0 then
+                goto .ret_zero
+            end
 
-        lea eax, [r12d + r10d]
-        and eax, 0xFFFF
-        jmp .clamp_gid
+            a3:32 = 0
+            while a3:32 <u s_cnt:32 do
+                a2 = s_sub
+                a2 += 14
+                a2 += a3
+                a0 = s_data
+                a1 = s_size
+                invoke _ttf_be16
+                if s_cp:32 <=u r0:32 then
+                    break
+                end
+                a3:32 += 2
+            end
+            if a3:32 >=u s_cnt:32 then
+                goto .ret_zero
+            end
 
-    .f4_indirect:
-        mov edx, r12d
-        sub edx, r9d
-        shl edx, 1
-        add edx, eax
-        add edx, r11d
-        mov rdi, r13
-        mov rsi, r14
-        call _ttf_be16
-        test eax, eax
-        jz .ret_zero
-        add eax, r10d
-        and eax, 0xFFFF
-        jmp .clamp_gid
+            // Found segment at byte offset a3
+            a2 = s_sub
+            a2 += 16
+            a2 += s_cnt
+            a2 += a3
+            a0 = s_data
+            a1 = s_size
+            invoke _ttf_be16
+            if s_cp:32 <u r0:32 then
+                goto .ret_zero
+            end
+            a4:32 = r0:32                           // startCode
 
-        // Format 12
-    .fmt12:
-        mov rdi, r13
-        mov rsi, r14
-        lea edx, [ebp + 12]
-        call _ttf_be32
-        mov r15d, eax
-        test r15d, r15d
-        jz .ret_zero
+            a2 = s_sub
+            a2 += 16
+            a2 += s_cnt
+            a2 += s_cnt
+            a2 += a3
+            a0 = s_data
+            a1 = s_size
+            invoke _ttf_be16
+            a5:32 = r0:32                           // idDelta
 
-        lea r8d, [ebp + 16]
-        xor r9d, r9d
-    .f12_lp:
-        cmp r9d, r15d
-        jae .ret_zero
-        mov rdi, r13
-        mov rsi, r14
-        mov edx, r8d
-        call _ttf_be32
-        mov r10d, eax                   // startCharCode
-        cmp r12d, r10d
-        jb .ret_zero
+            a2 = s_sub
+            a2 += 16
+            a2 += s_cnt
+            a2 += s_cnt
+            a2 += s_cnt
+            a2 += a3
+            t1 = a2                                 // idRangeOffset_addr
+            a0 = s_data
+            a1 = s_size
+            invoke _ttf_be16
+            if r0:32 == 0 then
+                r0:32 = s_cp:32
+                r0:32 += a5:32
+                r0:32 &= 0xFFFF
+                goto .clamp_gid
+            end
 
-        mov rdi, r13
-        mov rsi, r14
-        lea edx, [r8d + 4]
-        call _ttf_be32                  // endCharCode
-        cmp r12d, eax
-        ja .f12_next
+            a2:32 = s_cp:32
+            a2:32 -= a4:32
+            a2:32 <<= 1
+            a2:32 += r0:32
+            a2:32 += t1:32
+            a0 = s_data
+            a1 = s_size
+            invoke _ttf_be16
+            if r0:32 == 0 then
+                goto .ret_zero
+            end
+            r0:32 += a5:32
+            r0:32 &= 0xFFFF
 
-        mov rdi, r13
-        mov rsi, r14
-        lea edx, [r8d + 8]
-        call _ttf_be32                  // startGlyphID
-        sub r12d, r10d
-        add eax, r12d
-        jmp .clamp_gid
-
-    .f12_next:
-        add r8d, 12
-        add r9d, 1
-        jmp .f12_lp
-
-    .clamp_gid:
-        cmp eax, [rbx + TtfFace.num_glyphs]
-        jb .done
-    .ret_zero:
-        xor eax, eax
-    .done:
+        .clamp_gid:
+            t0:32 = mem32[s_face + TtfFace.num_glyphs]
+            if r0:32 <u t0:32 then
+                goto .done
+            end
+        .ret_zero:
+            r0:32 = 0
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _ttf_glyph_range(rdi=TtfFace*, esi=gid_u32) -> rax=abs_off, edx=byte_len
+// _ttf_glyph_range(arg0=TtfFace*, arg1=gid_u32) -> ret0=abs_off, ret1=byte_len
 // ----------------------------------------------------------------------------
 _ttf_glyph_range:
-    cmp esi, [rdi + TtfFace.num_glyphs]
-    jae .empty
-    mov r8, [rdi + TtfFace.data]
-    mov rcx, [rdi + TtfFace.size]
-    cmp dword [rdi + TtfFace.loca_fmt], 0
-    jne .fmt1
+    do
+        let face @ abi.arg0, gid @ abi.arg1
+        let res_off @ abi.ret0, res_len @ abi.ret1
+        let size @ abi.arg3, data @ abi.arg4, tmp @ abi.arg5
+        let off0 @ abi.t0, off1 @ abi.t1
 
-    mov eax, esi
-    shl eax, 1
-    lea edx, [eax + 4]
-    cmp edx, [rdi + TtfFace.loca_len]
-    ja .empty
-    add eax, [rdi + TtfFace.loca_off]
-    movzx edx, word [r8 + rax]
-    xchg dl, dh
-    shl edx, 1
-    movzx eax, word [r8 + rax + 2]
-    xchg al, ah
-    shl eax, 1
-    jmp .have_offs
+        tmp:32 = mem32[face + TtfFace.num_glyphs]
+        if gid:32 >=u tmp:32 then
+            res_off:32 = 0
+            res_len:32 = 0
+            ret
+        end
+        data = mem64[face + TtfFace.data]
+        size = mem64[face + TtfFace.size]
+        tmp:32 = mem32[face + TtfFace.loca_fmt]
+        if tmp:32 == 0 then
+            off0:32 = gid:32
+            off0:32 <<= 1
+            off1:32 = off0:32
+            off1:32 += 4
+            tmp:32 = mem32[face + TtfFace.loca_len]
+            if off1:32 >u tmp:32 then
+                res_off:32 = 0
+                res_len:32 = 0
+                ret
+            end
+            tmp:32 = mem32[face + TtfFace.loca_off]
+            off0:32 += tmp:32
+            tmp = data
+            tmp += off0
+            off0:32 = mem16[tmp]
+            if_arch aarch64
+                rev16 @off0:32, @off0:32
+            elseif_arch x86
+                bswap @off0:32
+                shr @off0:32, 16
+            end
+            off0:32 <<= 1
+            off1:32 = mem16[tmp + 2]
+            if_arch aarch64
+                rev16 @off1:32, @off1:32
+            elseif_arch x86
+                bswap @off1:32
+                shr @off1:32, 16
+            end
+            off1:32 <<= 1
+        else
+            off0:32 = gid:32
+            off0:32 <<= 2
+            off1:32 = off0:32
+            off1:32 += 8
+            tmp:32 = mem32[face + TtfFace.loca_len]
+            if off1:32 >u tmp:32 then
+                res_off:32 = 0
+                res_len:32 = 0
+                ret
+            end
+            tmp:32 = mem32[face + TtfFace.loca_off]
+            off0:32 += tmp:32
+            tmp = data
+            tmp += off0
+            off0:32 = mem32[tmp]
+            if_arch aarch64
+                rev @off0:32, @off0:32
+            elseif_arch x86
+                bswap @off0:32
+            end
+            off1:32 = mem32[tmp + 4]
+            if_arch aarch64
+                rev @off1:32, @off1:32
+            elseif_arch x86
+                bswap @off1:32
+            end
+        end
 
-.fmt1:
-    mov eax, esi
-    shl eax, 2
-    lea edx, [eax + 8]
-    cmp edx, [rdi + TtfFace.loca_len]
-    ja .empty
-    add eax, [rdi + TtfFace.loca_off]
-    mov edx, dword [r8 + rax]
-    bswap edx
-    mov eax, dword [r8 + rax + 4]
-    bswap eax
-
-.have_offs:
-    cmp eax, edx
-    jbe .empty
-    cmp eax, [rdi + TtfFace.glyf_len]
-    ja .empty
-    sub eax, edx
-    mov r8d, [rdi + TtfFace.glyf_off]
-    add r8d, edx
-    mov edx, eax
-    mov eax, r8d
-    lea r8, [rax + rdx]
-    cmp r8, rcx
-    ja .empty
-    ret
-
-.empty:
-    xor eax, eax
-    xor edx, edx
-    ret
+        if off1:32 <=u off0:32 then
+            res_off:32 = 0
+            res_len:32 = 0
+            ret
+        end
+        tmp:32 = mem32[face + TtfFace.glyf_len]
+        if off1:32 >u tmp:32 then
+            res_off:32 = 0
+            res_len:32 = 0
+            ret
+        end
+        off1:32 -= off0:32
+        tmp:32 = mem32[face + TtfFace.glyf_off]
+        off0:32 += tmp:32
+        tmp = off0
+        tmp += off1
+        if tmp >u size then
+            res_off:32 = 0
+            res_len:32 = 0
+            ret
+        end
+        res_off = off0
+        res_len = off1
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// _ttf_add_edge(rdi=TtfWork*, esi=ax_fp, edx=ay_fp, ecx=bx_fp, r8d=by_fp)
+// _ttf_add_edge(arg0=TtfWork*, arg1=ax_fp, arg2=ay_fp, arg3=bx_fp, arg4=by_fp)
 // ----------------------------------------------------------------------------
 _ttf_add_edge:
-    frame save rbx, r12, r13, r14, r15, align 16
-        cmp edx, r8d
-        je .done
+    do
+        let work @ abi.arg0, p0x @ abi.arg1, p0y @ abi.arg2
+        let p1x @ abi.arg3, p1y @ abi.arg4, dir @ abi.arg5
+        let r0 @ abi.ret0, r_cur @ abi.t0, r_end @ abi.t1
+        let s_wind @ abi.s0, s_dx @ abi.s1, s_dy @ abi.s2
+        let s_ax @ abi.s3, s_ay @ abi.s4
 
-        mov r9d, 1
-        cmp edx, r8d
-        jl .ordered
-        mov r9d, -1
-        xchg esi, ecx
-        xchg edx, r8d
-    .ordered:
-        lea eax, [edx + 127]
-        sar eax, 8
-        test eax, eax
-        jns .r0_lo
-        xor eax, eax
-    .r0_lo:
-        cmp eax, TTF_SUB_H
-        jge .done
-        mov r10d, eax                   // r = r0
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            if p0y:32 == p1y:32 then
+                goto .done
+            end
+            s_wind = work
 
-        lea eax, [r8d + 127]
-        sar eax, 8
-        cmp eax, TTF_SUB_H
-        jle .r1_hi
-        mov eax, TTF_SUB_H
-    .r1_hi:
-        cmp r10d, eax
-        jge .done
-        mov r11d, eax                   // r1
+            dir:32 = 1
+            if p0y:32 >s p1y:32 then
+                dir:32 = -1
+                r_cur:32 = p0x:32
+                p0x:32 = p1x:32
+                p1x:32 = r_cur:32
+                r_cur:32 = p0y:32
+                p0y:32 = p1y:32
+                p1y:32 = r_cur:32
+            end
 
-        mov r12d, ecx
-        sub r12d, esi
-        movsxd r12, r12d                // dx
-        mov r13d, r8d
-        sub r13d, edx
-        movsxd r13, r13d                // dy (> 0)
-        mov r14d, esi                   // ax
-        mov r15d, edx                   // ay
-        lea rbx, [rdi + TtfWork.wind]
+            r0:32 = p0y:32
+            r0:32 += 127
+            r0:32 >>>= 8
+            if r0:32 <s 0 then
+                r0:32 = 0
+            end
+            if r0:32 >=s TTF_SUB_H then
+                goto .done
+            end
+            r_cur:32 = r0:32                        // r = r0
 
-    .row_lp:
-        cmp r10d, r11d
-        jge .done
+            r0:32 = p1y:32
+            r0:32 += 127
+            r0:32 >>>= 8
+            if r0:32 >s TTF_SUB_H then
+                r0:32 = TTF_SUB_H
+            end
+            if r_cur:32 >=s r0:32 then
+                goto .done
+            end
+            r_end:32 = r0:32                        // r1
 
-        mov eax, r10d
-        shl eax, 8
-        add eax, 128
-        sub eax, r15d
-        movsxd rax, eax
-        imul rax, r12
-        cqo
-        idiv r13
-        add eax, r14d
-        add eax, 128
-        sar eax, 8
-        test eax, eax
-        jns .ix_lo
-        xor eax, eax
-    .ix_lo:
-        cmp eax, TTF_SUB_W
-        jle .ix_ok
-        mov eax, TTF_SUB_W
-    .ix_ok:
-        mov ecx, r10d
-        imul ecx, ecx, TTF_WIND_STRIDE
-        add ecx, eax
-        add byte [rbx + rcx], r9b
+            p1x:32 -= p0x:32
+            s_dx = sext32(p1x)                      // dx
+            p1y:32 -= p0y:32
+            s_dy = sext32(p1y)                      // dy (> 0)
+            s_ax:32 = p0x:32
+            s_ay:32 = p0y:32
+            movi @r0, TtfWork.wind
+            s_wind += r0
 
-        add r10d, 1
-        jmp .row_lp
+            while r_cur:32 <s r_end:32 do
+                r0:32 = r_cur:32
+                r0:32 <<= 8
+                r0:32 += 128
+                r0:32 -= s_ay:32
+                r0 = sext32(r0)
+                r0 *= s_dx
+                if_arch aarch64
+                    sdiv @r0, @r0, @s_dy
+                elseif_arch x86
+                    cqo
+                    idiv @s_dy
+                end
+                r0:32 += s_ax:32
+                r0:32 += 128
+                r0:32 >>>= 8
+                if r0:32 <s 0 then
+                    r0:32 = 0
+                end
+                if r0:32 >s TTF_SUB_W then
+                    r0:32 = TTF_SUB_W
+                end
+                p1x:32 = r_cur:32
+                p1y:32 = TTF_WIND_STRIDE
+                p1x:32 *= p1y:32
+                p1x:32 += r0:32
+                p1y:32 = mem8[s_wind + p1x]
+                p1y:32 += dir:32
+                mem8[s_wind + p1x] = p1y:32
 
-    .done:
+                r_cur:32 += 1
+            end
+
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _ttf_add_quad(rdi=TtfWork*, esi=x0_fp, edx=y0_fp, ecx=cx_fp, r8d=cy_fp,
-//               r9=(y1_fp<<32)|(x1_fp&0xFFFFFFFF))
+// _ttf_add_quad(arg0=TtfWork*, arg1=x0_fp, arg2=y0_fp, arg3=cx_fp, arg4=cy_fp,
+//               arg5=(y1_fp<<32)|(x1_fp&0xFFFFFFFF))
 // ----------------------------------------------------------------------------
 _ttf_add_quad:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(x0: i32, y0: i32, cx: i32, cy: i32, x1: i32, y1: i32, px: i32, py: i32, k: i32), align 16
-        mov rbx, rdi
-        mov [rsp + frame.x0], esi
-        mov [rsp + frame.y0], edx
-        mov [rsp + frame.cx], ecx
-        mov [rsp + frame.cy], r8d
-        mov [rsp + frame.x1], r9d
-        sar r9, 32
-        mov [rsp + frame.y1], r9d
-        mov [rsp + frame.px], esi
-        mov [rsp + frame.py], edx
-        mov dword [rsp + frame.k], 1
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let s_work @ abi.s0, s_w2 @ abi.s1, s_k @ abi.s2
+        let s_u @ abi.s3, s_w0 @ abi.s4, s_w1 @ abi.s5
 
-    .lp:
-        mov r12d, [rsp + frame.k]
-        cmp r12d, 8
-        jg .done
-        mov r13d, 8
-        sub r13d, r12d                  // u = 8 - k
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(x0: i32, y0: i32, cx: i32, cy: i32, x1: i32, y1: i32, px: i32, py: i32, k: i32), align 16
+            s_work = a0
+            mem32[stack + frame.x0] = a1:32
+            mem32[stack + frame.y0] = a2:32
+            mem32[stack + frame.cx] = a3:32
+            mem32[stack + frame.cy] = a4:32
+            mem32[stack + frame.x1] = a5:32
+            a5 >>>= 32
+            mem32[stack + frame.y1] = a5:32
+            mem32[stack + frame.px] = a1:32
+            mem32[stack + frame.py] = a2:32
+            r0:32 = 1
+            mem32[stack + frame.k] = r0:32
 
-        mov r14d, r13d
-        imul r14d, r13d                 // w0 = u^2
-        mov r15d, r13d
-        imul r15d, r12d
-        shl r15d, 1                     // w1 = 2*u*k
-        mov ebp, r12d
-        imul ebp, r12d                  // w2 = k^2
+            s_k:32 = mem32[stack + frame.k]
+            while s_k:32 <=s 8 do
+                s_u:32 = 8
+                s_u:32 -= s_k:32                    // u = 8 - k
 
-        movsxd rax, dword [rsp + frame.x0]
-        imul rax, r14
-        movsxd rcx, dword [rsp + frame.cx]
-        imul rcx, r15
-        add rax, rcx
-        movsxd rcx, dword [rsp + frame.x1]
-        imul rcx, rbp
-        add rax, rcx
-        add rax, 32
-        sar rax, 6
-        mov r12d, eax                   // qx
+                s_w0:32 = s_u:32
+                s_w0:32 *= s_u:32                   // w0 = u^2
+                s_w1:32 = s_u:32
+                s_w1:32 *= s_k:32
+                s_w1:32 <<= 1                       // w1 = 2*u*k
+                s_w2:32 = s_k:32
+                s_w2:32 *= s_k:32                   // w2 = k^2
 
-        movsxd rax, dword [rsp + frame.y0]
-        imul rax, r14
-        movsxd rcx, dword [rsp + frame.cy]
-        imul rcx, r15
-        add rax, rcx
-        movsxd rcx, dword [rsp + frame.y1]
-        imul rcx, rbp
-        add rax, rcx
-        add rax, 32
-        sar rax, 6
-        mov r13d, eax                   // qy
+                r0 = smem32[stack + frame.x0]
+                r0 *= s_w0
+                a3 = smem32[stack + frame.cx]
+                a3 *= s_w1
+                r0 += a3
+                a3 = smem32[stack + frame.x1]
+                a3 *= s_w2
+                r0 += a3
+                r0 += 32
+                r0 >>>= 6
+                s_k:32 = r0:32                      // qx
 
-        mov rdi, rbx
-        mov esi, [rsp + frame.px]
-        mov edx, [rsp + frame.py]
-        mov ecx, r12d
-        mov r8d, r13d
-        call _ttf_add_edge
+                r0 = smem32[stack + frame.y0]
+                r0 *= s_w0
+                a3 = smem32[stack + frame.cy]
+                a3 *= s_w1
+                r0 += a3
+                a3 = smem32[stack + frame.y1]
+                a3 *= s_w2
+                r0 += a3
+                r0 += 32
+                r0 >>>= 6
+                s_u:32 = r0:32                      // qy
 
-        mov [rsp + frame.px], r12d
-        mov [rsp + frame.py], r13d
-        add dword [rsp + frame.k], 1
-        jmp .lp
+                a0 = s_work
+                a1:32 = mem32[stack + frame.px]
+                a2:32 = mem32[stack + frame.py]
+                a3:32 = s_k:32
+                a4:32 = s_u:32
+                invoke _ttf_add_edge
 
-    .done:
+                mem32[stack + frame.px] = s_k:32
+                mem32[stack + frame.py] = s_u:32
+                r0:32 = mem32[stack + frame.k]
+                r0:32 += 1
+                mem32[stack + frame.k] = r0:32
+                s_k:32 = r0:32
+            end
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _ttf_raster_simple(rdi=TtfWork*, esi=glyph_off_u32, edx=glyph_len_u32,
-//                    ecx=dx_fu_i32, r8d=dy_fu_i32)
+// _ttf_raster_simple(arg0=TtfWork*, arg1=glyph_off_u32, arg2=glyph_len_u32,
+//                    arg3=dx_fu_i32, arg4=dy_fu_i32)
 // ----------------------------------------------------------------------------
 _ttf_raster_simple:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(dx_fu: i32, dy_fu: i32, num_c: u32, num_pts: u32, end_off: u32, c_idx: u32, p_idx: u32, p_end: u32, sx: i32, sy: i32, cx: i32, cy: i32, has_off: u32, off_x: i32, off_y: i32), align 16
-        mov rbx, rdi                    // TtfWork*
-        mov r14d, esi                   // cur_off = glyph_off
-        mov r15d, edx                   // glyph_len
-        mov [rsp + frame.dx_fu], ecx
-        mov [rsp + frame.dy_fu], r8d
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_work @ abi.s0, s_end @ abi.s1, s_data @ abi.s2
+        let s_size @ abi.s3, s_cur @ abi.s4, s_p @ abi.s5
 
-        cmp r15d, 12
-        jb .done
-        lea eax, [r14d + r15d]
-        mov [rsp + frame.end_off], eax
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dx_fu: i32, dy_fu: i32, num_c: u32, num_pts: u32, end_off: u32, c_idx: u32, p_idx: u32, p_end: u32, sx: i32, sy: i32, cx: i32, cy: i32, has_off: u32, off_x: i32, off_y: i32), align 16
+            s_work = a0
+            s_cur:32 = a1:32                        // cur_off = glyph_off
+            s_p:32 = a2:32                          // glyph_len
+            mem32[stack + frame.dx_fu] = a3:32
+            mem32[stack + frame.dy_fu] = a4:32
 
-        mov r12, [rbx + TtfWork.face + TtfFace.data]
-        mov r13, [rbx + TtfWork.face + TtfFace.size]
+            if s_p:32 <u 12 then
+                goto .done
+            end
+            r0:32 = s_cur:32
+            r0:32 += s_p:32
+            mem32[stack + frame.end_off] = r0:32
 
-        // numberOfContours (i16 at glyph_off)
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, r14d
-        call _ttf_be16
-        movsx eax, ax
-        cmp eax, 1
-        jl .done
-        cmp eax, TTF_MAX_CONTOURS
-        jg .done
-        mov [rsp + frame.num_c], eax
+            s_data = mem64[s_work + TtfWork.face + TtfFace.data]
+            s_size = mem64[s_work + TtfWork.face + TtfFace.size]
 
-        // Skip 10-byte glyph header -> endPtsOfContours[num_c]
-        add r14d, 10
-        mov ecx, eax
-        shl ecx, 1
-        lea edx, [r14d + ecx + 2]
-        cmp edx, [rsp + frame.end_off]
-        ja .done
+            // numberOfContours (i16 at glyph_off)
+            a0 = s_data
+            a1 = s_size
+            a2 = s_cur
+            invoke _ttf_be16
+            r0:32 = sext16(r0)
+            if r0:32 <s 1 then
+                goto .done
+            end
+            if r0:32 >s TTF_MAX_CONTOURS then
+                goto .done
+            end
+            mem32[stack + frame.num_c] = r0:32
 
-        xor r15d, r15d
-    .ep_lp:
-        cmp r15d, [rsp + frame.num_c]
-        jae .ep_done
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, r14d
-        call _ttf_be16
-        mov word [rbx + TtfWork.end_pts + r15 * 2], ax
-        add r14d, 2
-        add r15d, 1
-        jmp .ep_lp
+            // Skip 10-byte glyph header -> endPtsOfContours[num_c]
+            s_cur:32 += 10
+            a3:32 = r0:32
+            a3:32 <<= 1
+            a2:32 = s_cur:32
+            a2:32 += a3:32
+            a2:32 += 2
+            t0:32 = mem32[stack + frame.end_off]
+            if a2:32 >u t0:32 then
+                goto .done
+            end
 
-    .ep_done:
-        mov ecx, [rsp + frame.num_c]
-        sub ecx, 1
-        movzx eax, word [rbx + TtfWork.end_pts + rcx * 2]
-        add eax, 1                      // num_pts = last_end_pt + 1
-        cmp eax, 1
-        jb .done
-        cmp eax, TTF_MAX_PTS
-        ja .done
-        mov [rsp + frame.num_pts], eax
+            s_p:32 = 0
+            t0:32 = mem32[stack + frame.num_c]
+            while s_p:32 <u t0:32 do
+                a0 = s_data
+                a1 = s_size
+                a2 = s_cur
+                invoke _ttf_be16
+                a3 = s_work
+                a3 += TtfWork.end_pts
+                mem16[a3 + s_p * 2] = r0:32
+                s_cur:32 += 2
+                s_p:32 += 1
+                t0:32 = mem32[stack + frame.num_c]
+            end
 
-        // Skip instructions
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, r14d
-        call _ttf_be16
-        lea r14d, [r14d + eax + 2]
-        cmp r14d, [rsp + frame.end_off]
-        ja .done
+            a3:32 = mem32[stack + frame.num_c]
+            a3:32 -= 1
+            a4 = s_work
+            a4 += TtfWork.end_pts
+            r0:32 = mem16[a4 + a3 * 2]
+            r0:32 += 1                              // num_pts = last_end_pt + 1
+            if r0:32 <u 1 then
+                goto .done
+            end
+            if r0:32 >u TTF_MAX_PTS then
+                goto .done
+            end
+            mem32[stack + frame.num_pts] = r0:32
 
-        // Unpack num_pts flags into work.pt_flags
-        xor r15d, r15d                  // p = 0
-        mov ebp, [rsp + frame.end_off]
-    .fl_lp:
-        cmp r15d, [rsp + frame.num_pts]
-        jae .unpack_x
-        cmp r14d, ebp
-        jae .done
-        movzx eax, byte [r12 + r14]
-        add r14d, 1
-        mov byte [rbx + TtfWork.pt_flags + r15], al
-        add r15d, 1
-        test eax, GLYF_REPEAT
-        jz .fl_lp
-        cmp r14d, ebp
-        jae .done
-        movzx ecx, byte [r12 + r14]
-        add r14d, 1
-    .fl_rep:
-        test ecx, ecx
-        jz .fl_lp
-        cmp r15d, [rsp + frame.num_pts]
-        jae .unpack_x
-        mov byte [rbx + TtfWork.pt_flags + r15], al
-        add r15d, 1
-        sub ecx, 1
-        jmp .fl_rep
+            // Skip instructions
+            a0 = s_data
+            a1 = s_size
+            a2 = s_cur
+            invoke _ttf_be16
+            s_cur:32 += r0:32
+            s_cur:32 += 2
+            t0:32 = mem32[stack + frame.end_off]
+            if s_cur:32 >u t0:32 then
+                goto .done
+            end
 
-    .unpack_x:
-        xor r15d, r15d                  // p = 0
-        xor r8d, r8d                    // x_acc = 0
-        mov r9d, [rbx + TtfWork.face + TtfFace.scale_q16]
-        mov r10d, [rbx + TtfWork.face + TtfFace.x_off_fp]
-        mov r11d, [rsp + frame.dx_fu]
-    .x_lp:
-        cmp r15d, [rsp + frame.num_pts]
-        jae .unpack_y
-        movzx ecx, byte [rbx + TtfWork.pt_flags + r15]
-        test ecx, GLYF_X_SHORT
-        jz .x_not_short
-        cmp r14d, ebp
-        jae .done
-        movzx eax, byte [r12 + r14]
-        add r14d, 1
-        test ecx, GLYF_X_SAME_POS
-        jnz .x_add
-        neg eax
-    .x_add:
-        add r8d, eax
-        jmp .x_store
-    .x_not_short:
-        test ecx, GLYF_X_SAME_POS
-        jnz .x_store
-        lea eax, [r14d + 2]
-        cmp eax, ebp
-        ja .done
-        movzx eax, word [r12 + r14]
-        xchg al, ah
-        movsx eax, ax
-        add r14d, 2
-        add r8d, eax
-    .x_store:
-        // sx_fp = x_off_fp + (((x_acc + dx_fu) * scale_q16) >> 8)
-        lea eax, [r8d + r11d]
-        movsxd rax, eax
-        imul rax, r9
-        sar rax, 8
-        add eax, r10d
-        mov dword [rbx + TtfWork.pt_x + r15 * 4], eax
-        add r15d, 1
-        jmp .x_lp
+            // Unpack num_pts flags into work.pt_flags
+            s_p:32 = 0
+            s_end:32 = mem32[stack + frame.end_off]
+            a4 = s_work
+            a4 += TtfWork.pt_flags
+            t0:32 = mem32[stack + frame.num_pts]
+            while s_p:32 <u t0:32 do
+                if s_cur:32 >=u s_end:32 then
+                    goto .done
+                end
+                r0:32 = mem8[s_data + s_cur]
+                s_cur:32 += 1
+                mem8[a4 + s_p] = r0:32
+                s_p:32 += 1
+                a3:32 = r0:32
+                a3:32 &= GLYF_REPEAT
+                if a3:32 ~= 0 then
+                    if s_cur:32 >=u s_end:32 then
+                        goto .done
+                    end
+                    a3:32 = mem8[s_data + s_cur]
+                    s_cur:32 += 1
+                    while a3:32 ~= 0 do
+                        if s_p:32 >=u t0:32 then
+                            break
+                        end
+                        mem8[a4 + s_p] = r0:32
+                        s_p:32 += 1
+                        a3:32 -= 1
+                    end
+                end
+            end
 
-    .unpack_y:
-        xor r15d, r15d                  // p = 0
-        xor r8d, r8d                    // y_acc = 0
-        mov r9d, [rbx + TtfWork.face + TtfFace.scale_q16]
-        mov r10d, [rbx + TtfWork.face + TtfFace.y_base_fp]
-        mov r11d, [rsp + frame.dy_fu]
-    .y_lp:
-        cmp r15d, [rsp + frame.num_pts]
-        jae .emit_contours
-        movzx ecx, byte [rbx + TtfWork.pt_flags + r15]
-        test ecx, GLYF_Y_SHORT
-        jz .y_not_short
-        cmp r14d, ebp
-        jae .done
-        movzx eax, byte [r12 + r14]
-        add r14d, 1
-        test ecx, GLYF_Y_SAME_POS
-        jnz .y_add
-        neg eax
-    .y_add:
-        add r8d, eax
-        jmp .y_store
-    .y_not_short:
-        test ecx, GLYF_Y_SAME_POS
-        jnz .y_store
-        lea eax, [r14d + 2]
-        cmp eax, ebp
-        ja .done
-        movzx eax, word [r12 + r14]
-        xchg al, ah
-        movsx eax, ax
-        add r14d, 2
-        add r8d, eax
-    .y_store:
-        // sy_fp = y_base_fp - (((y_acc + dy_fu) * scale_q16) >> 8)
-        lea eax, [r8d + r11d]
-        movsxd rax, eax
-        imul rax, r9
-        sar rax, 8
-        mov edx, r10d
-        sub edx, eax
-        mov dword [rbx + TtfWork.pt_y + r15 * 4], edx
-        add r15d, 1
-        jmp .y_lp
+            // Unpack X coordinates -> work.pt_x
+            s_p:32 = 0
+            a4:32 = 0                               // x_acc = 0
+            a5:32 = mem32[s_work + TtfWork.face + TtfFace.scale_q16]
+            t0:32 = mem32[s_work + TtfWork.face + TtfFace.x_off_fp]
+            t1:32 = mem32[stack + frame.dx_fu]
+            a2:32 = mem32[stack + frame.num_pts]
+            while s_p:32 <u a2:32 do
+                a1 = s_work
+                a1 += TtfWork.pt_flags
+                a3:32 = mem8[a1 + s_p]
+                a2:32 = a3:32
+                a2:32 &= GLYF_X_SHORT
+                if a2:32 ~= 0 then
+                    if s_cur:32 >=u s_end:32 then
+                        goto .done
+                    end
+                    r0:32 = mem8[s_data + s_cur]
+                    s_cur:32 += 1
+                    a2:32 = a3:32
+                    a2:32 &= GLYF_X_SAME_POS
+                    if a2:32 == 0 then
+                        r0:32 = -r0:32
+                    end
+                    a4:32 += r0:32
+                else
+                    a2:32 = a3:32
+                    a2:32 &= GLYF_X_SAME_POS
+                    if a2:32 == 0 then
+                        r0:32 = s_cur:32
+                        r0:32 += 2
+                        if r0:32 >u s_end:32 then
+                            goto .done
+                        end
+                        r0:32 = mem16[s_data + s_cur]
+                        if_arch aarch64
+                            rev16 @r0:32, @r0:32
+                        elseif_arch x86
+                            bswap @r0:32
+                            shr @r0:32, 16
+                        end
+                        r0:32 = sext16(r0)
+                        s_cur:32 += 2
+                        a4:32 += r0:32
+                    end
+                end
+                // sx_fp = x_off_fp + (((x_acc + dx_fu) * scale_q16) >> 8)
+                r0:32 = a4:32
+                r0:32 += t1:32
+                r0 = sext32(r0)
+                r0 *= a5
+                r0 >>>= 8
+                r0:32 += t0:32
+                a1 = s_work
+                a1 += TtfWork.pt_x
+                mem32[a1 + s_p * 4] = r0:32
+                s_p:32 += 1
+                a2:32 = mem32[stack + frame.num_pts]
+            end
 
-    .emit_contours:
-        mov dword [rsp + frame.c_idx], 0
-    .c_lp:
-        mov eax, [rsp + frame.c_idx]
-        cmp eax, [rsp + frame.num_c]
-        jae .done
+            // Unpack Y coordinates -> work.pt_y
+            s_p:32 = 0
+            a4:32 = 0                               // y_acc = 0
+            a5:32 = mem32[s_work + TtfWork.face + TtfFace.scale_q16]
+            t0:32 = mem32[s_work + TtfWork.face + TtfFace.y_base_fp]
+            t1:32 = mem32[stack + frame.dy_fu]
+            a2:32 = mem32[stack + frame.num_pts]
+            while s_p:32 <u a2:32 do
+                a1 = s_work
+                a1 += TtfWork.pt_flags
+                a3:32 = mem8[a1 + s_p]
+                a2:32 = a3:32
+                a2:32 &= GLYF_Y_SHORT
+                if a2:32 ~= 0 then
+                    if s_cur:32 >=u s_end:32 then
+                        goto .done
+                    end
+                    r0:32 = mem8[s_data + s_cur]
+                    s_cur:32 += 1
+                    a2:32 = a3:32
+                    a2:32 &= GLYF_Y_SAME_POS
+                    if a2:32 == 0 then
+                        r0:32 = -r0:32
+                    end
+                    a4:32 += r0:32
+                else
+                    a2:32 = a3:32
+                    a2:32 &= GLYF_Y_SAME_POS
+                    if a2:32 == 0 then
+                        r0:32 = s_cur:32
+                        r0:32 += 2
+                        if r0:32 >u s_end:32 then
+                            goto .done
+                        end
+                        r0:32 = mem16[s_data + s_cur]
+                        if_arch aarch64
+                            rev16 @r0:32, @r0:32
+                        elseif_arch x86
+                            bswap @r0:32
+                            shr @r0:32, 16
+                        end
+                        r0:32 = sext16(r0)
+                        s_cur:32 += 2
+                        a4:32 += r0:32
+                    end
+                end
+                // sy_fp = y_base_fp - (((y_acc + dy_fu) * scale_q16) >> 8)
+                r0:32 = a4:32
+                r0:32 += t1:32
+                r0 = sext32(r0)
+                r0 *= a5
+                r0 >>>= 8
+                a2:32 = t0:32
+                a2:32 -= r0:32
+                movi @a1, TtfWork.pt_y
+                a1 += s_work
+                mem32[a1 + s_p * 4] = a2:32
+                s_p:32 += 1
+                a2:32 = mem32[stack + frame.num_pts]
+            end
 
-        // p_start = (c == 0) ? 0 : end_pts[c-1] + 1
-        xor r14d, r14d
-        test eax, eax
-        jz .ps_ok
-        lea ecx, [eax - 1]
-        movzx r14d, word [rbx + TtfWork.end_pts + rcx * 2]
-        add r14d, 1
-    .ps_ok:
-        movzx r15d, word [rbx + TtfWork.end_pts + rax * 2]
-        cmp r14d, r15d
-        jae .c_next                     // need >= 2 points
-        cmp r15d, [rsp + frame.num_pts]
-        jae .done
+            // Emit contours
+            r0:32 = 0
+            mem32[stack + frame.c_idx] = r0:32
+            t0:32 = mem32[stack + frame.num_c]
+            while r0:32 <u t0:32 do
+                // p_start = (c == 0) ? 0 : end_pts[c-1] + 1
+                a4 = s_work
+                a4 += TtfWork.end_pts
+                if r0:32 == 0 then
+                    s_cur:32 = 0
+                else
+                    a3:32 = r0:32
+                    a3:32 -= 1
+                    s_cur:32 = mem16[a4 + a3 * 2]
+                    s_cur:32 += 1
+                end
+                s_p:32 = mem16[a4 + r0 * 2]
+                if s_cur:32 <u s_p:32 then
+                    t0:32 = mem32[stack + frame.num_pts]
+                    if s_p:32 >=u t0:32 then
+                        goto .done
+                    end
 
-        mov dword [rsp + frame.has_off], 0
+                    t0:32 = 0
+                    mem32[stack + frame.has_off] = t0:32
 
-        // Determine ON-curve start point (sx, sy) and iteration range [p_idx..p_end]
-        test byte [rbx + TtfWork.pt_flags + r14], GLYF_ON_CURVE
-        jz .start_off
+                    // Determine ON-curve start point (sx, sy) and iteration range [p_idx..p_end]
+                    a4 = s_work
+                    a4 += TtfWork.pt_flags
+                    a3 = s_work
+                    a3 += TtfWork.pt_x
+                    movi @a5, TtfWork.pt_y
+                    a5 += s_work
 
-        // First point is ON-curve
-        mov eax, [rbx + TtfWork.pt_x + r14 * 4]
-        mov [rsp + frame.sx], eax
-        mov [rsp + frame.cx], eax
-        mov eax, [rbx + TtfWork.pt_y + r14 * 4]
-        mov [rsp + frame.sy], eax
-        mov [rsp + frame.cy], eax
-        lea eax, [r14d + 1]
-        mov [rsp + frame.p_idx], eax
-        mov [rsp + frame.p_end], r15d
-        jmp .pt_lp
+                    r0:32 = mem8[a4 + s_cur]
+                    r0:32 &= GLYF_ON_CURVE
+                    if r0:32 ~= 0 then
+                        // First point is ON-curve
+                        r0:32 = mem32[a3 + s_cur * 4]
+                        mem32[stack + frame.sx] = r0:32
+                        mem32[stack + frame.cx] = r0:32
+                        r0:32 = mem32[a5 + s_cur * 4]
+                        mem32[stack + frame.sy] = r0:32
+                        mem32[stack + frame.cy] = r0:32
+                        r0:32 = s_cur:32
+                        r0:32 += 1
+                        mem32[stack + frame.p_idx] = r0:32
+                        mem32[stack + frame.p_end] = s_p:32
+                    else
+                        r0:32 = mem8[a4 + s_p]
+                        r0:32 &= GLYF_ON_CURVE
+                        if r0:32 ~= 0 then
+                            // Last point is ON-curve: start at p_end, walk p_start..p_end-1
+                            r0:32 = mem32[a3 + s_p * 4]
+                            mem32[stack + frame.sx] = r0:32
+                            mem32[stack + frame.cx] = r0:32
+                            r0:32 = mem32[a5 + s_p * 4]
+                            mem32[stack + frame.sy] = r0:32
+                            mem32[stack + frame.cy] = r0:32
+                            mem32[stack + frame.p_idx] = s_cur:32
+                            r0:32 = s_p:32
+                            r0:32 -= 1
+                            mem32[stack + frame.p_end] = r0:32
+                        else
+                            // Both first and last are OFF-curve: start at midpoint(p_end, p_start)
+                            r0:32 = mem32[a3 + s_cur * 4]
+                            t0:32 = mem32[a3 + s_p * 4]
+                            r0:32 += t0:32
+                            r0:32 >>>= 1
+                            mem32[stack + frame.sx] = r0:32
+                            mem32[stack + frame.cx] = r0:32
+                            r0:32 = mem32[a5 + s_cur * 4]
+                            t0:32 = mem32[a5 + s_p * 4]
+                            r0:32 += t0:32
+                            r0:32 >>>= 1
+                            mem32[stack + frame.sy] = r0:32
+                            mem32[stack + frame.cy] = r0:32
+                            mem32[stack + frame.p_idx] = s_cur:32
+                            mem32[stack + frame.p_end] = s_p:32
+                        end
+                    end
 
-    .start_off:
-        test byte [rbx + TtfWork.pt_flags + r15], GLYF_ON_CURVE
-        jz .both_off
+                    s_cur:32 = mem32[stack + frame.p_idx]
+                    t0:32 = mem32[stack + frame.p_end]
+                    while s_cur:32 <=s t0:32 do
+                        a3 = s_work
+                        a3 += TtfWork.pt_x
+                        s_data:32 = mem32[a3 + s_cur * 4]       // px
+                        movi @a5, TtfWork.pt_y
+                        a5 += s_work
+                        s_size:32 = mem32[a5 + s_cur * 4]       // py
+                        a4 = s_work
+                        a4 += TtfWork.pt_flags
+                        r0:32 = mem8[a4 + s_cur]
+                        r0:32 &= GLYF_ON_CURVE
+                        if r0:32 ~= 0 then
+                            // Point is ON-curve
+                            t0:32 = mem32[stack + frame.has_off]
+                            if t0:32 ~= 0 then
+                                t0:32 = 0
+                                mem32[stack + frame.has_off] = t0:32
+                                a5:32 = s_size:32
+                                a5 <<= 32
+                                r0:32 = s_data:32
+                                a5 |= r0
+                                a0 = s_work
+                                a1:32 = mem32[stack + frame.cx]
+                                a2:32 = mem32[stack + frame.cy]
+                                a3:32 = mem32[stack + frame.off_x]
+                                a4:32 = mem32[stack + frame.off_y]
+                                invoke _ttf_add_quad
+                            else
+                                a0 = s_work
+                                a1:32 = mem32[stack + frame.cx]
+                                a2:32 = mem32[stack + frame.cy]
+                                a3:32 = s_data:32
+                                a4:32 = s_size:32
+                                invoke _ttf_add_edge
+                            end
+                            mem32[stack + frame.cx] = s_data:32
+                            mem32[stack + frame.cy] = s_size:32
+                        else
+                            // Point is OFF-curve
+                            t0:32 = mem32[stack + frame.has_off]
+                            if t0:32 ~= 0 then
+                                // Consecutive OFF-curve -> implied midpoint
+                                s_end:32 = mem32[stack + frame.off_x]
+                                s_end:32 += s_data:32
+                                s_end:32 >>>= 1                 // mx
+                                s_p:32 = mem32[stack + frame.off_y]
+                                s_p:32 += s_size:32
+                                s_p:32 >>>= 1                   // my
 
-        // Last point is ON-curve: start at p_end, walk p_start..p_end-1
-        mov eax, [rbx + TtfWork.pt_x + r15 * 4]
-        mov [rsp + frame.sx], eax
-        mov [rsp + frame.cx], eax
-        mov eax, [rbx + TtfWork.pt_y + r15 * 4]
-        mov [rsp + frame.sy], eax
-        mov [rsp + frame.cy], eax
-        mov [rsp + frame.p_idx], r14d
-        lea eax, [r15d - 1]
-        mov [rsp + frame.p_end], eax
-        jmp .pt_lp
+                                a5:32 = s_p:32
+                                a5 <<= 32
+                                r0:32 = s_end:32
+                                a5 |= r0
+                                a0 = s_work
+                                a1:32 = mem32[stack + frame.cx]
+                                a2:32 = mem32[stack + frame.cy]
+                                a3:32 = mem32[stack + frame.off_x]
+                                a4:32 = mem32[stack + frame.off_y]
+                                invoke _ttf_add_quad
 
-    .both_off:
-        // Both first and last are OFF-curve: start at midpoint(p_end, p_start)
-        mov eax, [rbx + TtfWork.pt_x + r14 * 4]
-        add eax, [rbx + TtfWork.pt_x + r15 * 4]
-        sar eax, 1
-        mov [rsp + frame.sx], eax
-        mov [rsp + frame.cx], eax
-        mov eax, [rbx + TtfWork.pt_y + r14 * 4]
-        add eax, [rbx + TtfWork.pt_y + r15 * 4]
-        sar eax, 1
-        mov [rsp + frame.sy], eax
-        mov [rsp + frame.cy], eax
-        mov [rsp + frame.p_idx], r14d
-        mov [rsp + frame.p_end], r15d
+                                mem32[stack + frame.cx] = s_end:32
+                                mem32[stack + frame.cy] = s_p:32
+                            end
+                            t0:32 = 1
+                            mem32[stack + frame.has_off] = t0:32
+                            mem32[stack + frame.off_x] = s_data:32
+                            mem32[stack + frame.off_y] = s_size:32
+                        end
 
-    .pt_lp:
-        mov r14d, [rsp + frame.p_idx]
-        cmp r14d, [rsp + frame.p_end]
-        jg .close_contour
+                        r0:32 = mem32[stack + frame.p_idx]
+                        r0:32 += 1
+                        mem32[stack + frame.p_idx] = r0:32
+                        s_cur:32 = r0:32
+                        t0:32 = mem32[stack + frame.p_end]
+                    end
 
-        mov r12d, [rbx + TtfWork.pt_x + r14 * 4]    // px
-        mov r13d, [rbx + TtfWork.pt_y + r14 * 4]    // py
-        test byte [rbx + TtfWork.pt_flags + r14], GLYF_ON_CURVE
-        jz .pt_is_off
+                    // Close contour
+                    t0:32 = mem32[stack + frame.has_off]
+                    if t0:32 ~= 0 then
+                        a5:32 = mem32[stack + frame.sy]
+                        a5 <<= 32
+                        r0:32 = mem32[stack + frame.sx]
+                        a5 |= r0
+                        a0 = s_work
+                        a1:32 = mem32[stack + frame.cx]
+                        a2:32 = mem32[stack + frame.cy]
+                        a3:32 = mem32[stack + frame.off_x]
+                        a4:32 = mem32[stack + frame.off_y]
+                        invoke _ttf_add_quad
+                    else
+                        a0 = s_work
+                        a1:32 = mem32[stack + frame.cx]
+                        a2:32 = mem32[stack + frame.cy]
+                        a3:32 = mem32[stack + frame.sx]
+                        a4:32 = mem32[stack + frame.sy]
+                        invoke _ttf_add_edge
+                    end
+                end
 
-        // Point is ON-curve
-        cmp dword [rsp + frame.has_off], 0
-        je .on_line
-        mov dword [rsp + frame.has_off], 0
-        mov rdi, rbx
-        mov esi, [rsp + frame.cx]
-        mov edx, [rsp + frame.cy]
-        mov ecx, [rsp + frame.off_x]
-        mov r8d, [rsp + frame.off_y]
-        mov r9d, r13d
-        shl r9, 32
-        mov eax, r12d
-        or r9, rax
-        call _ttf_add_quad
-        jmp .set_cur
-    .on_line:
-        mov rdi, rbx
-        mov esi, [rsp + frame.cx]
-        mov edx, [rsp + frame.cy]
-        mov ecx, r12d
-        mov r8d, r13d
-        call _ttf_add_edge
-    .set_cur:
-        mov [rsp + frame.cx], r12d
-        mov [rsp + frame.cy], r13d
-        jmp .pt_next
+                r0:32 = mem32[stack + frame.c_idx]
+                r0:32 += 1
+                mem32[stack + frame.c_idx] = r0:32
+                t0:32 = mem32[stack + frame.num_c]
+            end
 
-    .pt_is_off:
-        cmp dword [rsp + frame.has_off], 0
-        je .store_off
-        // Consecutive OFF-curve -> implied midpoint
-        mov ebp, [rsp + frame.off_x]
-        add ebp, r12d
-        sar ebp, 1                      // mx
-        mov r15d, [rsp + frame.off_y]
-        add r15d, r13d
-        sar r15d, 1                     // my
-
-        mov rdi, rbx
-        mov esi, [rsp + frame.cx]
-        mov edx, [rsp + frame.cy]
-        mov ecx, [rsp + frame.off_x]
-        mov r8d, [rsp + frame.off_y]
-        mov r9d, r15d
-        shl r9, 32
-        mov eax, ebp
-        or r9, rax
-        call _ttf_add_quad
-
-        mov [rsp + frame.cx], ebp
-        mov [rsp + frame.cy], r15d
-
-    .store_off:
-        mov dword [rsp + frame.has_off], 1
-        mov [rsp + frame.off_x], r12d
-        mov [rsp + frame.off_y], r13d
-
-    .pt_next:
-        add dword [rsp + frame.p_idx], 1
-        jmp .pt_lp
-
-    .close_contour:
-        cmp dword [rsp + frame.has_off], 0
-        je .close_line
-        mov rdi, rbx
-        mov esi, [rsp + frame.cx]
-        mov edx, [rsp + frame.cy]
-        mov ecx, [rsp + frame.off_x]
-        mov r8d, [rsp + frame.off_y]
-        mov r9d, [rsp + frame.sy]
-        shl r9, 32
-        mov eax, [rsp + frame.sx]
-        or r9, rax
-        call _ttf_add_quad
-        jmp .c_next
-
-    .close_line:
-        mov rdi, rbx
-        mov esi, [rsp + frame.cx]
-        mov edx, [rsp + frame.cy]
-        mov ecx, [rsp + frame.sx]
-        mov r8d, [rsp + frame.sy]
-        call _ttf_add_edge
-
-    .c_next:
-        add dword [rsp + frame.c_idx], 1
-        jmp .c_lp
-
-    .done:
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _ttf_raster_glyph(rdi=TtfWork*, esi=gid_u32, rdx=out_glyph_u8_162)
+// _ttf_raster_glyph(arg0=TtfWork*, arg1=gid_u32, arg2=out_glyph_u8_162)
 // Rasterizes a simple or composite glyph into 9x18 8-bit AA coverage bytes.
 // ----------------------------------------------------------------------------
 _ttf_raster_glyph:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(out_ptr: u64, cur_off: u32, end_off: u32, cflags: u32, comp_cnt: u32), align 16
-        mov rbx, rdi                    // TtfWork*
-        mov r12d, esi                   // gid
-        mov [rsp + frame.out_ptr], rdx
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_work @ abi.s0, s_cgid @ abi.s1, s_data @ abi.s2
+        let s_size @ abi.s3, s_off @ abi.s4, s_len @ abi.s5
 
-        // Zero output glyph (162 bytes)
-        mov rdi, rdx
-        mov esi, abi.FONT_GLYPH_BYTES
-        call linux.mem_zero
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(out_ptr: u64, cur_off: u32, end_off: u32, cflags: u32, comp_cnt: u32), align 16
+            s_work = a0
+            s_data:32 = a1:32                       // gid
+            mem64[stack + frame.out_ptr] = a2
 
-        // Look up glyph range
-        lea rdi, [rbx + TtfWork.face]
-        mov esi, r12d
-        call _ttf_glyph_range
-        cmp edx, 10
-        jb .done
-        mov r14d, eax                   // glyph_off
-        mov r15d, edx                   // glyph_len
+            // Zero output glyph (162 bytes)
+            a0 = a2
+            a1:32 = abi.FONT_GLYPH_BYTES
+            invoke linux.mem_zero
 
-        // Zero winding buffer & pixel counters
-        lea rdi, [rbx + TtfWork.wind]
-        mov esi, TTF_WIND_BYTES
-        call linux.mem_zero
-        lea rdi, [rbx + TtfWork.px_cnt]
-        mov esi, abi.FONT_GLYPH_BYTES * 2
-        call linux.mem_zero
+            // Look up glyph range
+            a0 = s_work
+            a1:32 = s_data:32
+            invoke _ttf_glyph_range
+            if r1:32 <u 10 then
+                goto .done
+            end
+            s_off:32 = r0:32                        // glyph_off
+            s_len:32 = r1:32                        // glyph_len
 
-        // Read numberOfContours
-        mov rdi, [rbx + TtfWork.face + TtfFace.data]
-        mov rsi, [rbx + TtfWork.face + TtfFace.size]
-        mov edx, r14d
-        call _ttf_be16
-        movsx eax, ax
-        test eax, eax
-        jz .done
-        js .do_composite
+            // Zero winding buffer & pixel counters
+            movi @a0, TtfWork.wind
+            a0 += s_work
+            a1:32 = TTF_WIND_BYTES
+            invoke linux.mem_zero
+            movi @a0, TtfWork.px_cnt
+            a0 += s_work
+            a1:32 = abi.FONT_GLYPH_BYTES * 2
+            invoke linux.mem_zero
 
-        // Simple glyph
-        mov rdi, rbx
-        mov esi, r14d
-        mov edx, r15d
-        xor ecx, ecx
-        xor r8d, r8d
-        call _ttf_raster_simple
-        jmp .resolve_wind
+            // Read numberOfContours
+            a0 = mem64[s_work + TtfWork.face + TtfFace.data]
+            a1 = mem64[s_work + TtfWork.face + TtfFace.size]
+            a2 = s_off
+            invoke _ttf_be16
+            r0:32 = sext16(r0)
+            if r0:32 == 0 then
+                goto .done
+            end
 
-    .do_composite:
-        lea eax, [r14d + 10]
-        mov [rsp + frame.cur_off], eax
-        lea eax, [r14d + r15d]
-        mov [rsp + frame.end_off], eax
-        mov dword [rsp + frame.comp_cnt], 0
-        mov r12, [rbx + TtfWork.face + TtfFace.data]
-        mov r13, [rbx + TtfWork.face + TtfFace.size]
+            if r0:32 >s 0 then
+                // Simple glyph
+                a0 = s_work
+                a1:32 = s_off:32
+                a2:32 = s_len:32
+                a3:32 = 0
+                a4:32 = 0
+                invoke _ttf_raster_simple
+            else
+                // Composite glyph
+                r0:32 = s_off:32
+                r0:32 += 10
+                mem32[stack + frame.cur_off] = r0:32
+                r0:32 = s_off:32
+                r0:32 += s_len:32
+                mem32[stack + frame.end_off] = r0:32
+                r0:32 = 0
+                mem32[stack + frame.comp_cnt] = r0:32
+                s_data = mem64[s_work + TtfWork.face + TtfFace.data]
+                s_size = mem64[s_work + TtfWork.face + TtfFace.size]
 
-    .comp_lp:
-        cmp dword [rsp + frame.comp_cnt], 16
-        jae .resolve_wind
-        mov r14d, [rsp + frame.cur_off]
-        lea eax, [r14d + 4]
-        cmp eax, [rsp + frame.end_off]
-        ja .resolve_wind
+                t0:32 = mem32[stack + frame.comp_cnt]
+                while t0:32 <u 16 do
+                    s_off:32 = mem32[stack + frame.cur_off]
+                    r0:32 = s_off:32
+                    r0:32 += 4
+                    t0:32 = mem32[stack + frame.end_off]
+                    if r0:32 >u t0:32 then
+                        break
+                    end
 
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, r14d
-        call _ttf_be16
-        mov [rsp + frame.cflags], eax
+                    a0 = s_data
+                    a1 = s_size
+                    a2 = s_off
+                    invoke _ttf_be16
+                    mem32[stack + frame.cflags] = r0:32
 
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 2]
-        call _ttf_be16
-        mov ebp, eax                    // comp_gid
-        add r14d, 4
+                    a0 = s_data
+                    a1 = s_size
+                    a2 = s_off
+                    a2 += 2
+                    invoke _ttf_be16
+                    s_cgid:32 = r0:32               // comp_gid
+                    s_off:32 += 4
 
-        // Read arg1, arg2
-        xor r8d, r8d                    // dx
-        xor r9d, r9d                    // dy
-        test dword [rsp + frame.cflags], COMP_ARG_WORDS
-        jz .comp_arg_bytes
-        lea eax, [r14d + 4]
-        cmp eax, [rsp + frame.end_off]
-        ja .resolve_wind
-        mov rdi, r12
-        mov rsi, r13
-        mov edx, r14d
-        call _ttf_be16
-        movsx r8d, ax
-        mov rdi, r12
-        mov rsi, r13
-        lea edx, [r14d + 2]
-        call _ttf_be16
-        movsx r9d, ax
-        add r14d, 4
-        jmp .comp_args_done
+                    // Read arg1 (a4=dx), arg2 (a5=dy)
+                    a4:32 = 0
+                    a5:32 = 0
+                    t0:32 = mem32[stack + frame.cflags]
+                    t0:32 &= COMP_ARG_WORDS
+                    if t0:32 ~= 0 then
+                        r0:32 = s_off:32
+                        r0:32 += 4
+                        t0:32 = mem32[stack + frame.end_off]
+                        if r0:32 >u t0:32 then
+                            break
+                        end
+                        a0 = s_data
+                        a1 = s_size
+                        a2 = s_off
+                        invoke _ttf_be16
+                        a4:32 = sext16(r0)
+                        a0 = s_data
+                        a1 = s_size
+                        a2 = s_off
+                        a2 += 2
+                        invoke _ttf_be16
+                        a5:32 = sext16(r0)
+                        s_off:32 += 4
+                    else
+                        r0:32 = s_off:32
+                        r0:32 += 2
+                        t0:32 = mem32[stack + frame.end_off]
+                        if r0:32 >u t0:32 then
+                            break
+                        end
+                        a0 = s_data
+                        a0 += s_off
+                        a4 = smem8[a0]
+                        a5 = smem8[a0 + 1]
+                        s_off:32 += 2
+                    end
 
-    .comp_arg_bytes:
-        lea eax, [r14d + 2]
-        cmp eax, [rsp + frame.end_off]
-        ja .resolve_wind
-        movsx r8d, byte [r12 + r14]
-        movsx r9d, byte [r12 + r14 + 1]
-        add r14d, 2
+                    t0:32 = mem32[stack + frame.cflags]
+                    t0:32 &= COMP_ARGS_XY
+                    if t0:32 == 0 then
+                        a4:32 = 0
+                        a5:32 = 0
+                    end
 
-    .comp_args_done:
-        test dword [rsp + frame.cflags], COMP_ARGS_XY
-        jnz .comp_skip_xform
-        xor r8d, r8d
-        xor r9d, r9d
+                    r0:32 = mem32[stack + frame.cflags]
+                    t0:32 = r0:32
+                    t0:32 &= COMP_SCALE
+                    if t0:32 ~= 0 then
+                        s_off:32 += 2
+                    else
+                        t0:32 = r0:32
+                        t0:32 &= COMP_XY_SCALE
+                        if t0:32 ~= 0 then
+                            s_off:32 += 4
+                        else
+                            t0:32 = r0:32
+                            t0:32 &= COMP_2X2
+                            if t0:32 ~= 0 then
+                                s_off:32 += 8
+                            end
+                        end
+                    end
 
-    .comp_skip_xform:
-        mov eax, [rsp + frame.cflags]
-        test eax, COMP_SCALE
-        jz .chk_xys
-        add r14d, 2
-        jmp .comp_adv
-    .chk_xys:
-        test eax, COMP_XY_SCALE
-        jz .chk_2x2
-        add r14d, 4
-        jmp .comp_adv
-    .chk_2x2:
-        test eax, COMP_2X2
-        jz .comp_adv
-        add r14d, 8
+                    mem32[stack + frame.cur_off] = s_off:32
 
-    .comp_adv:
-        mov [rsp + frame.cur_off], r14d
+                    // Rasterize simple component with (s_off=dx, s_len=dy)
+                    s_off:32 = a4:32
+                    s_len:32 = a5:32
+                    a0 = s_work
+                    a1:32 = s_cgid:32
+                    invoke _ttf_glyph_range
+                    if r1:32 >=u 10 then
+                        t0:32 = r0:32
+                        t1:32 = r1:32
+                        a0 = s_work
+                        a1:32 = t0:32
+                        a2:32 = t1:32
+                        a3:32 = s_off:32
+                        a4:32 = s_len:32
+                        invoke _ttf_raster_simple
+                    end
 
-        // Rasterize simple component with (r8d=dx, r9d=dy)
-        mov r14d, r8d
-        mov r15d, r9d
-        lea rdi, [rbx + TtfWork.face]
-        mov esi, ebp
-        call _ttf_glyph_range
-        cmp edx, 10
-        jb .comp_next
-        mov rdi, rbx
-        mov esi, eax
-        // edx already = len
-        mov ecx, r14d
-        mov r8d, r15d
-        call _ttf_raster_simple
+                    r0:32 = mem32[stack + frame.comp_cnt]
+                    r0:32 += 1
+                    mem32[stack + frame.comp_cnt] = r0:32
+                    t0:32 = mem32[stack + frame.cflags]
+                    t0:32 &= COMP_MORE
+                    if t0:32 == 0 then
+                        break
+                    end
+                    t0:32 = r0:32
+                end
+            end
 
-    .comp_next:
-        add dword [rsp + frame.comp_cnt], 1
-        test dword [rsp + frame.cflags], COMP_MORE
-        jnz .comp_lp
+            // Prefix-sum each of 144 sub-rows (72 subpixels) into px_cnt[9*18]
+            movi @a4, TtfWork.wind
+            a4 += s_work
+            movi @a5, TtfWork.px_cnt
+            a5 += s_work
+            t0:32 = 0                               // r = 0..143
+            while t0:32 <u TTF_SUB_H do
+                r0:32 = t0:32
+                r0:32 >>= 3                         // py = r >> 3
+                a1:32 = abi.GLYPH_W
+                r0:32 *= a1:32                      // row_base = py * 9
+                a2:32 = 0                           // winding = 0
+                a3 = 0                              // sx = 0..71
+                while a3:32 <u TTF_SUB_W do
+                    t1 = smem8[a4 + a3]
+                    a2:32 += t1:32
+                    if a2:32 ~= 0 then
+                        t1:32 = a3:32
+                        t1:32 >>= 3                 // px = sx >> 3
+                        t1:32 += r0:32
+                        a1:32 = mem16[a5 + t1 * 2]
+                        a1:32 += 1
+                        mem16[a5 + t1 * 2] = a1:32
+                    end
+                    a3 += 1
+                end
+                a4 += TTF_WIND_STRIDE
+                t0:32 += 1
+            end
 
-    .resolve_wind:
-        // Prefix-sum each of 144 sub-rows (72 subpixels) into px_cnt[9*18]
-        lea r8, [rbx + TtfWork.wind]
-        lea r9, [rbx + TtfWork.px_cnt]
-        xor r10d, r10d                  // r = 0..143
-    .rw_y:
-        cmp r10d, TTF_SUB_H
-        jae .pack_cov
+            // Pack coverage bytes (0..64 -> 0..255)
+            a4 = mem64[stack + frame.out_ptr]
+            a3 = 0
+            while a3:32 <u abi.FONT_GLYPH_BYTES do
+                r0:32 = mem16[a5 + a3 * 2]
+                a1:32 = 255
+                r0:32 *= a1:32
+                r0:32 += 32
+                r0:32 >>= 6                         // divide by 64 (8*8)
+                if r0:32 >u 255 then
+                    r0:32 = 255
+                end
+                mem8[a4 + a3] = r0:32
+                a3 += 1
+            end
 
-        mov eax, r10d
-        shr eax, 3                      // py = r >> 3
-        imul eax, eax, abi.GLYPH_W      // row_base = py * 9
-        xor edx, edx                    // winding = 0
-        xor ecx, ecx                    // sx = 0..71
-    .rw_x:
-        cmp ecx, TTF_SUB_W
-        jae .rw_ynext
-        movsx r11d, byte [r8 + rcx]
-        add edx, r11d
-        test edx, edx
-        jz .rw_xnext
-        mov r11d, ecx
-        shr r11d, 3                     // px = sx >> 3
-        add r11d, eax
-        add word [r9 + r11 * 2], 1
-    .rw_xnext:
-        add ecx, 1
-        jmp .rw_x
-    .rw_ynext:
-        add r8, TTF_WIND_STRIDE
-        add r10d, 1
-        jmp .rw_y
-
-    .pack_cov:
-        mov r8, [rsp + frame.out_ptr]
-        xor ecx, ecx
-    .pk_lp:
-        cmp ecx, abi.FONT_GLYPH_BYTES
-        jae .done
-        movzx eax, word [r9 + rcx * 2]
-        imul eax, eax, 255
-        add eax, 32
-        shr eax, 6                      // divide by 64 (8*8)
-        cmp eax, 255
-        jbe .pk_ok
-        mov eax, 255
-    .pk_ok:
-        mov byte [r8 + rcx], al
-        add ecx, 1
-        jmp .pk_lp
-
-    .done:
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// ttf_rasterize_mem(rdi=ttf_bytes, rsi=ttf_size, rdx=out_atlas_15390) -> rax=0 ok, -1 err
+// ttf_rasterize_mem(arg0=ttf_bytes, arg1=ttf_size, arg2=out_atlas_15390) -> ret0=0 ok, -1 err
 // Parses an in-memory TTF/TTC buffer and rasterizes ASCII 0x20..0x7E into 9x18 atlas.
 // ----------------------------------------------------------------------------
 ttf_rasterize_mem:
-    frame save rbx, r12, r13, r14, r15, align 16
-        mov r12, rdi                    // data
-        mov r13, rsi                    // size
-        mov r14, rdx                    // out_atlas
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_work @ abi.s0, s_data @ abi.s1, s_size @ abi.s2
+        let s_out @ abi.s3, s_idx @ abi.s4
 
-        test r12, r12
-        jz .ret_err
-        test r14, r14
-        jz .ret_err
-        cmp r13, 64
-        jb .ret_err
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_data = a0
+            s_size = a1
+            s_out = a2
 
-        // Allocate temporary TtfWork via mmap_anon
-        mov edi, TtfWork.SIZE
-        call linux.sys_mmap_anon
-        test rax, rax
-        js .ret_err
-        mov rbx, rax                    // TtfWork*
+            if s_data == 0 then
+                goto .ret_err
+            end
+            if s_out == 0 then
+                goto .ret_err
+            end
+            if s_size <u 64 then
+                goto .ret_err
+            end
 
-        lea rdi, [rbx + TtfWork.face]
-        mov rsi, r12
-        mov rdx, r13
-        call _ttf_parse_face
-        test eax, eax
-        js .fail_free
+            // Allocate temporary TtfWork via mmap_anon
+            movi @a0, TtfWork.SIZE
+            invoke linux.sys_mmap_anon
+            if r0 <s 0 then
+                goto .ret_err
+            end
+            s_work = r0
 
-        // Sanity-check that ASCII letters exist ('A' maps to gid != 0)
-        lea rdi, [rbx + TtfWork.face]
-        mov esi, 'A'
-        call _ttf_cmap_lookup
-        test eax, eax
-        jz .fail_free
+            a0 = s_work
+            a1 = s_data
+            a2 = s_size
+            invoke _ttf_parse_face
+            if r0:32 <s 0 then
+                goto .fail_free
+            end
 
-        // Rasterize all 95 printable ASCII glyphs 0x20..0x7E
-        xor r15d, r15d                  // i = 0..94
-    .g_lp:
-        cmp r15d, abi.FONT_ATLAS_GLYPHS
-        jae .ok_free
-        lea rdi, [rbx + TtfWork.face]
-        lea esi, [r15d + 0x20]
-        call _ttf_cmap_lookup           // eax = gid
+            // Sanity-check that ASCII letters exist ('A' maps to gid != 0)
+            a0 = s_work
+            a1:32 = 'A'
+            invoke _ttf_cmap_lookup
+            if r0:32 == 0 then
+                goto .fail_free
+            end
 
-        mov edx, r15d
-        imul edx, edx, abi.FONT_GLYPH_BYTES
-        lea rdx, [r14 + rdx]
-        mov rdi, rbx
-        mov esi, eax
-        call _ttf_raster_glyph
+            // Rasterize all 95 printable ASCII glyphs 0x20..0x7E
+            s_idx:32 = 0
+            while s_idx:32 <u abi.FONT_ATLAS_GLYPHS do
+                a0 = s_work
+                a1:32 = s_idx:32
+                a1:32 += 0x20
+                invoke _ttf_cmap_lookup             // r0 = gid
 
-        add r15d, 1
-        jmp .g_lp
+                a2:32 = s_idx:32
+                t0:32 = abi.FONT_GLYPH_BYTES
+                a2:32 *= t0:32
+                a2 += s_out
+                a1:32 = r0:32
+                a0 = s_work
+                invoke _ttf_raster_glyph
 
-    .ok_free:
-        mov rdi, rbx
-        mov esi, TtfWork.SIZE
-        call linux.sys_munmap
-        xor eax, eax
-        jmp .done
+                s_idx:32 += 1
+            end
 
-    .fail_free:
-        mov rdi, rbx
-        mov esi, TtfWork.SIZE
-        call linux.sys_munmap
-    .ret_err:
-        mov eax, -1
-    .done:
+            a0 = s_work
+            movi @a1, TtfWork.SIZE
+            invoke linux.sys_munmap
+            r0:32 = 0
+            goto .done
+
+        .fail_free:
+            a0 = s_work
+            movi @a1, TtfWork.SIZE
+            invoke linux.sys_munmap
+        .ret_err:
+            r0 = -1
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// ttf_load_file(rdi=path_cstr, rsi=out_atlas_15390) -> rax=0 ok, -1 err
+// ttf_load_file(arg0=path_cstr, arg1=out_atlas_15390) -> ret0=0 ok, -1 err
 // Opens a .ttf/.ttc file, mmaps read-only, rasterizes ASCII atlas, cleans up.
 // ----------------------------------------------------------------------------
 ttf_load_file:
-    frame save rbx, r12, r13, r14, align 16
-        mov r12, rsi                    // out_atlas
-        test rdi, rdi
-        jz .ret_err
-        test r12, r12
-        jz .ret_err
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, t0 @ abi.t0
+        let s_fd @ abi.s0, s_out @ abi.s1, s_sz @ abi.s2, s_map @ abi.s3
 
-        // openat(AT_FDCWD, path, O_RDONLY | O_CLOEXEC, 0)
-        mov rsi, rdi
-        mov edi, abi.AT_FDCWD
-        mov edx, abi.O_RDONLY | abi.O_CLOEXEC
-        xor ecx, ecx
-        call linux.sys_openat
-        test rax, rax
-        js .ret_err
-        mov ebx, eax                    // fd
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_out = a1
+            if a0 == 0 then
+                goto .ret_err
+            end
+            if s_out == 0 then
+                goto .ret_err
+            end
 
-        // lseek(fd, 0, SEEK_END) -> file size
-        mov edi, ebx
-        xor esi, esi
-        mov edx, abi.SEEK_END
-        call linux.sys_lseek
-        cmp rax, 64
-        jl .fail_close
-        cmp rax, TTF_MAX_FILE_SZ
-        jg .fail_close
-        mov r13, rax                    // file_size
+            // openat(AT_FDCWD, path, O_RDONLY | O_CLOEXEC, 0)
+            a1 = a0
+            a0:32 = abi.AT_FDCWD
+            movi @a2, abi.O_RDONLY | abi.O_CLOEXEC
+            a3:32 = 0
+            invoke linux.sys_openat
+            if r0 <s 0 then
+                goto .ret_err
+            end
+            s_fd:32 = r0:32
 
-        // mmap(0, file_size, PROT_READ, MAP_PRIVATE, fd, 0)
-        xor edi, edi
-        mov rsi, r13
-        mov edx, abi.PROT_READ
-        mov ecx, abi.MAP_PRIVATE
-        mov r8d, ebx
-        xor r9d, r9d
-        call linux.sys_mmap
-        test rax, rax
-        js .fail_close
-        mov r14, rax                    // mapped ptr
+            // lseek(fd, 0, SEEK_END) -> file size
+            a0:32 = s_fd:32
+            a1 = 0
+            a2:32 = abi.SEEK_END
+            invoke linux.sys_lseek
+            if r0 <s 64 then
+                goto .fail_close
+            end
+            movi @t0, TTF_MAX_FILE_SZ
+            if r0 >s t0 then
+                goto .fail_close
+            end
+            s_sz = r0
 
-        // Close fd immediately (mapping keeps file alive)
-        mov edi, ebx
-        call linux.sys_close
-        mov ebx, -1
+            // mmap(0, file_size, PROT_READ, MAP_PRIVATE, fd, 0)
+            a0 = 0
+            a1 = s_sz
+            a2:32 = abi.PROT_READ
+            a3:32 = abi.MAP_PRIVATE
+            a4:32 = s_fd:32
+            a5 = 0
+            invoke linux.sys_mmap
+            if r0 <s 0 then
+                goto .fail_close
+            end
+            s_map = r0
 
-        // Parse & rasterize
-        mov rdi, r14
-        mov rsi, r13
-        mov rdx, r12
-        call ttf_rasterize_mem
-        mov r12d, eax                   // save rc
+            // Close fd immediately (mapping keeps file alive)
+            a0:32 = s_fd:32
+            invoke linux.sys_close
 
-        mov rdi, r14
-        mov rsi, r13
-        call linux.sys_munmap
-        mov eax, r12d
-        jmp .done
+            // Parse & rasterize
+            a0 = s_map
+            a1 = s_sz
+            a2 = s_out
+            invoke ttf_rasterize_mem
+            s_out:32 = r0:32                        // save rc
 
-    .fail_close:
-        mov edi, ebx
-        call linux.sys_close
-    .ret_err:
-        mov eax, -1
-    .done:
+            a0 = s_map
+            a1 = s_sz
+            invoke linux.sys_munmap
+            r0 = sext32(s_out)
+            goto .done
+
+        .fail_close:
+            a0:32 = s_fd:32
+            invoke linux.sys_close
+        .ret_err:
+            r0 = -1
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// ttf_load_font_pair(rdi=reg_path_cstr, rsi=bold_path_or_null, rdx=abi.FontAtlas*) -> rax=0 ok, -1 err
+// ttf_load_font_pair(arg0=reg_path_cstr, arg1=bold_path_or_null, arg2=abi.FontAtlas*) -> ret0=0 ok, -1 err
 // Loads Regular TTF into atlas.regular; loads Bold TTF into atlas.bold if
 // bold_path is provided and distinct (and succeeds), otherwise synthesizes crisp Bold.
 // Sets atlas.loaded = 1 on success.
 // ----------------------------------------------------------------------------
 ttf_load_font_pair:
-    frame save rbx, r12, r13, align 16
-        mov r12, rdi                    // reg_path
-        mov r13, rsi                    // bold_path
-        mov rbx, rdx                    // FontAtlas*
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, t0 @ abi.t0
+        let s_atlas @ abi.s0, s_reg @ abi.s1, s_bold @ abi.s2
 
-        test r12, r12
-        jz .ret_err
-        test rbx, rbx
-        jz .ret_err
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_reg = a0
+            s_bold = a1
+            s_atlas = a2
 
-        mov dword [rbx + abi.FontAtlas.loaded], 0
+            if s_reg == 0 then
+                goto .ret_err
+            end
+            if s_atlas == 0 then
+                goto .ret_err
+            end
 
-        mov rdi, r12
-        lea rsi, [rbx + abi.FontAtlas.regular]
-        call ttf_load_file
-        test eax, eax
-        js .ret_err
+            movi @t0, abi.FontAtlas.loaded
+            a0:32 = 0
+            mem32[s_atlas + t0] = a0:32
 
-        // Try loading dedicated Bold face if bold_path != 0 and != reg_path
-        test r13, r13
-        jz .synth_bold
-        cmp byte [r13], 0
-        je .synth_bold
-        mov rdi, r12
-        mov rsi, r13
-        call linux.cstr_eq
-        test eax, eax
-        jnz .synth_bold
+            a0 = s_reg
+            a1 = s_atlas
+            invoke ttf_load_file
+            if r0:32 <s 0 then
+                goto .ret_err
+            end
 
-        mov rdi, r13
-        lea rsi, [rbx + abi.FontAtlas.bold]
-        call ttf_load_file
-        test eax, eax
-        jz .mark_loaded
+            // Try loading dedicated Bold face if bold_path != 0 and != reg_path
+            if s_bold ~= 0 then
+                t0:32 = mem8[s_bold]
+                if t0:32 ~= 0 then
+                    a0 = s_reg
+                    a1 = s_bold
+                    invoke linux.cstr_eq
+                    if r0:32 == 0 then
+                        a0 = s_bold
+                        movi @a1, abi.FontAtlas.bold
+                        a1 += s_atlas
+                        invoke ttf_load_file
+                        if r0:32 == 0 then
+                            goto .mark_loaded
+                        end
+                    end
+                end
+            end
 
-    .synth_bold:
-        mov rdi, rbx
-        call font.font_synthesize_bold
+            a0 = s_atlas
+            invoke font.font_synthesize_bold
 
-    .mark_loaded:
-        mov dword [rbx + abi.FontAtlas.loaded], 1
-        xor eax, eax
-        jmp .done
+        .mark_loaded:
+            movi @t0, abi.FontAtlas.loaded
+            a0:32 = 1
+            mem32[s_atlas + t0] = a0:32
+            r0:32 = 0
+            goto .done
 
-    .ret_err:
-        mov eax, -1
-    .done:
+        .ret_err:
+            r0 = -1
+        .done:
+        end
+        ret
     end
-    ret
 
 end

@@ -1,7 +1,11 @@
 // tests/test_ttf.asm — Unit Tests for src/ttf.asm (Pure-Assembly TrueType Parser & 8x8 SSAA Rasterizer)
 // Verifies corrupt/truncated input rejection, real system TTF loading (loca fmt 0 & fmt 1),
 // AA coverage quality across ASCII 0x20..0x7E, and bold synthesis.
-bits 64
+// Dual-architecture portable Kyogre assembly (aapcs64 + sysv_x64).
+
+if_arch x86
+    bits 64
+end
 org 0x400000
 
 import "abi.asm" as abi
@@ -13,9 +17,9 @@ ehdr:
     emit abi.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=text_end - ehdr, rw_vaddr=text_end, rw_filesz=0, rw_memsz=bss_end - text_end)
 
 contract _verify_atlas
-    inputs    rdi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 64
     stack_net 0
 end
@@ -23,174 +27,199 @@ end
 contract _start
     inputs    none
     outputs   none
-    clobbers  rax, rbx, rcx, rdx, rsi, rdi, r8..r15, flags
-    stack_max 1280
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, abi.lr, abi.syscall_clobbers, flags
+    stack_max 1408
     noreturn
 end
 
-// Helper: _verify_atlas(rdi=abi.FontAtlas*) -> rax=1 if valid else 0
+// Helper: _verify_atlas(arg0=abi.FontAtlas*) -> ret0=1 if valid else 0
 align 16
 _verify_atlas:
-    frame save rbx, r12, r13, r14, align 16
-        mov rbx, rdi
-        cmp dword [rbx + abi.FontAtlas.loaded], 1
-        jne .bad
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_atlas @ abi.s0, s_reg @ abi.s1, s_bold @ abi.s2
 
-        // 1. Space (' ') must be completely blank in both regular and bold
-        xor ecx, ecx
-    .sp_lp:
-        cmp byte [rbx + abi.FontAtlas.regular + rcx], 0
-        jne .bad
-        cmp byte [rbx + abi.FontAtlas.bold + rcx], 0
-        jne .bad
-        add ecx, 1
-        cmp ecx, abi.FONT_GLYPH_BYTES
-        jl .sp_lp
+        frame save abi.s0, abi.s1, abi.s2, align 16
+            s_atlas = a0
+            movi @t0, abi.FontAtlas.loaded
+            r0:32 = mem32[s_atlas + t0]
+            if r0:32 ~= 1 then
+                goto .bad
+            end
 
-        // 2. All visible ASCII ('!'..'~') must have non-zero ink, and 'A'/'M'/'g'/'0' must have
-        //    crisp core pixels (>= 200) and anti-aliased edge pixels (0 < cov < 255)
-        mov r12d, 1                     // i = 1..94 ('!'..'~')
-    .vis_lp:
-        cmp r12d, abi.FONT_ATLAS_GLYPHS
-        jae .chk_bold
-        mov eax, r12d
-        imul eax, eax, abi.FONT_GLYPH_BYTES
-        lea rsi, [rbx + abi.FontAtlas.regular + rax]
-        xor ecx, ecx
-        xor edx, edx                    // ink sum
-    .sum_lp:
-        movzx r8d, byte [rsi + rcx]
-        add edx, r8d
-        add ecx, 1
-        cmp ecx, abi.FONT_GLYPH_BYTES
-        jl .sum_lp
-        test edx, edx
-        jz .bad
-        add r12d, 1
-        jmp .vis_lp
+            // 1. Space (' ') must be completely blank in both regular and bold
+            movi @s_bold, abi.FontAtlas.bold
+            s_bold += s_atlas
+            a3 = 0
+            while a3:32 <u abi.FONT_GLYPH_BYTES do
+                r0:32 = mem8[s_atlas + a3]
+                if r0:32 ~= 0 then
+                    goto .bad
+                end
+                r0:32 = mem8[s_bold + a3]
+                if r0:32 ~= 0 then
+                    goto .bad
+                end
+                a3 += 1
+            end
 
-    .chk_bold:
-        // 3. 'A' must have core >= 200, intermediate AA pixels, and bold ink > regular ink
-        lea r12, [rbx + abi.FontAtlas.regular + ('A' - 0x20) * abi.FONT_GLYPH_BYTES]
-        lea r13, [rbx + abi.FontAtlas.bold + ('A' - 0x20) * abi.FONT_GLYPH_BYTES]
-        xor ecx, ecx
-        xor r8d, r8d                    // reg ink
-        xor r9d, r9d                    // bold ink
-        xor r10d, r10d                  // max reg cov
-        xor r11d, r11d                  // aa pixel count
-    .a_lp:
-        movzx eax, byte [r12 + rcx]
-        movzx edx, byte [r13 + rcx]
-        add r8d, eax
-        add r9d, edx
-        cmp eax, r10d
-        jle .no_max
-        mov r10d, eax
-    .no_max:
-        test eax, eax
-        jz .no_aa
-        cmp eax, 255
-        je .no_aa
-        add r11d, 1
-    .no_aa:
-        add ecx, 1
-        cmp ecx, abi.FONT_GLYPH_BYTES
-        jl .a_lp
+            // 2. All visible ASCII ('!'..'~') must have non-zero ink
+            s_reg:32 = 1                            // i = 1..94 ('!'..'~')
+            while s_reg:32 <u abi.FONT_ATLAS_GLYPHS do
+                a1:32 = s_reg:32
+                t0:32 = abi.FONT_GLYPH_BYTES
+                a1:32 *= t0:32
+                a1 += s_atlas
+                a3 = 0
+                a2:32 = 0                           // ink sum
+                while a3:32 <u abi.FONT_GLYPH_BYTES do
+                    a4:32 = mem8[a1 + a3]
+                    a2:32 += a4:32
+                    a3 += 1
+                end
+                if a2:32 == 0 then
+                    goto .bad
+                end
+                s_reg:32 += 1
+            end
 
-        cmp r10d, 200
-        jb .bad
-        test r11d, r11d
-        jz .bad
-        cmp r9d, r8d
-        jle .bad
+            // 3. 'A' must have core >= 200, intermediate AA pixels, and bold ink > regular ink
+            movi @t0, ('A' - 0x20) * abi.FONT_GLYPH_BYTES
+            s_reg = s_atlas
+            s_reg += t0
+            s_bold += t0
+            a3 = 0
+            a4:32 = 0                               // reg ink
+            a5:32 = 0                               // bold ink
+            t0:32 = 0                               // max reg cov
+            t1:32 = 0                               // aa pixel count
+            while a3:32 <u abi.FONT_GLYPH_BYTES do
+                r0:32 = mem8[s_reg + a3]
+                a2:32 = mem8[s_bold + a3]
+                a4:32 += r0:32
+                a5:32 += a2:32
+                if r0:32 >u t0:32 then
+                    t0:32 = r0:32
+                end
+                if r0:32 ~= 0 then
+                    if r0:32 ~= 255 then
+                        t1:32 += 1
+                    end
+                end
+                a3 += 1
+            end
 
-        mov eax, 1
-        jmp .done
-    .bad:
-        xor eax, eax
-    .done:
+            if t0:32 <u 200 then
+                goto .bad
+            end
+            if t1:32 == 0 then
+                goto .bad
+            end
+            if a5:32 <=s a4:32 then
+                goto .bad
+            end
+
+            r0:32 = 1
+            goto .done
+
+        .bad:
+            r0:32 = 0
+        .done:
+        end
+        ret
     end
-    ret
 
 align 16
 _start:
-    // 1. Corrupt / truncated in-memory buffers must fail cleanly with -1
-    lea rdi, [bad_buf]
-    mov esi, 16
-    lea rdx, [atlas + abi.FontAtlas.regular]
-    call ttf.ttf_rasterize_mem
-    test eax, eax
-    jns .fail1
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, t0 @ abi.t0
+        let s_code @ abi.s0, s_atlas @ abi.s1
 
-    lea rdi, [bad_buf]
-    mov esi, 128
-    lea rdx, [atlas + abi.FontAtlas.regular]
-    call ttf.ttf_rasterize_mem
-    test eax, eax
-    jns .fail1
+        addr.near @s_atlas, atlas
 
-    // 2. Non-existent file must fail cleanly and leave atlas.loaded == 0
-    lea rdi, [str_missing]
-    xor esi, esi
-    lea rdx, [atlas]
-    call ttf.ttf_load_font_pair
-    test eax, eax
-    jns .fail2
-    cmp dword [atlas + abi.FontAtlas.loaded], 0
-    jne .fail2
+        // 1. Corrupt / truncated in-memory buffers must fail cleanly with -1
+        addr.near @a0, bad_buf
+        a1 = 16
+        a2 = s_atlas
+        invoke ttf.ttf_rasterize_mem
+        if r0:32 >=s 0 then
+            s_code:32 = 1
+            goto .fail_exit
+        end
 
-    // 3. Load NotoSansMono (loca format 1, 32-bit offsets) if present on system
-    lea rdi, [str_noto]
-    xor esi, esi
-    lea rdx, [atlas]
-    call ttf.ttf_load_font_pair
-    test eax, eax
-    js .try_redhat
-    lea rdi, [atlas]
-    call _verify_atlas
-    cmp eax, 1
-    jne .fail3
+        addr.near @a0, bad_buf
+        a1 = 128
+        a2 = s_atlas
+        invoke ttf.ttf_rasterize_mem
+        if r0:32 >=s 0 then
+            s_code:32 = 1
+            goto .fail_exit
+        end
 
-    // 4. Load RedHatMono (loca format 0, 16-bit offsets) if present on system
-.try_redhat:
-    lea rdi, [str_redhat]
-    xor esi, esi
-    lea rdx, [atlas]
-    call ttf.ttf_load_font_pair
-    test eax, eax
-    js .pass
-    lea rdi, [atlas]
-    call _verify_atlas
-    cmp eax, 1
-    jne .fail4
+        // 2. Non-existent file must fail cleanly and leave atlas.loaded == 0
+        addr.near @a0, str_missing
+        a1 = 0
+        a2 = s_atlas
+        invoke ttf.ttf_load_font_pair
+        if r0:32 >=s 0 then
+            s_code:32 = 2
+            goto .fail_exit
+        end
+        movi @t0, abi.FontAtlas.loaded
+        r0:32 = mem32[s_atlas + t0]
+        if r0:32 ~= 0 then
+            s_code:32 = 2
+            goto .fail_exit
+        end
 
-.pass:
-    mov edi, abi.STDOUT
-    lea rsi, [msg_pass]
-    mov rdx, msg_pass_end - msg_pass
-    call linux.sys_write_all
-    xor edi, edi
-    call linux.sys_exit_group
+        // 3. Load NotoSansMono (loca format 1, 32-bit offsets) if present on system
+        addr.near @a0, str_noto
+        a1 = 0
+        a2 = s_atlas
+        invoke ttf.ttf_load_font_pair
+        if r0:32 >=s 0 then
+            a0 = s_atlas
+            invoke _verify_atlas
+            if r0:32 ~= 1 then
+                s_code:32 = 3
+                goto .fail_exit
+            end
+        end
 
-.fail1:
-    mov edi, 1
-    jmp .fail_exit
-.fail2:
-    mov edi, 2
-    jmp .fail_exit
-.fail3:
-    mov edi, 3
-    jmp .fail_exit
-.fail4:
-    mov edi, 4
-.fail_exit:
-    push rdi
-    mov edi, abi.STDERR
-    lea rsi, [msg_fail]
-    mov rdx, msg_fail_end - msg_fail
-    call linux.sys_write_all
-    pop rdi
-    call linux.sys_exit_group
+        // 4. Load RedHatMono (loca format 0, 16-bit offsets) if present on system
+        addr.near @a0, str_redhat
+        a1 = 0
+        a2 = s_atlas
+        invoke ttf.ttf_load_font_pair
+        if r0:32 >=s 0 then
+            a0 = s_atlas
+            invoke _verify_atlas
+            if r0:32 ~= 1 then
+                s_code:32 = 4
+                goto .fail_exit
+            end
+        end
+
+        a0:32 = abi.STDOUT
+        addr.near @a1, msg_pass
+        addr.near @a2, msg_pass_end
+        a2 -= a1
+        invoke linux.sys_write_all
+        a0:32 = 0
+        invoke linux.sys_exit_group
+
+    .fail_exit:
+        a0:32 = abi.STDERR
+        addr.near @a1, msg_fail
+        addr.near @a2, msg_fail_end
+        a2 -= a1
+        invoke linux.sys_write_all
+        a0:32 = s_code:32
+        invoke linux.sys_exit_group
+    end
 
 emit linux.text
 emit font.text
