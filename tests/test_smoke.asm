@@ -1,5 +1,7 @@
-// tests/test_smoke.asm — Milestone 0 Smoke Test: W^X ELF64 + abi.asm + linux.asm
-bits 64
+// tests/test_smoke.asm — Dual-Arch Smoke Test: W^X ELF64 + abi.asm + linux.asm
+if_arch x86
+    bits 64
+end
 org 0x400000
 
 import "abi.asm" as abi
@@ -11,88 +13,113 @@ ehdr:
 contract _start
     inputs    none
     outputs   none
-    clobbers  rax, rbx, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.s0, abi.t0, abi.t1, abi.lr, abi.syscall_clobbers, flags
     stack_max 64
     noreturn
 end
 
 align 16
 _start:
-    // Linux x86-64 enters _start with rsp 16-byte aligned; no adjustment needed before call.
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0, ptr @ abi.s0, tmp @ abi.t0, expected @ abi.t1
 
-    // 1. Test mem_zero + mem_copy + mem_eq
-    lea rdi, [buf_a]
-    mov esi, 64
-    call linux.mem_zero
+        // 1. Test mem_zero + mem_copy + mem_eq
+        addr.near @a0, buf_a
+        a1 = 64
+        invoke linux.mem_zero
 
-    lea rdi, [buf_a]
-    lea rsi, [msg_hello]
-    mov edx, 12
-    call linux.mem_copy
+        addr.near @a0, buf_a
+        addr.near @a1, msg_hello
+        a2 = 12
+        invoke linux.mem_copy
 
-    lea rdi, [buf_a]
-    lea rsi, [msg_hello]
-    mov edx, 12
-    call linux.mem_eq
-    cmp rax, 1
-    jne .fail
+        addr.near @a0, buf_a
+        addr.near @a1, msg_hello
+        a2 = 12
+        invoke linux.mem_eq
+        if res ~= 1 then
+            tail_invoke .fail
+        end
 
-    // 2. Test mem_set32
-    lea rdi, [buf_u32]
-    mov esi, 0xD8111319
-    mov edx, 16
-    call linux.mem_set32
-    cmp dword [buf_u32 + 60], 0xD8111319
-    jne .fail
+        // 2. Test mem_set32
+        addr.near @a0, buf_u32
+        movi @a1, 0xD8111319
+        a2 = 16
+        invoke linux.mem_set32
+        addr.near @ptr, buf_u32
+        tmp:32 = mem32[ptr + 60]
+        movi @expected, 0xD8111319
+        if tmp:32 ~= expected:32 then
+            tail_invoke .fail
+        end
 
-    // 3. Test cstr_len + cstr_eq
-    lea rdi, [msg_hello]
-    call linux.cstr_len
-    cmp rax, 12
-    jne .fail
+        // 3. Test cstr_len + cstr_eq
+        addr.near @a0, msg_hello
+        invoke linux.cstr_len
+        if res ~= 12 then
+            tail_invoke .fail
+        end
 
-    lea rdi, [msg_hello]
-    lea rsi, [buf_a]
-    call linux.cstr_eq
-    cmp rax, 1
-    jne .fail
+        addr.near @a0, msg_hello
+        addr.near @a1, buf_a
+        invoke linux.cstr_eq
+        if res ~= 1 then
+            tail_invoke .fail
+        end
 
-    // 4. Test mmap_anon + munmap
-    mov edi, 4096
-    call linux.sys_mmap_anon
-    test rax, rax
-    js .fail
-    mov rbx, rax
-    mov dword [rbx], 0x12345678
-    cmp dword [rbx], 0x12345678
-    jne .fail
-    mov rdi, rbx
-    mov esi, 4096
-    call linux.sys_munmap
-    test rax, rax
-    jnz .fail
+        // 4. Test mmap_anon + munmap
+        a0 = 4096
+        invoke linux.sys_mmap_anon
+        if res <s 0 then
+            tail_invoke .fail
+        end
+        ptr = res
+        movi @expected, 0x12345678
+        mem32[ptr] = expected
+        tmp:32 = mem32[ptr]
+        if tmp:32 ~= expected:32 then
+            tail_invoke .fail
+        end
+        a0 = ptr
+        a1 = 4096
+        invoke linux.sys_munmap
+        if res ~= 0 then
+            tail_invoke .fail
+        end
 
-    // 5. Test now_mono_ms (> 0)
-    call linux.now_mono_ms
-    test rax, rax
-    jz .fail
+        // 5. Test now_mono_ms (> 0)
+        invoke linux.now_mono_ms
+        if res == 0 then
+            tail_invoke .fail
+        end
 
-    // Print PASS and exit 0
-    mov edi, abi.STDOUT
-    lea rsi, [msg_pass]
-    mov rdx, msg_pass_end - msg_pass
-    call linux.sys_write_all
+        // 6. Test sys_poll(0, 0, 0) == 0 (exercises ppoll on AArch64 & poll on x86-64)
+        a0 = 0
+        a1 = 0
+        a2 = 0
+        invoke linux.sys_poll
+        if res ~= 0 then
+            tail_invoke .fail
+        end
 
-    xor edi, edi
-    call linux.sys_exit_group
+        // Print PASS and exit 0
+        a0 = abi.STDOUT
+        addr.near @a1, msg_pass
+        a2 = MSG_PASS_LEN
+        invoke linux.sys_write_all
 
-.fail:
-    mov edi, abi.STDERR
-    lea rsi, [msg_fail]
-    mov rdx, msg_fail_end - msg_fail
-    call linux.sys_write_all
-    mov edi, 1
-    call linux.sys_exit_group
+        a0 = 0
+        tail_invoke linux.sys_exit_group
+
+    .fail:
+        a0 = abi.STDERR
+        addr.near @a1, msg_fail
+        a2 = MSG_FAIL_LEN
+        invoke linux.sys_write_all
+        a0 = 1
+        tail_invoke linux.sys_exit_group
+    end
 
 emit linux.text
 
@@ -100,8 +127,12 @@ align 16
 msg_hello:    byte "ROTOM_SMOKE!", 0
 msg_pass:     byte "PASS test_smoke (W^X ELF64 + abi + linux)\n"
 msg_pass_end:
+MSG_PASS_LEN = 42
+assert msg_pass_end - msg_pass == MSG_PASS_LEN
 msg_fail:     byte "FAIL test_smoke\n"
 msg_fail_end:
+MSG_FAIL_LEN = 16
+assert msg_fail_end - msg_fail == MSG_FAIL_LEN
 
 align 0x1000
 text_end:
