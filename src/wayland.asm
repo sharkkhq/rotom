@@ -1,5 +1,6 @@
-// src/wayland.asm — Layer 2: Zero-Dependency Native Wayland Wire-Protocol Client (x86-64)
-// Dependencies: Layer 0 (abi.asm), Layer 1 (linux.asm).
+// src/wayland.asm — Layer 2: Dual-Arch Portable Native Wayland Wire-Protocol Client
+// Dependencies: Layer 0 (abi.asm), Layer 1 (linux.asm, xkb.asm).
+// Targets: aapcs64 (AArch64 Linux) & sysv_x64 (x86-64 Linux).
 // Features:
 //   - True ARGB8888 premultiplied transparency (macOS Terminal glass via null opaque region)
 //   - Triple-buffered memfd wl_shm_pool + wl_buffer.release tracking
@@ -8,7 +9,9 @@
 //   - Zero fd leaks (recvmsg uses MSG_DONTWAIT|MSG_CMSG_CLOEXEC and closes all SCM_RIGHTS fds)
 //   - Optional zxdg_decoration_manager_v1 SERVER_SIDE decoration
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 import "linux.asm" as linux
@@ -149,7 +152,7 @@ LINUX_BTN_LEFT   = 0x110
 LINUX_BTN_RIGHT  = 0x111
 LINUX_BTN_MIDDLE = 0x112
 
-// Ancillary SCM_RIGHTS single-fd layout (x86-64 Linux)
+// Ancillary SCM_RIGHTS single-fd layout (LP64 Linux: x86-64 & AArch64)
 CMSG_LEN_FD   = 20
 CMSG_SPACE_FD = 24
 
@@ -184,7 +187,7 @@ WL_F_HAS_PTR    = 1 << 7
 WL_F_HAS_DECOR  = 1 << 8
 WL_F_OPEN_DONE  = 1 << 9
 
-// Caller-owned Wayland display state (10416 bytes)
+// Caller-owned Wayland display state (21808 bytes)
 struct WlDisplay
     // Publicly documented header fields
     width:           u32            // +0    active surface width in pixels
@@ -275,140 +278,140 @@ assert WlDisplay.ev_ring == 176
 assert WlDisplay.rx_buf == 2224
 
 // ============================================================================
-// Machine-Checkable Contracts (SysV AMD64)
+// Machine-Checkable Contracts (17 routines, Dual-Arch Portable)
 // ============================================================================
 
 contract wl_append_str
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, r8, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract wl_push_event
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, flags
+    clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract wl_send_raw
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 224
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 256
     stack_net 0
 end
 
 contract wl_dispatch_one
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 352
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 384
     stack_net 0
 end
 
 contract wl_poll_internal
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 784
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 832
     stack_net 0
 end
 
 contract wl_recreate_shm
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 416
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 448
     stack_net 0
 end
 
 contract wl_open
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1312
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 1376
     stack_net 0
 end
 
 contract wl_fd
-    inputs    rdi
-    outputs   rax
+    inputs    abi.arg0
+    outputs   abi.ret0
     clobbers  flags
     stack_max 0
     stack_net 0
 end
 
 contract wl_pump
-    inputs    rdi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 800
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 832
     stack_net 0
 end
 
 contract wl_next_event
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 
 contract wl_present
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 640
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 672
     stack_net 0
 end
 
 contract wl_set_title
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 416
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 448
     stack_net 0
 end
 
 contract wl_repeat_info
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, flags
+    clobbers  abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract wl_close
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 64
     stack_net 0
 end
 
 contract wl_win_state
-    inputs    rdi
-    outputs   rax
+    inputs    abi.arg0
+    outputs   abi.ret0
     clobbers  flags
     stack_max 0
     stack_net 0
 end
 
 contract wl_window_op
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 288
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 320
     stack_net 0
 end
 
 contract wl_has_blur
-    inputs    rdi
-    outputs   rax
+    inputs    abi.arg0
+    outputs   abi.ret0
     clobbers  flags
     stack_max 0
     stack_net 0
@@ -420,889 +423,1046 @@ end
 
 region text, align=16
 
-// Internal: wl_append_str(rdi=u8* dst, rsi=cstr) -> rax=total_wire_bytes (4 + padded_len)
+// Internal: wl_append_str(arg0=u8* dst, arg1=cstr) -> ret0=total_wire_bytes (4 + padded_len)
 // Writes Wayland wire string: u32 (len+1) + bytes + NUL + 0..3 zero pad bytes (capped at 120 chars).
 wl_append_str:
-    xor ecx, ecx
-.len_lp:
-    cmp byte [rsi + rcx], 0
-    je .got_len
-    add ecx, 1
-    cmp ecx, 120
-    jb .len_lp
-.got_len:
-    lea edx, [ecx + 1]
-    mov [rdi], edx
-    xor eax, eax
-.cp_lp:
-    cmp eax, ecx
-    je .cp_nul
-    mov r8b, [rsi + rax]
-    mov [rdi + 4 + rax], r8b
-    add eax, 1
-    jmp .cp_lp
-.cp_nul:
-    mov byte [rdi + 4 + rax], 0
-    add eax, 1
-.pad_lp:
-    test eax, 3
-    jz .pad_done
-    mov byte [rdi + 4 + rax], 0
-    add eax, 1
-    jmp .pad_lp
-.pad_done:
-    lea eax, [eax + 4]
-    ret
+    do
+        let dst @ abi.arg0, src @ abi.arg1
+        let slen @ abi.arg2, idx @ abi.arg3, ptr @ abi.arg4, bval @ abi.t0
+        let res @ abi.ret0
 
-// Internal: wl_push_event(rdi=WlDisplay*, rsi=abi.InputEvent* ev)
+        slen = 0
+        while slen:32 <u 120 do
+            bval = mem8[src + slen]
+            if bval:32 == 0 then
+                break
+            end
+            slen:32 += 1
+        end
+        bval:32 = slen:32
+        bval:32 += 1
+        mem32[dst] = bval
+
+        ptr = dst
+        ptr += 4
+        idx = 0
+        while idx:32 <u slen:32 do
+            bval = mem8[src + idx]
+            mem8[ptr + idx] = bval
+            idx:32 += 1
+        end
+        bval = 0
+        mem8[ptr + idx] = bval
+        idx:32 += 1
+        repeat
+            slen:32 = idx:32
+            slen:32 &= 3
+            if slen:32 == 0 then
+                break
+            end
+            mem8[ptr + idx] = bval
+            idx:32 += 1
+        until slen:32 == 0
+        idx:32 += 4
+        res:32 = idx:32
+        ret
+    end
+
+// Internal: wl_push_event(arg0=WlDisplay*, arg1=abi.InputEvent* ev)
 // Enqueues 32-byte InputEvent into ev_ring[64]. If full, drops oldest event so latest is preserved.
+align 16
 wl_push_event:
-    mov eax, [rdi + WlDisplay.ev_tail]
-    mov ecx, [rdi + WlDisplay.ev_head]
-    mov edx, eax
-    sub edx, ecx
-    cmp edx, WL_EV_RING_CAP
-    jb .store
-    add ecx, 1
-    mov [rdi + WlDisplay.ev_head], ecx
-.store:
-    mov edx, eax
-    and edx, WL_EV_RING_MASK
-    shl edx, 5                      // slot * 32
-    lea rcx, [rdi + WlDisplay.ev_ring]
-    add rcx, rdx
-    mov rdx, [rsi + 0]
-    mov [rcx + 0], rdx
-    mov rdx, [rsi + 8]
-    mov [rcx + 8], rdx
-    mov rdx, [rsi + 16]
-    mov [rcx + 16], rdx
-    mov rdx, [rsi + 24]
-    mov [rcx + 24], rdx
-    add eax, 1
-    mov [rdi + WlDisplay.ev_tail], eax
-    ret
+    do
+        let disp @ abi.arg0, ev @ abi.arg1
+        let tail @ abi.arg2, head @ abi.arg3, tmp @ abi.t0, ptr @ abi.t1
 
-// Internal: wl_send_raw(edi=sock_fd, rsi=buf, rdx=len, ecx=opt_fd_or_neg1) -> rax=0 ok / -errno
-// Sends all bytes via sendmsg(MSG_NOSIGNAL), attaching opt_fd via SCM_RIGHTS when ecx >= 0.
+        tail = mem32[disp + WlDisplay.ev_tail]
+        head = mem32[disp + WlDisplay.ev_head]
+        tmp:32 = tail:32
+        tmp:32 -= head:32
+        if tmp:32 >=u WL_EV_RING_CAP then
+            head:32 += 1
+            mem32[disp + WlDisplay.ev_head] = head
+        end
+        ptr:32 = tail:32
+        ptr:32 &= WL_EV_RING_MASK
+        ptr:32 <<= 5                    // slot * 32
+        ptr += disp
+        ptr += WlDisplay.ev_ring
+
+        tmp = mem64[ev + 0]
+        mem64[ptr + 0] = tmp
+        tmp = mem64[ev + 8]
+        mem64[ptr + 8] = tmp
+        tmp = mem64[ev + 16]
+        mem64[ptr + 16] = tmp
+        tmp = mem64[ev + 24]
+        mem64[ptr + 24] = tmp
+
+        tail:32 += 1
+        mem32[disp + WlDisplay.ev_tail] = tail
+        ret
+    end
+
+// Internal: wl_send_raw(arg0=sock_fd, arg1=buf, arg2=len, arg3=opt_fd_or_neg1) -> ret0=0 ok / -errno
+// Sends all bytes via sendmsg(MSG_NOSIGNAL), attaching opt_fd via SCM_RIGHTS when opt_fd >= 0.
+align 16
 wl_send_raw:
-    frame save rbx, r12, r13, r14, locals(iov: abi.Iovec, msg: abi.Msghdr, cmsg: CmsghdrFd, pfd: abi.PollFd), align 16
-        mov ebx, edi                // sock_fd
-        mov r12, rsi                // cur_buf
-        mov r13, rdx                // rem_len
-        mov [rsp + frame.cmsg + CmsghdrFd.fd], ecx
-        mov r14d, 40                // bounded EAGAIN poll retries
-    .lp:
-        test r13, r13
-        jz .ok
-        mov [rsp + frame.iov + abi.Iovec.iov_base], r12
-        mov [rsp + frame.iov + abi.Iovec.iov_len], r13
-        mov qword [rsp + frame.msg + abi.Msghdr.msg_name], 0
-        mov dword [rsp + frame.msg + abi.Msghdr.msg_namelen], 0
-        lea rax, [rsp + frame.iov]
-        mov [rsp + frame.msg + abi.Msghdr.msg_iov], rax
-        mov qword [rsp + frame.msg + abi.Msghdr.msg_iovlen], 1
-        mov qword [rsp + frame.msg + abi.Msghdr.msg_control], 0
-        mov qword [rsp + frame.msg + abi.Msghdr.msg_controllen], 0
-        mov dword [rsp + frame.msg + abi.Msghdr.msg_flags], 0
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let sock_fd @ abi.s0, cur_buf @ abi.s1, rem_len @ abi.s2, retries @ abi.s3
 
-        mov eax, [rsp + frame.cmsg + CmsghdrFd.fd]
-        cmp eax, 0
-        jl .do_send
-        mov qword [rsp + frame.cmsg + CmsghdrFd.cmsg_len], CMSG_LEN_FD
-        mov dword [rsp + frame.cmsg + CmsghdrFd.cmsg_level], abi.SOL_SOCKET
-        mov dword [rsp + frame.cmsg + CmsghdrFd.cmsg_type], abi.SCM_RIGHTS
-        lea rax, [rsp + frame.cmsg]
-        mov [rsp + frame.msg + abi.Msghdr.msg_control], rax
-        mov qword [rsp + frame.msg + abi.Msghdr.msg_controllen], CMSG_SPACE_FD
-    .do_send:
-        mov edi, ebx
-        lea rsi, [rsp + frame.msg]
-        mov edx, abi.MSG_NOSIGNAL
-        call linux.sys_sendmsg
-        test rax, rax
-        jg .sent
-        cmp rax, -abi.EINTR
-        je .lp
-        cmp rax, -abi.EAGAIN
-        jne .done
-        test r14d, r14d
-        jz .eagain_fail
-        sub r14d, 1
-        mov [rsp + frame.pfd + abi.PollFd.fd], ebx
-        mov word [rsp + frame.pfd + abi.PollFd.events], abi.POLLOUT
-        mov word [rsp + frame.pfd + abi.PollFd.revents], 0
-        lea rdi, [rsp + frame.pfd]
-        mov esi, 1
-        mov edx, 50
-        call linux.sys_poll
-        cmp rax, -abi.EINTR
-        je .lp
-        test rax, rax
-        jl .done
-        test word [rsp + frame.pfd + abi.PollFd.revents], abi.POLLERR | abi.POLLHUP
-        jz .lp
-        mov rax, -abi.EPIPE
-        jmp .done
-    .eagain_fail:
-        mov rax, -abi.EAGAIN
-        jmp .done
-    .sent:
-        mov dword [rsp + frame.cmsg + CmsghdrFd.fd], -1
-        add r12, rax
-        sub r13, rax
-        jmp .lp
-    .ok:
-        xor eax, eax
-    .done:
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(iov: abi.Iovec, msg: abi.Msghdr, cmsg: CmsghdrFd, pfd: abi.PollFd), align 16
+            sock_fd:32 = a0:32
+            cur_buf = a1
+            rem_len = a2
+            mem32[stack + frame.cmsg + CmsghdrFd.fd] = a3
+            retries = 40                // bounded EAGAIN poll retries
+
+        .lp:
+            if rem_len == 0 then
+                goto .ok
+            end
+            mem64[stack + frame.iov + abi.Iovec.iov_base] = cur_buf
+            mem64[stack + frame.iov + abi.Iovec.iov_len] = rem_len
+            t0 = 0
+            mem64[stack + frame.msg + abi.Msghdr.msg_name] = t0
+            mem32[stack + frame.msg + abi.Msghdr.msg_namelen] = t0
+            addr_stack @t1, frame.iov
+            mem64[stack + frame.msg + abi.Msghdr.msg_iov] = t1
+            t1 = 1
+            mem64[stack + frame.msg + abi.Msghdr.msg_iovlen] = t1
+            mem64[stack + frame.msg + abi.Msghdr.msg_control] = t0
+            mem64[stack + frame.msg + abi.Msghdr.msg_controllen] = t0
+            mem32[stack + frame.msg + abi.Msghdr.msg_flags] = t0
+
+            t0 = mem32[stack + frame.cmsg + CmsghdrFd.fd]
+            if t0:32 >=s 0 then
+                t1 = CMSG_LEN_FD
+                mem64[stack + frame.cmsg + CmsghdrFd.cmsg_len] = t1
+                t1 = abi.SOL_SOCKET
+                mem32[stack + frame.cmsg + CmsghdrFd.cmsg_level] = t1
+                t1 = abi.SCM_RIGHTS
+                mem32[stack + frame.cmsg + CmsghdrFd.cmsg_type] = t1
+                addr_stack @t1, frame.cmsg
+                mem64[stack + frame.msg + abi.Msghdr.msg_control] = t1
+                t1 = CMSG_SPACE_FD
+                mem64[stack + frame.msg + abi.Msghdr.msg_controllen] = t1
+            end
+
+            a0:32 = sock_fd:32
+            addr_stack @a1, frame.msg
+            a2 = abi.MSG_NOSIGNAL
+            invoke linux.sys_sendmsg
+            if res >s 0 then
+                t0 = -1
+                mem32[stack + frame.cmsg + CmsghdrFd.fd] = t0
+                cur_buf += res
+                rem_len -= res
+                goto .lp
+            end
+            t0 = -abi.EINTR
+            if res == t0 then
+                goto .lp
+            end
+            t0 = -abi.EAGAIN
+            if res ~= t0 then
+                goto .done
+            end
+            if retries:32 == 0 then
+                res = -abi.EAGAIN
+                goto .done
+            end
+            retries:32 -= 1
+            mem32[stack + frame.pfd + abi.PollFd.fd] = sock_fd
+            t0 = abi.POLLOUT
+            mem16[stack + frame.pfd + abi.PollFd.events] = t0
+            t0 = 0
+            mem16[stack + frame.pfd + abi.PollFd.revents] = t0
+            addr_stack @a0, frame.pfd
+            a1 = 1
+            a2 = 50
+            invoke linux.sys_poll
+            t0 = -abi.EINTR
+            if res == t0 then
+                goto .lp
+            end
+            if res <s 0 then
+                goto .done
+            end
+            t0 = mem16[stack + frame.pfd + abi.PollFd.revents]
+            t0:32 &= abi.POLLERR | abi.POLLHUP
+            if t0:32 == 0 then
+                goto .lp
+            end
+            res = -abi.EPIPE
+            goto .done
+
+        .ok:
+            res = 0
+        .done:
+        end
+        ret
     end
-    ret
 
-// Internal: wl_dispatch_one(rdi=WlDisplay*, rsi=u8* msg_ptr, edx=msg_size) -> rax=0 ok / -errno
+// Internal: wl_dispatch_one(arg0=WlDisplay*, arg1=u8* msg_ptr, arg2=msg_size) -> ret0=0 ok / -errno
+align 16
 wl_dispatch_one:
-    frame save rbx, r12, r13, r14, locals(tx: u32[8], ev: abi.InputEvent), align 16
-        mov rbx, rdi                // WlDisplay*
-        mov r12, rsi                // msg_ptr
-        mov r13d, edx               // msg_size
-        mov r8d, [r12 + 0]          // obj_id
-        mov r9d, [r12 + 4]
-        and r9d, 0xffff             // opcode
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let disp @ abi.s0, msg @ abi.s1, msz @ abi.s2, aux @ abi.s3
 
-        // 0. wl_display (id 1): error(0) -> -EPIPE
-        cmp r8d, WL_ID_DISPLAY
-        jne .chk_reg
-        test r9d, r9d
-        jnz .ok
-        mov rax, -abi.EPIPE
-        jmp .done
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tx: u32[8], ev: abi.InputEvent), align 16
+            disp = a0
+            msg = a1
+            msz:32 = a2:32
+            a4 = mem32[msg + 0]         // obj_id
+            a5 = mem32[msg + 4]
+            a5:32 &= 0xFFFF             // opcode
 
-    .chk_reg:
-        // 1. wl_registry.global(name, interface_str, version)
-        cmp r8d, WL_ID_REGISTRY
-        jne .chk_cb
-        test r9d, r9d
-        jnz .ok
-        cmp r13d, 20
-        jb .ok
-        mov r14d, [r12 + 8]         // global name
-        mov r11d, [r12 + 12]        // str_len (including NUL)
-        test r11d, r11d
-        jz .ok
-        lea eax, [r11d + 3]
-        and eax, -4
-        add eax, 16
-        lea ecx, [eax + 4]
-        cmp ecx, r13d
-        ja .ok
-        mov r13d, [r12 + rax]       // global version (saved in r13d across mem_eq)
-        lea rdi, [r12 + 16]         // interface string
+            // 0. wl_display (id 1): error(0) -> -EPIPE
+            if a4:32 == WL_ID_DISPLAY then
+                if a5:32 == 0 then
+                    res = -abi.EPIPE
+                    goto .done
+                end
+                goto .ok
+            end
 
-        // Match "wl_compositor" (14B)
-        cmp r11d, 14
-        jne .chk_shm
-        lea rsi, [rel wl_s_comp]
-        mov edx, 14
-        call linux.mem_eq
-        test rax, rax
-        jz .ok
-        mov [rbx + WlDisplay.comp_name], r14d
-        cmp r13d, 4
-        jbe .cv_ok
-        mov r13d, 4
-    .cv_ok:
-        mov [rbx + WlDisplay.comp_ver], r13d
-        or dword [rbx + WlDisplay.flags], WL_F_HAS_COMP
-        jmp .ok
+            // 1. wl_registry.global(name, interface_str, version)
+            if a4:32 == WL_ID_REGISTRY then
+                if a5:32 ~= 0 then
+                    goto .ok
+                end
+                if msz:32 <u 20 then
+                    goto .ok
+                end
+                aux = mem32[msg + 8]    // global name
+                a3 = mem32[msg + 12]    // str_len (including NUL)
+                if a3:32 == 0 then
+                    goto .ok
+                end
+                t0:32 = a3:32
+                t0:32 += 3
+                t0:32 &= -4
+                t0:32 += 16
+                t1:32 = t0:32
+                t1:32 += 4
+                if t1:32 >u msz:32 then
+                    goto .ok
+                end
+                msz = mem32[msg + t0]   // global version (saved across mem_eq)
+                a0 = msg
+                a0 += 16                // interface string
 
-    .chk_shm:
-        // Match "wl_shm" (7B)
-        cmp r11d, 7
-        jne .chk_xdg
-        lea rsi, [rel wl_s_shm]
-        mov edx, 7
-        call linux.mem_eq
-        test rax, rax
-        jz .ok
-        mov [rbx + WlDisplay.shm_name], r14d
-        or dword [rbx + WlDisplay.flags], WL_F_HAS_SHM
-        jmp .ok
+                // Match "wl_compositor" (14B)
+                if a3:32 == 14 then
+                    addr.near @a1, wl_s_comp
+                    a2 = 14
+                    invoke linux.mem_eq
+                    if res == 0 then
+                        goto .ok
+                    end
+                    mem32[disp + WlDisplay.comp_name] = aux
+                    if msz:32 >u 4 then
+                        msz = 4
+                    end
+                    mem32[disp + WlDisplay.comp_ver] = msz
+                    t0 = mem32[disp + WlDisplay.flags]
+                    t0:32 |= WL_F_HAS_COMP
+                    mem32[disp + WlDisplay.flags] = t0
+                    goto .ok
+                end
 
-    .chk_xdg:
-        // Match "xdg_wm_base" (12B)
-        cmp r11d, 12
-        jne .chk_seat
-        lea rsi, [rel wl_s_xdg]
-        mov edx, 12
-        call linux.mem_eq
-        test rax, rax
-        jz .ok
-        mov [rbx + WlDisplay.xdg_name], r14d
-        cmp r13d, 2
-        jbe .xv_ok
-        mov r13d, 2
-    .xv_ok:
-        mov [rbx + WlDisplay.xdg_ver], r13d
-        or dword [rbx + WlDisplay.flags], WL_F_HAS_XDG
-        jmp .ok
+                // Match "wl_shm" (7B)
+                if a3:32 == 7 then
+                    addr.near @a1, wl_s_shm
+                    a2 = 7
+                    invoke linux.mem_eq
+                    if res == 0 then
+                        goto .ok
+                    end
+                    mem32[disp + WlDisplay.shm_name] = aux
+                    t0 = mem32[disp + WlDisplay.flags]
+                    t0:32 |= WL_F_HAS_SHM
+                    mem32[disp + WlDisplay.flags] = t0
+                    goto .ok
+                end
 
-    .chk_seat:
-        // Match "wl_seat" (8B)
-        cmp r11d, 8
-        jne .chk_decor
-        lea rsi, [rel wl_s_seat]
-        mov edx, 8
-        call linux.mem_eq
-        test rax, rax
-        jz .ok
-        mov [rbx + WlDisplay.seat_name], r14d
-        cmp r13d, 5
-        jbe .sv_ok
-        mov r13d, 5
-    .sv_ok:
-        mov [rbx + WlDisplay.seat_ver], r13d
-        or dword [rbx + WlDisplay.flags], WL_F_HAS_SEAT
-        jmp .ok
+                // Match "xdg_wm_base" (12B)
+                if a3:32 == 12 then
+                    addr.near @a1, wl_s_xdg
+                    a2 = 12
+                    invoke linux.mem_eq
+                    if res == 0 then
+                        goto .ok
+                    end
+                    mem32[disp + WlDisplay.xdg_name] = aux
+                    if msz:32 >u 2 then
+                        msz = 2
+                    end
+                    mem32[disp + WlDisplay.xdg_ver] = msz
+                    t0 = mem32[disp + WlDisplay.flags]
+                    t0:32 |= WL_F_HAS_XDG
+                    mem32[disp + WlDisplay.flags] = t0
+                    goto .ok
+                end
 
-    .chk_decor:
-        // Match "zxdg_decoration_manager_v1" (27B) or "wp_cursor_shape_manager_v1" (27B)
-        cmp r11d, 27
-        jne .chk_blur
-        lea rsi, [rel wl_s_decor]
-        mov edx, 27
-        call linux.mem_eq
-        test rax, rax
-        jz .chk_cshape
-        mov [rbx + WlDisplay.decor_name], r14d
-        or dword [rbx + WlDisplay.flags], WL_F_HAS_DECOR
-        jmp .ok
+                // Match "wl_seat" (8B)
+                if a3:32 == 8 then
+                    addr.near @a1, wl_s_seat
+                    a2 = 8
+                    invoke linux.mem_eq
+                    if res == 0 then
+                        goto .ok
+                    end
+                    mem32[disp + WlDisplay.seat_name] = aux
+                    if msz:32 >u 5 then
+                        msz = 5
+                    end
+                    mem32[disp + WlDisplay.seat_ver] = msz
+                    t0 = mem32[disp + WlDisplay.flags]
+                    t0:32 |= WL_F_HAS_SEAT
+                    mem32[disp + WlDisplay.flags] = t0
+                    goto .ok
+                end
 
-    .chk_cshape:
-        lea rdi, [r12 + 16]
-        lea rsi, [rel wl_s_cshape]
-        mov edx, 27
-        call linux.mem_eq
-        test rax, rax
-        jz .ok
-        mov [rbx + WlDisplay.cshape_mgr_name], r14d
-        jmp .ok
+                // Match "zxdg_decoration_manager_v1" (27B) or "wp_cursor_shape_manager_v1" (27B)
+                if a3:32 == 27 then
+                    addr.near @a1, wl_s_decor
+                    a2 = 27
+                    invoke linux.mem_eq
+                    if res ~= 0 then
+                        mem32[disp + WlDisplay.decor_name] = aux
+                        t0 = mem32[disp + WlDisplay.flags]
+                        t0:32 |= WL_F_HAS_DECOR
+                        mem32[disp + WlDisplay.flags] = t0
+                        goto .ok
+                    end
+                    a0 = msg
+                    a0 += 16
+                    addr.near @a1, wl_s_cshape
+                    a2 = 27
+                    invoke linux.mem_eq
+                    if res ~= 0 then
+                        mem32[disp + WlDisplay.cshape_mgr_name] = aux
+                    end
+                    goto .ok
+                end
 
-    .chk_blur:
-        // Match "org_kde_kwin_blur_manager" (26B incl. NUL)
-        cmp r11d, 26
-        jne .ok
-        lea rsi, [rel wl_s_kwin_blur]
-        mov edx, 26
-        call linux.mem_eq
-        test rax, rax
-        jz .ok
-        mov [rbx + WlDisplay.blur_mgr_name], r14d
-        jmp .ok
+                // Match "org_kde_kwin_blur_manager" (26B incl. NUL)
+                if a3:32 == 26 then
+                    addr.near @a1, wl_s_kwin_blur
+                    a2 = 26
+                    invoke linux.mem_eq
+                    if res ~= 0 then
+                        mem32[disp + WlDisplay.blur_mgr_name] = aux
+                    end
+                end
+                goto .ok
+            end
 
-    .chk_cb:
-        // 2. wl_callback.done (id 3)
-        cmp r8d, WL_ID_SYNC_CB
-        jne .chk_xdg_wm
-        or dword [rbx + WlDisplay.flags], WL_F_SYNC_DONE
-        jmp .ok
+            // 2. wl_callback.done (id 3)
+            if a4:32 == WL_ID_SYNC_CB then
+                t0 = mem32[disp + WlDisplay.flags]
+                t0:32 |= WL_F_SYNC_DONE
+                mem32[disp + WlDisplay.flags] = t0
+                goto .ok
+            end
 
-    .chk_xdg_wm:
-        // 3. xdg_wm_base.ping(serial) -> immediately send xdg_wm_base.pong(serial)
-        cmp r8d, WL_ID_XDG_WM
-        jne .chk_xdg_surf
-        test r9d, r9d
-        jnz .ok
-        cmp r13d, 12
-        jb .ok
-        mov eax, [r12 + 8]
-        mov dword [rsp + frame.tx + 0], WL_ID_XDG_WM
-        mov dword [rsp + frame.tx + 4], (12 << 16) | XDG_WM_BASE_REQ_PONG
-        mov [rsp + frame.tx + 8], eax
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 12
-        mov ecx, -1
-        call wl_send_raw
-        jmp .done
+            // 3. xdg_wm_base.ping(serial) -> immediately send xdg_wm_base.pong(serial)
+            if a4:32 == WL_ID_XDG_WM then
+                if a5:32 ~= 0 then
+                    goto .ok
+                end
+                if msz:32 <u 12 then
+                    goto .ok
+                end
+                t0 = WL_ID_XDG_WM
+                mem32[stack + frame.tx + 0] = t0
+                movi @t0, (12 << 16) | XDG_WM_BASE_REQ_PONG
+                mem32[stack + frame.tx + 4] = t0
+                t0 = mem32[msg + 8]
+                mem32[stack + frame.tx + 8] = t0
+                a0 = mem32[disp + WlDisplay.fd]
+                addr_stack @a1, frame.tx
+                a2 = 12
+                a3 = -1
+                invoke wl_send_raw
+                goto .done
+            end
 
-    .chk_xdg_surf:
-        // 4. xdg_surface.configure(serial): deferred ack + push EV_RESIZE if size changed
-        cmp r8d, WL_ID_XDG_SURF
-        jne .chk_toplevel
-        test r9d, r9d
-        jnz .ok
-        cmp r13d, 12
-        jb .ok
-        mov eax, [r12 + 8]
-        mov [rbx + WlDisplay.pending_serial], eax
-        mov dword [rbx + WlDisplay.cfg_pending], 1
-        or dword [rbx + WlDisplay.flags], WL_F_CONFIGURED
-        test dword [rbx + WlDisplay.flags], WL_F_OPEN_DONE
-        jz .ok
-        mov eax, [rbx + WlDisplay.pending_w]
-        mov ecx, [rbx + WlDisplay.pending_h]
-        test eax, eax
-        jz .ok
-        test ecx, ecx
-        jz .ok
-        cmp eax, [rbx + WlDisplay.width]
-        jne .push_res
-        cmp ecx, [rbx + WlDisplay.height]
-        je .ok
-    .push_res:
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_RESIZE
-        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
-        mov [rsp + frame.ev + abi.InputEvent.a], eax
-        mov [rsp + frame.ev + abi.InputEvent.b], ecx
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 1
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
+            // 4. xdg_surface.configure(serial): deferred ack + push EV_RESIZE if size changed
+            if a4:32 == WL_ID_XDG_SURF then
+                if a5:32 ~= 0 then
+                    goto .ok
+                end
+                if msz:32 <u 12 then
+                    goto .ok
+                end
+                t0 = mem32[msg + 8]
+                mem32[disp + WlDisplay.pending_serial] = t0
+                t0 = 1
+                mem32[disp + WlDisplay.cfg_pending] = t0
+                t0 = mem32[disp + WlDisplay.flags]
+                t0:32 |= WL_F_CONFIGURED
+                mem32[disp + WlDisplay.flags] = t0
+                t0:32 &= WL_F_OPEN_DONE
+                if t0:32 == 0 then
+                    goto .ok
+                end
+                t0 = mem32[disp + WlDisplay.pending_w]
+                t1 = mem32[disp + WlDisplay.pending_h]
+                if t0:32 == 0 then
+                    goto .ok
+                end
+                if t1:32 == 0 then
+                    goto .ok
+                end
+                a2 = mem32[disp + WlDisplay.width]
+                if t0:32 == a2:32 then
+                    a2 = mem32[disp + WlDisplay.height]
+                    if t1:32 == a2:32 then
+                        goto .ok
+                    end
+                end
+                a2 = abi.EV_RESIZE
+                mem32[stack + frame.ev + abi.InputEvent.kind] = a2
+                a2 = 0
+                mem32[stack + frame.ev + abi.InputEvent.flags] = a2
+                mem32[stack + frame.ev + abi.InputEvent.a] = t0
+                mem32[stack + frame.ev + abi.InputEvent.b] = t1
+                a3 = 1
+                mem32[stack + frame.ev + abi.InputEvent.c] = a3
+                mem32[stack + frame.ev + abi.InputEvent.d] = a2
+                mem64[stack + frame.ev + abi.InputEvent.time_ms] = a2
+                a0 = disp
+                addr_stack @a1, frame.ev
+                invoke wl_push_event
+                goto .ok
+            end
 
-    .chk_toplevel:
-        // 5. xdg_toplevel.configure(0) / close(1)
-        cmp r8d, WL_ID_TOPLEVEL
-        jne .chk_seat_ev
-        cmp r9d, XDG_TOPLEVEL_EV_CLOSE
-        jne .chk_tl_cfg
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_CLOSE
-        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.a], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.b], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
-    .chk_tl_cfg:
-        test r9d, r9d
-        jnz .ok
-        cmp r13d, 16
-        jb .ok
-        mov eax, [r12 + 8]          // w (0 = keep current)
-        mov ecx, [r12 + 12]         // h (0 = keep current)
-        mov [rbx + WlDisplay.pending_w], eax
-        mov [rbx + WlDisplay.pending_h], ecx
-        cmp r13d, 20
-        jb .ok
-        mov edx, [r12 + 16]         // states_byte_len
-        mov eax, r13d
-        sub eax, 20                 // clamp to available payload bytes
-        cmp edx, eax
-        jbe .tl_len_ok
-        mov edx, eax
-    .tl_len_ok:
-        mov r8d, [rbx + WlDisplay.win_state]
-        mov r9d, r8d
-        and r9d, abi.WIN_STATE_CSD
-        xor ecx, ecx
-    .tl_st_lp:
-        lea eax, [ecx + 4]
-        cmp eax, edx
-        ja .tl_st_done
-        mov eax, [r12 + 20 + rcx]
-        cmp eax, XDG_TOPLEVEL_STATE_MAXIMIZED
-        jne .tl_st_fs
-        or r9d, abi.WIN_STATE_MAXIMIZED
-        jmp .tl_st_nx
-    .tl_st_fs:
-        cmp eax, XDG_TOPLEVEL_STATE_FULLSCREEN
-        jne .tl_st_act
-        or r9d, abi.WIN_STATE_FULLSCREEN
-        jmp .tl_st_nx
-    .tl_st_act:
-        cmp eax, XDG_TOPLEVEL_STATE_ACTIVATED
-        jne .tl_st_tiled
-        or r9d, abi.WIN_STATE_FOCUSED
-        jmp .tl_st_nx
-    .tl_st_tiled:
-        cmp eax, XDG_TOPLEVEL_STATE_TILED_LEFT
-        jb .tl_st_nx
-        cmp eax, XDG_TOPLEVEL_STATE_TILED_BOTTOM
-        ja .tl_st_nx
-        or r9d, abi.WIN_STATE_TILED
-    .tl_st_nx:
-        add ecx, 4
-        jmp .tl_st_lp
-    .tl_st_done:
-        cmp r9d, r8d
-        je .ok
-        mov [rbx + WlDisplay.win_state], r9d
-        test dword [rbx + WlDisplay.flags], WL_F_OPEN_DONE
-        jz .ok
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_STATE
-        mov [rsp + frame.ev + abi.InputEvent.flags], r9d
-        mov dword [rsp + frame.ev + abi.InputEvent.a], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.b], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
+            // 5. xdg_toplevel.configure(0) / close(1)
+            if a4:32 == WL_ID_TOPLEVEL then
+                if a5:32 == XDG_TOPLEVEL_EV_CLOSE then
+                    t0 = abi.EV_CLOSE
+                    mem32[stack + frame.ev + abi.InputEvent.kind] = t0
+                    t0 = 0
+                    mem32[stack + frame.ev + abi.InputEvent.flags] = t0
+                    mem32[stack + frame.ev + abi.InputEvent.a] = t0
+                    mem32[stack + frame.ev + abi.InputEvent.b] = t0
+                    mem32[stack + frame.ev + abi.InputEvent.c] = t0
+                    mem32[stack + frame.ev + abi.InputEvent.d] = t0
+                    mem64[stack + frame.ev + abi.InputEvent.time_ms] = t0
+                    a0 = disp
+                    addr_stack @a1, frame.ev
+                    invoke wl_push_event
+                    goto .ok
+                end
+                if a5:32 ~= 0 then
+                    goto .ok
+                end
+                if msz:32 <u 16 then
+                    goto .ok
+                end
+                t0 = mem32[msg + 8]     // w (0 = keep current)
+                t1 = mem32[msg + 12]    // h (0 = keep current)
+                mem32[disp + WlDisplay.pending_w] = t0
+                mem32[disp + WlDisplay.pending_h] = t1
+                if msz:32 <u 20 then
+                    goto .ok
+                end
+                a2 = mem32[msg + 16]    // states_byte_len
+                t0:32 = msz:32
+                t0:32 -= 20             // clamp to available payload bytes
+                if a2:32 >u t0:32 then
+                    a2:32 = t0:32
+                end
+                a4 = mem32[disp + WlDisplay.win_state]
+                a5:32 = a4:32
+                a5:32 &= abi.WIN_STATE_CSD
+                a3 = 0
+                a0 = msg
+                a0 += 20
+            .tl_st_lp:
+                t0:32 = a3:32
+                t0:32 += 4
+                if t0:32 >u a2:32 then
+                    goto .tl_st_done
+                end
+                t0 = mem32[a0 + a3]
+                if t0:32 == XDG_TOPLEVEL_STATE_MAXIMIZED then
+                    a5:32 |= abi.WIN_STATE_MAXIMIZED
+                elseif t0:32 == XDG_TOPLEVEL_STATE_FULLSCREEN then
+                    a5:32 |= abi.WIN_STATE_FULLSCREEN
+                elseif t0:32 == XDG_TOPLEVEL_STATE_ACTIVATED then
+                    a5:32 |= abi.WIN_STATE_FOCUSED
+                elseif t0:32 >=u XDG_TOPLEVEL_STATE_TILED_LEFT then
+                    if t0:32 <=u XDG_TOPLEVEL_STATE_TILED_BOTTOM then
+                        a5:32 |= abi.WIN_STATE_TILED
+                    end
+                end
+                a3:32 += 4
+                goto .tl_st_lp
+            .tl_st_done:
+                if a5:32 == a4:32 then
+                    goto .ok
+                end
+                mem32[disp + WlDisplay.win_state] = a5
+                t0 = mem32[disp + WlDisplay.flags]
+                t0:32 &= WL_F_OPEN_DONE
+                if t0:32 == 0 then
+                    goto .ok
+                end
+                t0 = abi.EV_STATE
+                mem32[stack + frame.ev + abi.InputEvent.kind] = t0
+                mem32[stack + frame.ev + abi.InputEvent.flags] = a5
+                t0 = 0
+                mem32[stack + frame.ev + abi.InputEvent.a] = t0
+                mem32[stack + frame.ev + abi.InputEvent.b] = t0
+                mem32[stack + frame.ev + abi.InputEvent.c] = t0
+                mem32[stack + frame.ev + abi.InputEvent.d] = t0
+                mem64[stack + frame.ev + abi.InputEvent.time_ms] = t0
+                a0 = disp
+                addr_stack @a1, frame.ev
+                invoke wl_push_event
+                goto .ok
+            end
 
-    .chk_seat_ev:
-        // 6. wl_seat.capabilities(caps) -> get_keyboard & get_pointer
-        mov eax, [rbx + WlDisplay.seat_id]
-        test eax, eax
-        jz .chk_kbd
-        cmp r8d, eax
-        jne .chk_kbd
-        test r9d, r9d
-        jnz .ok
-        cmp r13d, 12
-        jb .ok
-        mov r14d, [r12 + 8]         // caps
-        test r14d, WL_SEAT_CAP_KEYBOARD
-        jz .seat_kbd_rem
-        test dword [rbx + WlDisplay.flags], WL_F_HAS_KBD
-        jnz .seat_ptr
-        or dword [rbx + WlDisplay.flags], WL_F_HAS_KBD
-        mov eax, [rbx + WlDisplay.next_id]
-        mov [rbx + WlDisplay.kbd_id], eax
-        add dword [rbx + WlDisplay.next_id], 1
-        mov ecx, [rbx + WlDisplay.seat_id]
-        mov [rsp + frame.tx + 0], ecx
-        mov dword [rsp + frame.tx + 4], (12 << 16) | WL_SEAT_REQ_GET_KEYBOARD
-        mov [rsp + frame.tx + 8], eax
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 12
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .done
-        jmp .seat_ptr
-    .seat_kbd_rem:
-        test dword [rbx + WlDisplay.flags], WL_F_HAS_KBD
-        jz .seat_ptr
-        and dword [rbx + WlDisplay.flags], ~WL_F_HAS_KBD
-        mov ecx, [rbx + WlDisplay.kbd_id]
-        mov dword [rbx + WlDisplay.kbd_id], 0
-        mov dword [rbx + WlDisplay.mods], 0
-        mov dword [rbx + WlDisplay.raw_mods], 0
-        cmp dword [rbx + WlDisplay.seat_ver], 3
-        jb .seat_ptr
-        test ecx, ecx
-        jz .seat_ptr
-        // wl_keyboard.release (opcode 0, 8 bytes)
-        mov [rsp + frame.tx + 0], ecx
-        mov dword [rsp + frame.tx + 4], (8 << 16) | 0
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 8
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .done
-    .seat_ptr:
-        test r14d, WL_SEAT_CAP_POINTER
-        jz .seat_ptr_rem
-        test dword [rbx + WlDisplay.flags], WL_F_HAS_PTR
-        jnz .ok
-        or dword [rbx + WlDisplay.flags], WL_F_HAS_PTR
-        mov eax, [rbx + WlDisplay.next_id]
-        mov [rbx + WlDisplay.ptr_id], eax
-        add dword [rbx + WlDisplay.next_id], 1
-        mov ecx, [rbx + WlDisplay.seat_id]
-        mov [rsp + frame.tx + 0], ecx
-        mov dword [rsp + frame.tx + 4], (12 << 16) | WL_SEAT_REQ_GET_POINTER
-        mov [rsp + frame.tx + 8], eax
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 12
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .done
-        mov ecx, [rbx + WlDisplay.cshape_mgr_id]
-        test ecx, ecx
-        jz .ok
-        mov eax, [rbx + WlDisplay.next_id]
-        mov [rbx + WlDisplay.cshape_dev_id], eax
-        add dword [rbx + WlDisplay.next_id], 1
-        mov [rsp + frame.tx + 0], ecx
-        mov dword [rsp + frame.tx + 4], (16 << 16) | WP_CURSOR_SHAPE_MGR_REQ_GET_POINTER
-        mov [rsp + frame.tx + 8], eax
-        mov edx, [rbx + WlDisplay.ptr_id]
-        mov [rsp + frame.tx + 12], edx
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 16
-        mov ecx, -1
-        call wl_send_raw
-        jmp .done
-    .seat_ptr_rem:
-        test dword [rbx + WlDisplay.flags], WL_F_HAS_PTR
-        jz .ok
-        and dword [rbx + WlDisplay.flags], ~WL_F_HAS_PTR
-        mov r14d, [rbx + WlDisplay.ptr_id]
-        mov dword [rbx + WlDisplay.ptr_id], 0
-        mov eax, [rbx + WlDisplay.cshape_dev_id]
-        test eax, eax
-        jz .seat_ptr_rel
-        mov dword [rbx + WlDisplay.cshape_dev_id], 0
-        mov [rsp + frame.tx + 0], eax
-        mov dword [rsp + frame.tx + 4], (8 << 16) | WP_CURSOR_SHAPE_DEV_REQ_DESTROY
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 8
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .done
-    .seat_ptr_rel:
-        cmp dword [rbx + WlDisplay.seat_ver], 3
-        jb .ok
-        test r14d, r14d
-        jz .ok
-        // wl_pointer.release (opcode 1, 8 bytes)
-        mov [rsp + frame.tx + 0], r14d
-        mov dword [rsp + frame.tx + 4], (8 << 16) | 1
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 8
-        mov ecx, -1
-        call wl_send_raw
-        jmp .done
+            // 6. wl_seat.capabilities(caps) -> get_keyboard & get_pointer
+            t0 = mem32[disp + WlDisplay.seat_id]
+            if t0:32 ~= 0 then
+                if a4:32 == t0:32 then
+                    if a5:32 ~= 0 then
+                        goto .ok
+                    end
+                    if msz:32 <u 12 then
+                        goto .ok
+                    end
+                    aux = mem32[msg + 8]        // caps
+                    t1:32 = aux:32
+                    t1:32 &= WL_SEAT_CAP_KEYBOARD
+                    if t1:32 ~= 0 then
+                        t0 = mem32[disp + WlDisplay.flags]
+                        t1:32 = t0:32
+                        t1:32 &= WL_F_HAS_KBD
+                        if t1:32 == 0 then
+                            t0:32 |= WL_F_HAS_KBD
+                            mem32[disp + WlDisplay.flags] = t0
+                            t0 = mem32[disp + WlDisplay.next_id]
+                            mem32[disp + WlDisplay.kbd_id] = t0
+                            t1:32 = t0:32
+                            t1:32 += 1
+                            mem32[disp + WlDisplay.next_id] = t1
+                            t1 = mem32[disp + WlDisplay.seat_id]
+                            mem32[stack + frame.tx + 0] = t1
+                            movi @t1, (12 << 16) | WL_SEAT_REQ_GET_KEYBOARD
+                            mem32[stack + frame.tx + 4] = t1
+                            mem32[stack + frame.tx + 8] = t0
+                            a0 = mem32[disp + WlDisplay.fd]
+                            addr_stack @a1, frame.tx
+                            a2 = 12
+                            a3 = -1
+                            invoke wl_send_raw
+                            if res ~= 0 then
+                                goto .done
+                            end
+                        end
+                    else
+                        t0 = mem32[disp + WlDisplay.flags]
+                        t1:32 = t0:32
+                        t1:32 &= WL_F_HAS_KBD
+                        if t1:32 ~= 0 then
+                            t0:32 &= ~WL_F_HAS_KBD
+                            mem32[disp + WlDisplay.flags] = t0
+                            t0 = mem32[disp + WlDisplay.kbd_id]
+                            t1 = 0
+                            mem32[disp + WlDisplay.kbd_id] = t1
+                            mem32[disp + WlDisplay.mods] = t1
+                            mem32[disp + WlDisplay.raw_mods] = t1
+                            t1 = mem32[disp + WlDisplay.seat_ver]
+                            if t1:32 >=u 3 then
+                                if t0:32 ~= 0 then
+                                    // wl_keyboard.release (opcode 0, 8 bytes)
+                                    mem32[stack + frame.tx + 0] = t0
+                                    movi @t1, (8 << 16) | 0
+                                    mem32[stack + frame.tx + 4] = t1
+                                    a0 = mem32[disp + WlDisplay.fd]
+                                    addr_stack @a1, frame.tx
+                                    a2 = 8
+                                    a3 = -1
+                                    invoke wl_send_raw
+                                    if res ~= 0 then
+                                        goto .done
+                                    end
+                                end
+                            end
+                        end
+                    end
 
-    .chk_kbd:
-        // 7. wl_keyboard events: keymap(0), enter(1), leave(2), key(3), modifiers(4), repeat_info(5)
-        mov eax, [rbx + WlDisplay.kbd_id]
-        test eax, eax
-        jz .chk_ptr
-        cmp r8d, eax
-        jne .chk_ptr
+                    t1:32 = aux:32
+                    t1:32 &= WL_SEAT_CAP_POINTER
+                    if t1:32 ~= 0 then
+                        t0 = mem32[disp + WlDisplay.flags]
+                        t1:32 = t0:32
+                        t1:32 &= WL_F_HAS_PTR
+                        if t1:32 ~= 0 then
+                            goto .ok
+                        end
+                        t0:32 |= WL_F_HAS_PTR
+                        mem32[disp + WlDisplay.flags] = t0
+                        t0 = mem32[disp + WlDisplay.next_id]
+                        mem32[disp + WlDisplay.ptr_id] = t0
+                        t1:32 = t0:32
+                        t1:32 += 1
+                        mem32[disp + WlDisplay.next_id] = t1
+                        t1 = mem32[disp + WlDisplay.seat_id]
+                        mem32[stack + frame.tx + 0] = t1
+                        movi @t1, (12 << 16) | WL_SEAT_REQ_GET_POINTER
+                        mem32[stack + frame.tx + 4] = t1
+                        mem32[stack + frame.tx + 8] = t0
+                        a0 = mem32[disp + WlDisplay.fd]
+                        addr_stack @a1, frame.tx
+                        a2 = 12
+                        a3 = -1
+                        invoke wl_send_raw
+                        if res ~= 0 then
+                            goto .done
+                        end
+                        t1 = mem32[disp + WlDisplay.cshape_mgr_id]
+                        if t1:32 == 0 then
+                            goto .ok
+                        end
+                        t0 = mem32[disp + WlDisplay.next_id]
+                        mem32[disp + WlDisplay.cshape_dev_id] = t0
+                        a2:32 = t0:32
+                        a2:32 += 1
+                        mem32[disp + WlDisplay.next_id] = a2
+                        mem32[stack + frame.tx + 0] = t1
+                        movi @t1, (16 << 16) | WP_CURSOR_SHAPE_MGR_REQ_GET_POINTER
+                        mem32[stack + frame.tx + 4] = t1
+                        mem32[stack + frame.tx + 8] = t0
+                        t0 = mem32[disp + WlDisplay.ptr_id]
+                        mem32[stack + frame.tx + 12] = t0
+                        a0 = mem32[disp + WlDisplay.fd]
+                        addr_stack @a1, frame.tx
+                        a2 = 16
+                        a3 = -1
+                        invoke wl_send_raw
+                        goto .done
+                    else
+                        t0 = mem32[disp + WlDisplay.flags]
+                        t1:32 = t0:32
+                        t1:32 &= WL_F_HAS_PTR
+                        if t1:32 == 0 then
+                            goto .ok
+                        end
+                        t0:32 &= ~WL_F_HAS_PTR
+                        mem32[disp + WlDisplay.flags] = t0
+                        aux = mem32[disp + WlDisplay.ptr_id]
+                        t0 = 0
+                        mem32[disp + WlDisplay.ptr_id] = t0
+                        t0 = mem32[disp + WlDisplay.cshape_dev_id]
+                        if t0:32 ~= 0 then
+                            t1 = 0
+                            mem32[disp + WlDisplay.cshape_dev_id] = t1
+                            mem32[stack + frame.tx + 0] = t0
+                            movi @t1, (8 << 16) | WP_CURSOR_SHAPE_DEV_REQ_DESTROY
+                            mem32[stack + frame.tx + 4] = t1
+                            a0 = mem32[disp + WlDisplay.fd]
+                            addr_stack @a1, frame.tx
+                            a2 = 8
+                            a3 = -1
+                            invoke wl_send_raw
+                            if res ~= 0 then
+                                goto .done
+                            end
+                        end
+                        t0 = mem32[disp + WlDisplay.seat_ver]
+                        if t0:32 <u 3 then
+                            goto .ok
+                        end
+                        if aux:32 == 0 then
+                            goto .ok
+                        end
+                        // wl_pointer.release (opcode 1, 8 bytes)
+                        mem32[stack + frame.tx + 0] = aux
+                        movi @t0, (8 << 16) | 1
+                        mem32[stack + frame.tx + 4] = t0
+                        a0 = mem32[disp + WlDisplay.fd]
+                        addr_stack @a1, frame.tx
+                        a2 = 8
+                        a3 = -1
+                        invoke wl_send_raw
+                        goto .done
+                    end
+                end
+            end
 
-        cmp r9d, WL_KEYBOARD_EV_KEY
-        jne .kbd_keymap
-        cmp r13d, 24
-        jb .ok
-        mov eax, [r12 + 12]         // time (u32 ms)
-        mov r14d, [r12 + 16]        // key (evdev)
-        mov edx, [r12 + 20]         // state (0=release, 1=press)
-        mov r8d, abi.EVF_RELEASE
-        test edx, edx
-        jz .kbd_key_fill
-        mov r8d, abi.EVF_PRESS
-    .kbd_key_fill:
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_KEY
-        mov [rsp + frame.ev + abi.InputEvent.flags], r8d
-        mov [rsp + frame.ev + abi.InputEvent.a], r14d
-        mov edx, [rbx + WlDisplay.mods]
-        mov [rsp + frame.ev + abi.InputEvent.b], edx
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov [rsp + frame.ev + abi.InputEvent.time_ms], rax
+            // 7. wl_keyboard events: keymap(0), enter(1), leave(2), key(3), modifiers(4), repeat_info(5)
+            t0 = mem32[disp + WlDisplay.kbd_id]
+            if t0:32 ~= 0 then
+                if a4:32 == t0:32 then
+                    if a5:32 == WL_KEYBOARD_EV_KEY then
+                        if msz:32 <u 24 then
+                            goto .ok
+                        end
+                        t0 = mem32[msg + 12]    // time (u32 ms, zero-extended)
+                        aux = mem32[msg + 16]   // key (evdev)
+                        a2 = mem32[msg + 20]    // state (0=release, 1=press)
+                        t1 = abi.EVF_RELEASE
+                        if a2:32 ~= 0 then
+                            t1 = abi.EVF_PRESS
+                        end
+                        a2 = abi.EV_KEY
+                        mem32[stack + frame.ev + abi.InputEvent.kind] = a2
+                        mem32[stack + frame.ev + abi.InputEvent.flags] = t1
+                        mem32[stack + frame.ev + abi.InputEvent.a] = aux
+                        a2 = mem32[disp + WlDisplay.mods]
+                        mem32[stack + frame.ev + abi.InputEvent.b] = a2
+                        a2 = 0
+                        mem32[stack + frame.ev + abi.InputEvent.c] = a2
+                        mem32[stack + frame.ev + abi.InputEvent.d] = a2
+                        mem64[stack + frame.ev + abi.InputEvent.time_ms] = t0
 
-        cmp dword [rbx + WlDisplay.xkb_map + xkb.XkbKeymap.valid], 0
-        je .kbd_key_push
+                        t0 = mem32[disp + WlDisplay.xkb_map + xkb.XkbKeymap.valid]
+                        if t0:32 ~= 0 then
+                            // Lookup active symbol with raw XKB modifiers & group
+                            a0 = WlDisplay.xkb_map
+                            a0 += disp
+                            a1:32 = aux:32
+                            a2 = mem32[disp + WlDisplay.raw_mods]
+                            a3 = mem32[disp + WlDisplay.xkb_group]
+                            invoke xkb.xkb_lookup
+                            msz:32 = res:32
+                            mem32[stack + frame.ev + abi.InputEvent.c] = msz
 
-        // Lookup active symbol with raw XKB modifiers & group
-        lea rdi, [rbx + WlDisplay.xkb_map]
-        mov esi, r14d
-        mov edx, [rbx + WlDisplay.raw_mods]
-        mov ecx, [rbx + WlDisplay.xkb_group]
-        call xkb.xkb_lookup
-        mov r13d, eax
-        mov [rsp + frame.ev + abi.InputEvent.c], eax
+                            // Lookup unmodified base symbol -> canonical QWERTY evdev for shortcuts
+                            a0 = WlDisplay.xkb_map
+                            a0 += disp
+                            a1:32 = aux:32
+                            a2 = 0
+                            a3 = mem32[disp + WlDisplay.xkb_group]
+                            invoke xkb.xkb_lookup
+                            a0:32 = res:32
+                            invoke xkb.xkb_sym_to_canon_evdev
+                            if res:32 ~= 0 then
+                                mem32[stack + frame.ev + abi.InputEvent.a] = res
+                            else
+                                t0:32 = msz:32
+                                t0:32 &= xkb.XKB_SP_FLAG
+                                if t0:32 ~= 0 then
+                                    t0:32 = msz:32
+                                    t0:32 &= 0xFF
+                                    mem32[stack + frame.ev + abi.InputEvent.a] = t0
+                                end
+                            end
+                        end
+                        a0 = disp
+                        addr_stack @a1, frame.ev
+                        invoke wl_push_event
+                        goto .ok
+                    end
 
-        // Lookup unmodified base symbol -> canonical QWERTY evdev for shortcuts
-        lea rdi, [rbx + WlDisplay.xkb_map]
-        mov esi, r14d
-        xor edx, edx
-        mov ecx, [rbx + WlDisplay.xkb_group]
-        call xkb.xkb_lookup
-        mov edi, eax
-        call xkb.xkb_sym_to_canon_evdev
-        test eax, eax
-        jnz .kbd_set_canon
-        test r13d, xkb.XKB_SP_FLAG
-        jz .kbd_key_push
-        mov eax, r13d
-        and eax, 0xFF
-    .kbd_set_canon:
-        mov [rsp + frame.ev + abi.InputEvent.a], eax
-    .kbd_key_push:
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
+                    if a5:32 == WL_KEYBOARD_EV_KEYMAP then
+                        if msz:32 <u 16 then
+                            goto .ok
+                        end
+                        // Pop one SCM_RIGHTS fd from fd_q (if available)
+                        t0 = mem32[disp + WlDisplay.fd_q_head]
+                        t1 = mem32[disp + WlDisplay.fd_q_tail]
+                        if t0:32 == t1:32 then
+                            goto .ok
+                        end
+                        a2:32 = t0:32
+                        a2:32 &= WL_FD_Q_MASK
+                        a3 = WlDisplay.fd_q
+                        a3 += disp
+                        aux = mem32[a3 + a2 * 4]
+                        t0:32 += 1
+                        mem32[disp + WlDisplay.fd_q_head] = t0
+                        if aux:32 <s 0 then
+                            goto .ok
+                        end
 
-    .kbd_keymap:
-        test r9d, r9d
-        jnz .kbd_enter
-        cmp r13d, 16
-        jb .ok
-        // Pop one SCM_RIGHTS fd from fd_q (if available)
-        mov eax, [rbx + WlDisplay.fd_q_head]
-        cmp eax, [rbx + WlDisplay.fd_q_tail]
-        je .ok
-        mov ecx, eax
-        and ecx, WL_FD_Q_MASK
-        mov r14d, [rbx + WlDisplay.fd_q + rcx * 4]
-        add eax, 1
-        mov [rbx + WlDisplay.fd_q_head], eax
-        test r14d, r14d
-        js .ok
+                        // Compile XKB v1 keymap if format == 1 and 0 < size <= 1048576
+                        t0 = mem32[msg + 8]
+                        if t0:32 == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 then
+                            msz = mem32[msg + 12]
+                            if msz:32 ~= 0 then
+                                movi @t1, 1048576
+                                if msz:32 <=u t1:32 then
+                                    a0 = 0
+                                    a1:32 = msz:32
+                                    a2 = abi.PROT_READ
+                                    a3 = abi.MAP_PRIVATE
+                                    a4:32 = aux:32
+                                    a5 = 0
+                                    invoke linux.sys_mmap
+                                    t0 = -4095
+                                    if res <u t0 then
+                                        msg = res
+                                        a0 = WlDisplay.xkb_map
+                                        a0 += disp
+                                        a1 = msg
+                                        a2:32 = msz:32
+                                        invoke xkb.xkb_compile
+                                        a0 = msg
+                                        a1:32 = msz:32
+                                        invoke linux.sys_munmap
+                                    end
+                                end
+                            end
+                        end
+                        a0:32 = aux:32
+                        invoke linux.sys_close
+                        goto .ok
+                    end
 
-        // Compile XKB v1 keymap if format == 1 and 0 < size <= 1048576
-        cmp dword [r12 + 8], WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1
-        jne .kbd_km_close
-        mov r13d, [r12 + 12]
-        test r13d, r13d
-        jz .kbd_km_close
-        cmp r13d, 1048576
-        ja .kbd_km_close
+                    if a5:32 == WL_KEYBOARD_EV_ENTER then
+                        t0 = mem32[disp + WlDisplay.win_state]
+                        t0:32 |= abi.WIN_STATE_FOCUSED
+                        mem32[disp + WlDisplay.win_state] = t0
+                        t0 = abi.EV_FOCUS
+                        mem32[stack + frame.ev + abi.InputEvent.kind] = t0
+                        t0 = 1
+                        mem32[stack + frame.ev + abi.InputEvent.flags] = t0
+                        t0 = 0
+                        mem32[stack + frame.ev + abi.InputEvent.a] = t0
+                        mem32[stack + frame.ev + abi.InputEvent.b] = t0
+                        mem32[stack + frame.ev + abi.InputEvent.c] = t0
+                        mem32[stack + frame.ev + abi.InputEvent.d] = t0
+                        mem64[stack + frame.ev + abi.InputEvent.time_ms] = t0
+                        a0 = disp
+                        addr_stack @a1, frame.ev
+                        invoke wl_push_event
+                        goto .ok
+                    end
 
-        xor edi, edi
-        mov esi, r13d
-        mov edx, abi.PROT_READ
-        mov ecx, abi.MAP_PRIVATE
-        mov r8d, r14d
-        xor r9d, r9d
-        call linux.sys_mmap
-        cmp rax, -4095
-        jae .kbd_km_close
-        mov r12, rax
+                    if a5:32 == WL_KEYBOARD_EV_LEAVE then
+                        // Clear modifier state on keyboard leave; window focus is governed by xdg_toplevel ACTIVATED
+                        t0 = 0
+                        mem32[disp + WlDisplay.mods] = t0
+                        mem32[disp + WlDisplay.raw_mods] = t0
+                        goto .ok
+                    end
 
-        lea rdi, [rbx + WlDisplay.xkb_map]
-        mov rsi, r12
-        mov edx, r13d
-        call xkb.xkb_compile
+                    if a5:32 == WL_KEYBOARD_EV_MODIFIERS then
+                        if msz:32 <u 28 then
+                            goto .ok
+                        end
+                        t0 = mem32[msg + 12]    // depressed
+                        t1 = mem32[msg + 16]    // latched
+                        t0:32 |= t1:32
+                        t1 = mem32[msg + 20]    // locked
+                        t1:32 &= 2              // CapsLock bit
+                        t0:32 |= t1:32          // eff = depressed | latched | (locked & 2)
+                        mem32[disp + WlDisplay.raw_mods] = t0
+                        t1 = mem32[msg + 24]    // group
+                        mem32[disp + WlDisplay.xkb_group] = t1
+                        a2:32 = t0:32
+                        a2:32 &= 0x0F           // Shift(0)->1, Caps(1)->2, Ctrl(2)->4, Alt(3)->8
+                        t0:32 &= 0x40           // Super/Mod4 (bit 6)
+                        if t0:32 ~= 0 then
+                            a2:32 |= abi.MOD_SUPER
+                        end
+                        mem32[disp + WlDisplay.mods] = a2
+                        goto .ok
+                    end
 
-        mov rdi, r12
-        mov rsi, r13
-        call linux.sys_munmap
+                    if a5:32 == WL_KEYBOARD_EV_REPEAT_INFO then
+                        if msz:32 <u 16 then
+                            goto .ok
+                        end
+                        t0 = mem32[msg + 8]     // rate
+                        t1 = mem32[msg + 12]    // delay_ms
+                        mem32[disp + WlDisplay.repeat_rate] = t0
+                        mem32[disp + WlDisplay.repeat_delay_ms] = t1
+                    end
+                    goto .ok
+                end
+            end
 
-    .kbd_km_close:
-        mov edi, r14d
-        call linux.sys_close
-        jmp .ok
+            // 8. wl_pointer events: enter(0), leave(1), motion(2), button(3), axis(4)
+            t0 = mem32[disp + WlDisplay.ptr_id]
+            if t0:32 ~= 0 then
+                if a4:32 == t0:32 then
+                    if a5:32 == WL_POINTER_EV_MOTION then
+                        if msz:32 <u 20 then
+                            goto .ok
+                        end
+                        a2 = mem32[msg + 8]     // time (zero-extended)
+                        t0 = mem32[msg + 12]    // sx (24.8)
+                        t0:32 >>>= 8
+                        t1 = mem32[msg + 16]    // sy (24.8)
+                        t1:32 >>>= 8
+                        mem32[disp + WlDisplay.ptr_x] = t0
+                        mem32[disp + WlDisplay.ptr_y] = t1
+                        a3 = abi.EV_POINTER_MOTION
+                        mem32[stack + frame.ev + abi.InputEvent.kind] = a3
+                        a3 = 0
+                        mem32[stack + frame.ev + abi.InputEvent.flags] = a3
+                        mem32[stack + frame.ev + abi.InputEvent.a] = t0
+                        mem32[stack + frame.ev + abi.InputEvent.b] = t1
+                        mem32[stack + frame.ev + abi.InputEvent.c] = a3
+                        mem32[stack + frame.ev + abi.InputEvent.d] = a3
+                        mem64[stack + frame.ev + abi.InputEvent.time_ms] = a2
+                        a0 = disp
+                        addr_stack @a1, frame.ev
+                        invoke wl_push_event
+                        goto .ok
+                    end
 
-    .kbd_enter:
-        cmp r9d, WL_KEYBOARD_EV_ENTER
-        jne .kbd_leave
-        or dword [rbx + WlDisplay.win_state], abi.WIN_STATE_FOCUSED
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_FOCUS
-        mov dword [rsp + frame.ev + abi.InputEvent.flags], 1
-        mov dword [rsp + frame.ev + abi.InputEvent.a], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.b], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
+                    if a5:32 == WL_POINTER_EV_BUTTON then
+                        if msz:32 <u 24 then
+                            goto .ok
+                        end
+                        t0 = mem32[msg + 8]     // serial
+                        mem32[disp + WlDisplay.btn_serial] = t0
+                        t1 = mem32[msg + 12]    // time (zero-extended)
+                        t0 = mem32[msg + 16]    // Linux BTN_*
+                        a3 = mem32[msg + 20]    // state (0=up, 1=down)
+                        if t0:32 == LINUX_BTN_LEFT then
+                            a2 = abi.BTN_LEFT
+                        elseif t0:32 == LINUX_BTN_MIDDLE then
+                            a2 = abi.BTN_MIDDLE
+                        elseif t0:32 == LINUX_BTN_RIGHT then
+                            a2 = abi.BTN_RIGHT
+                        else
+                            goto .ok
+                        end
+                        t0 = abi.EVF_RELEASE
+                        if a3:32 ~= 0 then
+                            t0 = abi.EVF_PRESS
+                        end
+                        a3 = abi.EV_POINTER_BUTTON
+                        mem32[stack + frame.ev + abi.InputEvent.kind] = a3
+                        mem32[stack + frame.ev + abi.InputEvent.flags] = t0
+                        a3 = mem32[disp + WlDisplay.ptr_x]
+                        mem32[stack + frame.ev + abi.InputEvent.a] = a3
+                        a3 = mem32[disp + WlDisplay.ptr_y]
+                        mem32[stack + frame.ev + abi.InputEvent.b] = a3
+                        mem32[stack + frame.ev + abi.InputEvent.c] = a2
+                        a3 = mem32[disp + WlDisplay.mods]
+                        mem32[stack + frame.ev + abi.InputEvent.d] = a3
+                        mem64[stack + frame.ev + abi.InputEvent.time_ms] = t1
+                        a0 = disp
+                        addr_stack @a1, frame.ev
+                        invoke wl_push_event
+                        goto .ok
+                    end
 
-    .kbd_leave:
-        cmp r9d, WL_KEYBOARD_EV_LEAVE
-        jne .kbd_mods
-        // Clear modifier state on keyboard leave; window focus is governed by xdg_toplevel ACTIVATED
-        mov dword [rbx + WlDisplay.mods], 0
-        mov dword [rbx + WlDisplay.raw_mods], 0
-        jmp .ok
+                    if a5:32 == WL_POINTER_EV_AXIS then
+                        if msz:32 <u 20 then
+                            goto .ok
+                        end
+                        t0 = mem32[msg + 12]    // axis == 0 (vertical)
+                        if t0:32 ~= 0 then
+                            goto .ok
+                        end
+                        t0 = mem32[msg + 16]    // signed 24.8 value
+                        if t0:32 == 0 then
+                            goto .ok
+                        end
+                        a3 = 1
+                        if t0:32 <s 0 then
+                            a3 = -1
+                        end
+                        a2 = mem32[msg + 8]     // time (zero-extended)
+                        t0 = abi.EV_POINTER_AXIS
+                        mem32[stack + frame.ev + abi.InputEvent.kind] = t0
+                        t0 = 0
+                        mem32[stack + frame.ev + abi.InputEvent.flags] = t0
+                        mem32[stack + frame.ev + abi.InputEvent.a] = a3
+                        mem32[stack + frame.ev + abi.InputEvent.b] = t0
+                        mem32[stack + frame.ev + abi.InputEvent.c] = t0
+                        mem32[stack + frame.ev + abi.InputEvent.d] = t0
+                        mem64[stack + frame.ev + abi.InputEvent.time_ms] = a2
+                        a0 = disp
+                        addr_stack @a1, frame.ev
+                        invoke wl_push_event
+                        goto .ok
+                    end
 
-    .kbd_mods:
-        cmp r9d, WL_KEYBOARD_EV_MODIFIERS
-        jne .kbd_rep
-        cmp r13d, 28
-        jb .ok
-        mov eax, [r12 + 12]         // depressed
-        or eax, [r12 + 16]          // latched
-        mov ecx, [r12 + 20]         // locked
-        and ecx, 2                  // CapsLock bit
-        or eax, ecx                 // eff = depressed | latched | (locked & 2)
-        mov [rbx + WlDisplay.raw_mods], eax
-        mov edx, [r12 + 24]         // group
-        mov [rbx + WlDisplay.xkb_group], edx
-        mov ecx, eax
-        and ecx, 0x0F               // Shift(0)->1, Caps(1)->2, Ctrl(2)->4, Alt(3)->8
-        test eax, 0x40              // Super/Mod4 (bit 6)
-        jz .kbd_mods_st
-        or ecx, abi.MOD_SUPER
-    .kbd_mods_st:
-        mov [rbx + WlDisplay.mods], ecx
-        jmp .ok
+                    if a5:32 == WL_POINTER_EV_ENTER then
+                        if msz:32 <u 24 then
+                            goto .ok
+                        end
+                        t0 = mem32[msg + 8]     // serial
+                        mem32[disp + WlDisplay.ptr_enter_serial] = t0
+                        t0 = mem32[msg + 16]
+                        t0:32 >>>= 8
+                        t1 = mem32[msg + 20]
+                        t1:32 >>>= 8
+                        mem32[disp + WlDisplay.ptr_x] = t0
+                        mem32[disp + WlDisplay.ptr_y] = t1
+                        a2 = abi.EV_POINTER_MOTION
+                        mem32[stack + frame.ev + abi.InputEvent.kind] = a2
+                        a2 = 0
+                        mem32[stack + frame.ev + abi.InputEvent.flags] = a2
+                        mem32[stack + frame.ev + abi.InputEvent.a] = t0
+                        mem32[stack + frame.ev + abi.InputEvent.b] = t1
+                        mem32[stack + frame.ev + abi.InputEvent.c] = a2
+                        mem32[stack + frame.ev + abi.InputEvent.d] = a2
+                        mem64[stack + frame.ev + abi.InputEvent.time_ms] = a2
+                        a0 = disp
+                        addr_stack @a1, frame.ev
+                        invoke wl_push_event
+                        goto .ok
+                    end
 
-    .kbd_rep:
-        cmp r9d, WL_KEYBOARD_EV_REPEAT_INFO
-        jne .ok
-        cmp r13d, 16
-        jb .ok
-        mov eax, [r12 + 8]          // rate
-        mov ecx, [r12 + 12]         // delay_ms
-        mov [rbx + WlDisplay.repeat_rate], eax
-        mov [rbx + WlDisplay.repeat_delay_ms], ecx
-        jmp .ok
+                    if a5:32 == WL_POINTER_EV_LEAVE then
+                        t0 = abi.EV_POINTER_MOTION
+                        mem32[stack + frame.ev + abi.InputEvent.kind] = t0
+                        t0 = 0
+                        mem32[stack + frame.ev + abi.InputEvent.flags] = t0
+                        t1 = -1
+                        mem32[stack + frame.ev + abi.InputEvent.a] = t1
+                        mem32[stack + frame.ev + abi.InputEvent.b] = t1
+                        mem32[stack + frame.ev + abi.InputEvent.c] = t0
+                        mem32[stack + frame.ev + abi.InputEvent.d] = t0
+                        mem64[stack + frame.ev + abi.InputEvent.time_ms] = t0
+                        a0 = disp
+                        addr_stack @a1, frame.ev
+                        invoke wl_push_event
+                    end
+                    goto .ok
+                end
+            end
 
-    .chk_ptr:
-        // 8. wl_pointer events: enter(0), motion(2), button(3), axis(4)
-        mov eax, [rbx + WlDisplay.ptr_id]
-        test eax, eax
-        jz .chk_buf_rel
-        cmp r8d, eax
-        jne .chk_buf_rel
+            // 9. wl_buffer.release() [opcode 0, size 8] -> clear buf_busy[i]
+            if a5:32 ~= 0 then
+                goto .ok
+            end
+            if msz:32 <u 8 then
+                goto .ok
+            end
+            a2 = 0
+            a0 = disp
+            a0 += WlDisplay.buf_id
+            while a2:32 <u WL_BUF_SLOTS do
+                t0 = mem32[a0 + a2 * 4]
+                if t0:32 == a4:32 then
+                    a1 = disp
+                    a1 += WlDisplay.buf_busy
+                    t0 = 0
+                    mem32[a1 + a2 * 4] = t0
+                    goto .ok
+                end
+                a2:32 += 1
+            end
 
-        cmp r9d, WL_POINTER_EV_MOTION
-        jne .ptr_btn
-        cmp r13d, 20
-        jb .ok
-        mov edx, [r12 + 8]          // time
-        mov eax, [r12 + 12]         // sx (24.8)
-        sar eax, 8
-        mov ecx, [r12 + 16]         // sy (24.8)
-        sar ecx, 8
-        mov [rbx + WlDisplay.ptr_x], eax
-        mov [rbx + WlDisplay.ptr_y], ecx
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_POINTER_MOTION
-        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
-        mov [rsp + frame.ev + abi.InputEvent.a], eax
-        mov [rsp + frame.ev + abi.InputEvent.b], ecx
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov [rsp + frame.ev + abi.InputEvent.time_ms], rdx
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
-
-    .ptr_btn:
-        cmp r9d, WL_POINTER_EV_BUTTON
-        jne .ptr_axis
-        cmp r13d, 24
-        jb .ok
-        mov eax, [r12 + 8]          // serial
-        mov [rbx + WlDisplay.btn_serial], eax
-        mov r10d, [r12 + 12]        // time
-        mov eax, [r12 + 16]         // Linux BTN_*
-        mov ecx, [r12 + 20]         // state (0=up, 1=down)
-        mov edx, abi.BTN_LEFT
-        cmp eax, LINUX_BTN_LEFT
-        je .ptr_btn_ok
-        mov edx, abi.BTN_MIDDLE
-        cmp eax, LINUX_BTN_MIDDLE
-        je .ptr_btn_ok
-        mov edx, abi.BTN_RIGHT
-        cmp eax, LINUX_BTN_RIGHT
-        jne .ok
-    .ptr_btn_ok:
-        mov r8d, abi.EVF_RELEASE
-        test ecx, ecx
-        jz .ptr_btn_push
-        mov r8d, abi.EVF_PRESS
-    .ptr_btn_push:
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_POINTER_BUTTON
-        mov [rsp + frame.ev + abi.InputEvent.flags], r8d
-        mov eax, [rbx + WlDisplay.ptr_x]
-        mov [rsp + frame.ev + abi.InputEvent.a], eax
-        mov eax, [rbx + WlDisplay.ptr_y]
-        mov [rsp + frame.ev + abi.InputEvent.b], eax
-        mov [rsp + frame.ev + abi.InputEvent.c], edx
-        mov eax, [rbx + WlDisplay.mods]
-        mov [rsp + frame.ev + abi.InputEvent.d], eax
-        mov [rsp + frame.ev + abi.InputEvent.time_ms], r10
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
-
-    .ptr_axis:
-        cmp r9d, WL_POINTER_EV_AXIS
-        jne .ptr_enter
-        cmp r13d, 20
-        jb .ok
-        cmp dword [r12 + 12], 0     // axis == 0 (vertical)
-        jne .ok
-        mov eax, [r12 + 16]         // signed 24.8 value
-        test eax, eax
-        jz .ok
-        mov ecx, 1
-        cmp eax, 0
-        jge .ptr_axis_push
-        mov ecx, -1
-    .ptr_axis_push:
-        mov edx, [r12 + 8]          // time
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_POINTER_AXIS
-        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
-        mov [rsp + frame.ev + abi.InputEvent.a], ecx
-        mov dword [rsp + frame.ev + abi.InputEvent.b], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov [rsp + frame.ev + abi.InputEvent.time_ms], rdx
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
-
-    .ptr_enter:
-        test r9d, r9d
-        jnz .ptr_leave
-        cmp r13d, 24
-        jb .ok
-        mov eax, [r12 + 8]          // serial
-        mov [rbx + WlDisplay.ptr_enter_serial], eax
-        mov eax, [r12 + 16]
-        sar eax, 8
-        mov ecx, [r12 + 20]
-        sar ecx, 8
-        mov [rbx + WlDisplay.ptr_x], eax
-        mov [rbx + WlDisplay.ptr_y], ecx
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_POINTER_MOTION
-        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
-        mov [rsp + frame.ev + abi.InputEvent.a], eax
-        mov [rsp + frame.ev + abi.InputEvent.b], ecx
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
-
-    .ptr_leave:
-        cmp r9d, WL_POINTER_EV_LEAVE
-        jne .ok
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_POINTER_MOTION
-        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.a], -1
-        mov dword [rsp + frame.ev + abi.InputEvent.b], -1
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        jmp .ok
-
-    .chk_buf_rel:
-        // 9. wl_buffer.release() [opcode 0, size 8] -> clear buf_busy[i]
-        test r9d, r9d
-        jnz .ok
-        cmp r13d, 8
-        jb .ok
-        xor ecx, ecx
-    .rel_lp:
-        cmp ecx, WL_BUF_SLOTS
-        jae .ok
-        cmp [rbx + WlDisplay.buf_id + rcx * 4], r8d
-        je .rel_hit
-        add ecx, 1
-        jmp .rel_lp
-    .rel_hit:
-        mov dword [rbx + WlDisplay.buf_busy + rcx * 4], 0
-
-    .ok:
-        xor eax, eax
-    .done:
+        .ok:
+            res = 0
+        .done:
+        end
+        ret
     end
-    ret
 
 wl_s_comp:      byte "wl_compositor", 0
 wl_s_shm:       byte "wl_shm", 0
@@ -1313,1338 +1473,1715 @@ wl_s_cshape:    byte "wp_cursor_shape_manager_v1", 0
 wl_s_kwin_blur: byte "org_kde_kwin_blur_manager", 0
 wl_s_hypr_sig:  byte "HYPRLAND_INSTANCE_SIGNATURE=", 0
 wl_s_memfd:     byte "rotom-shm", 0
+wl_s_env_wl:    byte "WAYLAND_DISPLAY=", 0
+wl_s_env_xdg:   byte "XDG_RUNTIME_DIR=", 0
+wl_s_def_title: byte "Rotom", 0
+wl_s_def_appid: byte "rotom", 0
 
-// Internal: wl_poll_internal(rdi=WlDisplay*, esi=timeout_ms) -> rax=0 ok / -errno
+// Internal: wl_poll_internal(arg0=WlDisplay*, arg1=timeout_ms) -> ret0=0 ok / -errno
 // When timeout_ms > 0, waits with poll(POLLIN); always drains non-blockingly with MSG_DONTWAIT|MSG_CMSG_CLOEXEC
-// and closes every received SCM_RIGHTS fd so keymap fds never leak.
+// and queues/closes received SCM_RIGHTS fds so keymap fds never leak.
+align 16
 wl_poll_internal:
-    frame save rbx, r12, r13, r14, r15, locals(pfd: abi.PollFd, iov: abi.Iovec, msg: abi.Msghdr, cbuf: u8[256], ev: abi.InputEvent), align 16
-        test rdi, rdi
-        jz .bad
-        mov rbx, rdi
-        mov eax, [rbx + WlDisplay.fd]
-        test eax, eax
-        js .bad
-        test esi, esi
-        jz .recv_lp
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let disp @ abi.s0, cmsg_len @ abi.s1, cur @ abi.s2, lim @ abi.s3, step @ abi.s4
 
-        mov [rsp + frame.pfd + abi.PollFd.fd], eax
-        mov word [rsp + frame.pfd + abi.PollFd.events], abi.POLLIN
-        mov word [rsp + frame.pfd + abi.PollFd.revents], 0
-        lea rdi, [rsp + frame.pfd]
-        mov edx, esi                // timeout_ms
-        mov esi, 1
-        call linux.sys_poll
-        test rax, rax
-        jl .poll_err
-        jz .parse
-        test word [rsp + frame.pfd + abi.PollFd.revents], abi.POLLERR | abi.POLLHUP
-        jnz .hup
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pfd: abi.PollFd, iov: abi.Iovec, msg: abi.Msghdr, cbuf: u8[256], ev: abi.InputEvent), align 16
+            if a0 == 0 then
+                goto .bad
+            end
+            disp = a0
+            t0 = mem32[disp + WlDisplay.fd]
+            if t0:32 <s 0 then
+                goto .bad
+            end
+            if a1:32 ~= 0 then
+                mem32[stack + frame.pfd + abi.PollFd.fd] = t0
+                t1 = abi.POLLIN
+                mem16[stack + frame.pfd + abi.PollFd.events] = t1
+                t1 = 0
+                mem16[stack + frame.pfd + abi.PollFd.revents] = t1
+                a2:32 = a1:32           // timeout_ms
+                addr_stack @a0, frame.pfd
+                a1 = 1
+                invoke linux.sys_poll
+                if res <s 0 then
+                    t0 = -abi.EINTR
+                    if res == t0 then
+                        goto .ok
+                    end
+                    goto .done
+                end
+                if res == 0 then
+                    goto .parse
+                end
+                t0 = mem16[stack + frame.pfd + abi.PollFd.revents]
+                t0:32 &= abi.POLLERR | abi.POLLHUP
+                if t0:32 ~= 0 then
+                    goto .hup
+                end
+            end
 
-    .recv_lp:
-        mov r13d, [rbx + WlDisplay.rx_len]
-        mov eax, WL_RX_BUF_CAP
-        sub eax, r13d
-        jz .parse
-        lea rcx, [rbx + WlDisplay.rx_buf]
-        add rcx, r13
-        mov [rsp + frame.iov + abi.Iovec.iov_base], rcx
-        mov [rsp + frame.iov + abi.Iovec.iov_len], rax
-        mov qword [rsp + frame.msg + abi.Msghdr.msg_name], 0
-        mov dword [rsp + frame.msg + abi.Msghdr.msg_namelen], 0
-        lea rax, [rsp + frame.iov]
-        mov [rsp + frame.msg + abi.Msghdr.msg_iov], rax
-        mov qword [rsp + frame.msg + abi.Msghdr.msg_iovlen], 1
-        lea rax, [rsp + frame.cbuf]
-        mov [rsp + frame.msg + abi.Msghdr.msg_control], rax
-        mov qword [rsp + frame.msg + abi.Msghdr.msg_controllen], 256
-        mov dword [rsp + frame.msg + abi.Msghdr.msg_flags], 0
+        .recv_lp:
+            cur = mem32[disp + WlDisplay.rx_len]
+            t0 = WL_RX_BUF_CAP
+            t0:32 -= cur:32
+            if t0:32 == 0 then
+                goto .parse
+            end
+            t1 = disp
+            t1 += WlDisplay.rx_buf
+            t1 += cur
+            mem64[stack + frame.iov + abi.Iovec.iov_base] = t1
+            mem64[stack + frame.iov + abi.Iovec.iov_len] = t0
+            t0 = 0
+            mem64[stack + frame.msg + abi.Msghdr.msg_name] = t0
+            mem32[stack + frame.msg + abi.Msghdr.msg_namelen] = t0
+            addr_stack @t1, frame.iov
+            mem64[stack + frame.msg + abi.Msghdr.msg_iov] = t1
+            t1 = 1
+            mem64[stack + frame.msg + abi.Msghdr.msg_iovlen] = t1
+            addr_stack @t1, frame.cbuf
+            mem64[stack + frame.msg + abi.Msghdr.msg_control] = t1
+            t1 = 256
+            mem64[stack + frame.msg + abi.Msghdr.msg_controllen] = t1
+            mem32[stack + frame.msg + abi.Msghdr.msg_flags] = t0
 
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.msg]
-        mov edx, abi.MSG_DONTWAIT | abi.MSG_CMSG_CLOEXEC
-        call linux.sys_recvmsg
-        test rax, rax
-        jg .got_bytes
-        jz .hup
-        cmp rax, -abi.EAGAIN
-        je .parse
-        cmp rax, -abi.EINTR
-        je .recv_lp
-        jmp .done
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.msg
+            movi @a2, abi.MSG_DONTWAIT | abi.MSG_CMSG_CLOEXEC
+            invoke linux.sys_recvmsg
+            if res >s 0 then
+                goto .got_bytes
+            end
+            if res == 0 then
+                goto .hup
+            end
+            t0 = -abi.EAGAIN
+            if res == t0 then
+                goto .parse
+            end
+            t0 = -abi.EINTR
+            if res == t0 then
+                goto .recv_lp
+            end
+            goto .done
 
-    .got_bytes:
-        add [rbx + WlDisplay.rx_len], eax
-        // Queue ancillary SCM_RIGHTS fds (e.g. wl_keyboard.keymap) into fd_q; close on overflow.
-        mov r14, [rsp + frame.msg + abi.Msghdr.msg_controllen]
-        cmp r14, 20
-        jb .parse
-        xor r13d, r13d              // cmsg offset
-    .cmsg_lp:
-        lea rax, [r13 + 16]
-        cmp rax, r14
-        ja .parse
-        lea rcx, [rsp + frame.cbuf]
-        add rcx, r13
-        mov r12, [rcx + abi.Cmsghdr.cmsg_len]
-        cmp r12, 16
-        jb .parse
-        lea rax, [r13 + r12]
-        cmp rax, r14
-        ja .parse
-        cmp dword [rcx + abi.Cmsghdr.cmsg_level], abi.SOL_SOCKET
-        jne .cmsg_nx
-        cmp dword [rcx + abi.Cmsghdr.cmsg_type], abi.SCM_RIGHTS
-        jne .cmsg_nx
-        mov r15d, 16                // fd byte offset inside cmsg
-    .fd_lp:
-        lea rax, [r15 + 4]
-        cmp rax, r12
-        ja .cmsg_nx
-        lea rcx, [rsp + frame.cbuf]
-        add rcx, r13
-        mov edi, [rcx + r15]
-        mov eax, [rbx + WlDisplay.fd_q_tail]
-        mov edx, eax
-        sub edx, [rbx + WlDisplay.fd_q_head]
-        cmp edx, WL_FD_Q_CAP
-        jae .fd_overflow
-        mov edx, eax
-        and edx, WL_FD_Q_MASK
-        mov [rbx + WlDisplay.fd_q + rdx * 4], edi
-        add eax, 1
-        mov [rbx + WlDisplay.fd_q_tail], eax
-        jmp .fd_next
-    .fd_overflow:
-        call linux.sys_close
-    .fd_next:
-        add r15, 4
-        jmp .fd_lp
-    .cmsg_nx:
-        add r12, 7
-        and r12, -8
-        add r13, r12
-        jmp .cmsg_lp
+        .got_bytes:
+            t0 = mem32[disp + WlDisplay.rx_len]
+            t0:32 += res:32
+            mem32[disp + WlDisplay.rx_len] = t0
+            // Queue ancillary SCM_RIGHTS fds (e.g. wl_keyboard.keymap) into fd_q; close on overflow.
+            lim = mem64[stack + frame.msg + abi.Msghdr.msg_controllen]
+            if lim <u 20 then
+                goto .parse
+            end
+            cur = 0                     // cmsg offset
+        .cmsg_lp:
+            t0 = cur
+            t0 += 16
+            if t0 >u lim then
+                goto .parse
+            end
+            addr_stack @a3, frame.cbuf
+            a3 += cur
+            cmsg_len = mem64[a3 + abi.Cmsghdr.cmsg_len]
+            if cmsg_len <u 16 then
+                goto .parse
+            end
+            t0 = cur
+            t0 += cmsg_len
+            if t0 >u lim then
+                goto .parse
+            end
+            t0 = mem32[a3 + abi.Cmsghdr.cmsg_level]
+            if t0:32 ~= abi.SOL_SOCKET then
+                goto .cmsg_nx
+            end
+            t0 = mem32[a3 + abi.Cmsghdr.cmsg_type]
+            if t0:32 ~= abi.SCM_RIGHTS then
+                goto .cmsg_nx
+            end
+            step = 16                   // fd byte offset inside cmsg
+        .fd_lp:
+            t0 = step
+            t0 += 4
+            if t0 >u cmsg_len then
+                goto .cmsg_nx
+            end
+            addr_stack @a3, frame.cbuf
+            a3 += cur
+            a0 = mem32[a3 + step]
+            t0 = mem32[disp + WlDisplay.fd_q_tail]
+            t1 = mem32[disp + WlDisplay.fd_q_head]
+            a2:32 = t0:32
+            a2:32 -= t1:32
+            if a2:32 >=u WL_FD_Q_CAP then
+                invoke linux.sys_close
+            else
+                a2:32 = t0:32
+                a2:32 &= WL_FD_Q_MASK
+                a3 = WlDisplay.fd_q
+                a3 += disp
+                mem32[a3 + a2 * 4] = a0
+                t0:32 += 1
+                mem32[disp + WlDisplay.fd_q_tail] = t0
+            end
+            step += 4
+            goto .fd_lp
+        .cmsg_nx:
+            cmsg_len += 7
+            cmsg_len &= -8
+            cur += cmsg_len
+            goto .cmsg_lp
 
-    .parse:
-        xor r13d, r13d              // cursor inside rx_buf
-        mov r14d, [rbx + WlDisplay.rx_len]
-    .msg_lp:
-        mov eax, r14d
-        sub eax, r13d
-        cmp eax, 8
-        jb .compact
-        lea rsi, [rbx + WlDisplay.rx_buf]
-        add rsi, r13
-        mov r15d, [rsi + 4]
-        shr r15d, 16                // msg_size
-        cmp r15d, 8
-        jb .hup
-        cmp r15d, eax
-        ja .compact
-        mov rdi, rbx
-        mov edx, r15d
-        call wl_dispatch_one
-        test rax, rax
-        jnz .done
-        add r13d, r15d
-        jmp .msg_lp
+        .parse:
+            cur = 0                     // cursor inside rx_buf
+            lim = mem32[disp + WlDisplay.rx_len]
+        .msg_lp:
+            t0:32 = lim:32
+            t0:32 -= cur:32
+            if t0:32 <u 8 then
+                goto .compact
+            end
+            a1 = disp
+            a1 += WlDisplay.rx_buf
+            a1 += cur
+            step = mem32[a1 + 4]
+            step:32 >>= 16              // msg_size
+            if step:32 <u 8 then
+                goto .hup
+            end
+            if step:32 >u t0:32 then
+                goto .compact
+            end
+            a0 = disp
+            a2:32 = step:32
+            invoke wl_dispatch_one
+            if res ~= 0 then
+                goto .done
+            end
+            cur:32 += step:32
+            goto .msg_lp
 
-    .compact:
-        mov eax, r14d
-        sub eax, r13d
-        mov [rbx + WlDisplay.rx_len], eax
-        test r13d, r13d
-        jz .ok
-        test eax, eax
-        jz .recv_lp
-        lea rdi, [rbx + WlDisplay.rx_buf]
-        lea rsi, [rbx + WlDisplay.rx_buf]
-        add rsi, r13
-        mov edx, eax
-        call linux.mem_copy
-        jmp .recv_lp
+        .compact:
+            t0:32 = lim:32
+            t0:32 -= cur:32
+            mem32[disp + WlDisplay.rx_len] = t0
+            if cur:32 == 0 then
+                goto .ok
+            end
+            if t0:32 == 0 then
+                goto .recv_lp
+            end
+            a0 = disp
+            a0 += WlDisplay.rx_buf
+            a1 = a0
+            a1 += cur
+            a2:32 = t0:32
+            invoke linux.mem_copy
+            goto .recv_lp
 
-    .ok:
-        xor eax, eax
-        jmp .done
-    .poll_err:
-        cmp rax, -abi.EINTR
-        je .ok
-        jmp .done
-    .hup:
-        mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_CLOSE
-        mov dword [rsp + frame.ev + abi.InputEvent.flags], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.a], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.b], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.c], 0
-        mov dword [rsp + frame.ev + abi.InputEvent.d], 0
-        mov qword [rsp + frame.ev + abi.InputEvent.time_ms], 0
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call wl_push_event
-        mov rax, -abi.EPIPE
-        jmp .done
-    .bad:
-        mov rax, -abi.EINVAL
-    .done:
+        .ok:
+            res = 0
+            goto .done
+        .hup:
+            t0 = abi.EV_CLOSE
+            mem32[stack + frame.ev + abi.InputEvent.kind] = t0
+            t0 = 0
+            mem32[stack + frame.ev + abi.InputEvent.flags] = t0
+            mem32[stack + frame.ev + abi.InputEvent.a] = t0
+            mem32[stack + frame.ev + abi.InputEvent.b] = t0
+            mem32[stack + frame.ev + abi.InputEvent.c] = t0
+            mem32[stack + frame.ev + abi.InputEvent.d] = t0
+            mem64[stack + frame.ev + abi.InputEvent.time_ms] = t0
+            a0 = disp
+            addr_stack @a1, frame.ev
+            invoke wl_push_event
+            res = -abi.EPIPE
+            goto .done
+        .bad:
+            res = -abi.EINVAL
+        .done:
+        end
+        ret
     end
-    ret
 
-// Internal: wl_recreate_shm(rdi=WlDisplay*, esi=new_w, edx=new_h) -> rax=0 ok / -errno
+// Internal: wl_recreate_shm(arg0=WlDisplay*, arg1=new_w, arg2=new_h) -> ret0=0 ok / -errno
 // Destroys old triple-buffered SHM pool/buffers and allocates a new ARGB8888 3-slot pool.
+align 16
 wl_recreate_shm:
-    frame save rbx, r12, r13, r14, r15, locals(tx: u32[32]), align 16
-        test rdi, rdi
-        jz .bad
-        test esi, esi
-        jz .bad
-        test edx, edx
-        jz .bad
-        cmp esi, 8192
-        ja .bad
-        cmp edx, 8192
-        ja .bad
-        mov rbx, rdi
-        mov r14d, esi               // new_w
-        mov r15d, edx               // new_h
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let disp @ abi.s0, shm_sz @ abi.s1, pool_id @ abi.s2, new_w @ abi.s3, new_h @ abi.s4
 
-        // Destroy old wl_buffer[0..2] + wl_shm_pool if active
-        cmp dword [rbx + WlDisplay.pool_id], 0
-        je .unmap_old
-        mov eax, [rbx + WlDisplay.buf_id + 0]
-        mov [rsp + frame.tx + 0], eax
-        mov dword [rsp + frame.tx + 4], (8 << 16) | WL_BUFFER_REQ_DESTROY
-        mov eax, [rbx + WlDisplay.buf_id + 4]
-        mov [rsp + frame.tx + 8], eax
-        mov dword [rsp + frame.tx + 12], (8 << 16) | WL_BUFFER_REQ_DESTROY
-        mov eax, [rbx + WlDisplay.buf_id + 8]
-        mov [rsp + frame.tx + 16], eax
-        mov dword [rsp + frame.tx + 20], (8 << 16) | WL_BUFFER_REQ_DESTROY
-        mov eax, [rbx + WlDisplay.pool_id]
-        mov [rsp + frame.tx + 24], eax
-        mov dword [rsp + frame.tx + 28], (8 << 16) | WL_SHM_POOL_REQ_DESTROY
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 32
-        mov ecx, -1
-        call wl_send_raw
-        mov dword [rbx + WlDisplay.pool_id], 0
-        mov dword [rbx + WlDisplay.buf_id + 0], 0
-        mov dword [rbx + WlDisplay.buf_id + 4], 0
-        mov dword [rbx + WlDisplay.buf_id + 8], 0
-        mov dword [rbx + WlDisplay.buf_busy + 0], 0
-        mov dword [rbx + WlDisplay.buf_busy + 4], 0
-        mov dword [rbx + WlDisplay.buf_busy + 8], 0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tx: u32[32]), align 16
+            if a0 == 0 then
+                goto .bad
+            end
+            if a1:32 == 0 then
+                goto .bad
+            end
+            if a2:32 == 0 then
+                goto .bad
+            end
+            t0 = 8192
+            if a1:32 >u t0:32 then
+                goto .bad
+            end
+            if a2:32 >u t0:32 then
+                goto .bad
+            end
+            disp = a0
+            new_w:32 = a1:32
+            new_h:32 = a2:32
 
-    .unmap_old:
-        mov rdi, [rbx + WlDisplay.shm_ptr]
-        test rdi, rdi
-        jz .close_old_fd
-        mov rsi, [rbx + WlDisplay.shm_size]
-        call linux.sys_munmap
-        mov qword [rbx + WlDisplay.shm_ptr], 0
-        mov qword [rbx + WlDisplay.shm_size], 0
-    .close_old_fd:
-        mov edi, [rbx + WlDisplay.shm_fd]
-        cmp edi, 0
-        jl .alloc_new
-        call linux.sys_close
-        mov dword [rbx + WlDisplay.shm_fd], -1
+            // Destroy old wl_buffer[0..2] + wl_shm_pool if active
+            t0 = mem32[disp + WlDisplay.pool_id]
+            if t0:32 ~= 0 then
+                movi @t1, (8 << 16) | WL_BUFFER_REQ_DESTROY
+                t0 = mem32[disp + WlDisplay.buf_id + 0]
+                mem32[stack + frame.tx + 0] = t0
+                mem32[stack + frame.tx + 4] = t1
+                t0 = mem32[disp + WlDisplay.buf_id + 4]
+                mem32[stack + frame.tx + 8] = t0
+                mem32[stack + frame.tx + 12] = t1
+                t0 = mem32[disp + WlDisplay.buf_id + 8]
+                mem32[stack + frame.tx + 16] = t0
+                mem32[stack + frame.tx + 20] = t1
+                t0 = mem32[disp + WlDisplay.pool_id]
+                mem32[stack + frame.tx + 24] = t0
+                movi @t1, (8 << 16) | WL_SHM_POOL_REQ_DESTROY
+                mem32[stack + frame.tx + 28] = t1
+                a0 = mem32[disp + WlDisplay.fd]
+                addr_stack @a1, frame.tx
+                a2 = 32
+                a3 = -1
+                invoke wl_send_raw
+                t0 = 0
+                mem32[disp + WlDisplay.pool_id] = t0
+                mem32[disp + WlDisplay.buf_id + 0] = t0
+                mem32[disp + WlDisplay.buf_id + 4] = t0
+                mem32[disp + WlDisplay.buf_id + 8] = t0
+                mem32[disp + WlDisplay.buf_busy + 0] = t0
+                mem32[disp + WlDisplay.buf_busy + 4] = t0
+                mem32[disp + WlDisplay.buf_busy + 8] = t0
+            end
 
-    .alloc_new:
-        mov [rbx + WlDisplay.width], r14d
-        mov [rbx + WlDisplay.height], r15d
-        mov dword [rbx + WlDisplay.last_slot], 2
+            // Unmap old SHM pool
+            a0 = mem64[disp + WlDisplay.shm_ptr]
+            if a0 ~= 0 then
+                a1 = mem64[disp + WlDisplay.shm_size]
+                invoke linux.sys_munmap
+                t0 = 0
+                mem64[disp + WlDisplay.shm_ptr] = t0
+                mem64[disp + WlDisplay.shm_size] = t0
+            end
 
-        mov eax, r14d
-        mul r15                     // rdx:rax = w * h
-        shl rax, 2                  // frame_bytes = w * h * 4
-        mov [rbx + WlDisplay.frame_bytes], rax
-        lea r12, [rax + rax * 2]    // shm_size = 3 * frame_bytes
-        mov [rbx + WlDisplay.shm_size], r12
+            // Close old SHM fd
+            a0 = mem32[disp + WlDisplay.shm_fd]
+            if a0:32 >=s 0 then
+                invoke linux.sys_close
+                t0 = -1
+                mem32[disp + WlDisplay.shm_fd] = t0
+            end
 
-        lea rdi, [rel wl_s_memfd]
-        mov esi, abi.MFD_CLOEXEC
-        call linux.sys_memfd_create
-        test rax, rax
-        jl .done
-        mov [rbx + WlDisplay.shm_fd], eax
+            // Allocate new triple-buffered SHM pool
+            mem32[disp + WlDisplay.width] = new_w
+            mem32[disp + WlDisplay.height] = new_h
+            t0 = 2
+            mem32[disp + WlDisplay.last_slot] = t0
 
-        mov edi, eax
-        mov rsi, r12
-        call linux.sys_ftruncate
-        test rax, rax
-        jl .done
+            t0:32 = new_w:32
+            t0 *= new_h
+            t0 <<= 2                    // frame_bytes = w * h * 4
+            mem64[disp + WlDisplay.frame_bytes] = t0
+            shm_sz = t0
+            shm_sz += t0
+            shm_sz += t0                // shm_size = 3 * frame_bytes
+            mem64[disp + WlDisplay.shm_size] = shm_sz
 
-        xor edi, edi
-        mov rsi, r12
-        mov edx, abi.PROT_READ | abi.PROT_WRITE
-        mov ecx, abi.MAP_SHARED
-        mov r8d, [rbx + WlDisplay.shm_fd]
-        xor r9d, r9d
-        call linux.sys_mmap
-        cmp rax, -4095
-        jae .nomem
-        mov [rbx + WlDisplay.shm_ptr], rax
+            addr.near @a0, wl_s_memfd
+            a1 = abi.MFD_CLOEXEC
+            invoke linux.sys_memfd_create
+            if res <s 0 then
+                goto .done
+            end
+            mem32[disp + WlDisplay.shm_fd] = res
 
-        // Allocate strictly monotonic IDs: pool_id, buf_id[0..2]
-        mov r13d, [rbx + WlDisplay.next_id]
-        mov [rbx + WlDisplay.pool_id], r13d
-        lea eax, [r13d + 1]
-        mov [rbx + WlDisplay.buf_id + 0], eax
-        lea eax, [r13d + 2]
-        mov [rbx + WlDisplay.buf_id + 4], eax
-        lea eax, [r13d + 3]
-        mov [rbx + WlDisplay.buf_id + 8], eax
-        add dword [rbx + WlDisplay.next_id], 4
-        mov dword [rbx + WlDisplay.buf_busy + 0], 0
-        mov dword [rbx + WlDisplay.buf_busy + 4], 0
-        mov dword [rbx + WlDisplay.buf_busy + 8], 0
+            a0:32 = res:32
+            a1 = shm_sz
+            invoke linux.sys_ftruncate
+            if res <s 0 then
+                goto .done
+            end
 
-        // wl_shm.create_pool(pool_id, shm_fd via SCM_RIGHTS, shm_size)
-        mov dword [rsp + frame.tx + 0], WL_ID_SHM
-        mov dword [rsp + frame.tx + 4], (16 << 16) | WL_SHM_REQ_CREATE_POOL
-        mov [rsp + frame.tx + 8], r13d
-        mov [rsp + frame.tx + 12], r12d
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 16
-        mov ecx, [rbx + WlDisplay.shm_fd]
-        call wl_send_raw
-        test rax, rax
-        jnz .done
+            a0 = 0
+            a1 = shm_sz
+            a2 = abi.PROT_READ | abi.PROT_WRITE
+            a3 = abi.MAP_SHARED
+            a4 = mem32[disp + WlDisplay.shm_fd]
+            a5 = 0
+            invoke linux.sys_mmap
+            t0 = -4095
+            if res >=u t0 then
+                res = -abi.ENOMEM
+                goto .done
+            end
+            mem64[disp + WlDisplay.shm_ptr] = res
 
-        // Create 3 ARGB8888 wl_buffer objects at offsets 0, frame_bytes, 2*frame_bytes (96B)
-        mov r12d, r14d
-        shl r12d, 2                 // stride = w * 4
-        mov r8, [rbx + WlDisplay.frame_bytes]
-        lea r9, [r8 + r8]           // 2 * frame_bytes
+            // Allocate strictly monotonic IDs: pool_id, buf_id[0..2]
+            pool_id = mem32[disp + WlDisplay.next_id]
+            mem32[disp + WlDisplay.pool_id] = pool_id
+            t0:32 = pool_id:32
+            t0:32 += 1
+            mem32[disp + WlDisplay.buf_id + 0] = t0
+            t0:32 += 1
+            mem32[disp + WlDisplay.buf_id + 4] = t0
+            t0:32 += 1
+            mem32[disp + WlDisplay.buf_id + 8] = t0
+            t0:32 += 1
+            mem32[disp + WlDisplay.next_id] = t0
+            t0 = 0
+            mem32[disp + WlDisplay.buf_busy + 0] = t0
+            mem32[disp + WlDisplay.buf_busy + 4] = t0
+            mem32[disp + WlDisplay.buf_busy + 8] = t0
 
-        // Slot 0 (offset 0)
-        mov [rsp + frame.tx + 0], r13d
-        mov dword [rsp + frame.tx + 4], (32 << 16) | WL_SHM_POOL_REQ_CREATE_BUF
-        mov eax, [rbx + WlDisplay.buf_id + 0]
-        mov [rsp + frame.tx + 8], eax
-        mov dword [rsp + frame.tx + 12], 0
-        mov [rsp + frame.tx + 16], r14d
-        mov [rsp + frame.tx + 20], r15d
-        mov [rsp + frame.tx + 24], r12d
-        mov dword [rsp + frame.tx + 28], WL_SHM_FORMAT_ARGB8888
+            // wl_shm.create_pool(pool_id, shm_fd via SCM_RIGHTS, shm_size)
+            t0 = WL_ID_SHM
+            mem32[stack + frame.tx + 0] = t0
+            movi @t0, (16 << 16) | WL_SHM_REQ_CREATE_POOL
+            mem32[stack + frame.tx + 4] = t0
+            mem32[stack + frame.tx + 8] = pool_id
+            mem32[stack + frame.tx + 12] = shm_sz
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a2 = 16
+            a3 = mem32[disp + WlDisplay.shm_fd]
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .done
+            end
 
-        // Slot 1 (offset frame_bytes)
-        mov [rsp + frame.tx + 32], r13d
-        mov dword [rsp + frame.tx + 36], (32 << 16) | WL_SHM_POOL_REQ_CREATE_BUF
-        mov eax, [rbx + WlDisplay.buf_id + 4]
-        mov [rsp + frame.tx + 40], eax
-        mov [rsp + frame.tx + 44], r8d
-        mov [rsp + frame.tx + 48], r14d
-        mov [rsp + frame.tx + 52], r15d
-        mov [rsp + frame.tx + 56], r12d
-        mov dword [rsp + frame.tx + 60], WL_SHM_FORMAT_ARGB8888
+            // Create 3 ARGB8888 wl_buffer objects at offsets 0, frame_bytes, 2*frame_bytes (96B)
+            shm_sz:32 = new_w:32
+            shm_sz:32 <<= 2             // stride = w * 4
+            a4 = mem64[disp + WlDisplay.frame_bytes]
+            a5 = a4
+            a5 += a4                    // 2 * frame_bytes
+            movi @t1, (32 << 16) | WL_SHM_POOL_REQ_CREATE_BUF
 
-        // Slot 2 (offset 2 * frame_bytes)
-        mov [rsp + frame.tx + 64], r13d
-        mov dword [rsp + frame.tx + 68], (32 << 16) | WL_SHM_POOL_REQ_CREATE_BUF
-        mov eax, [rbx + WlDisplay.buf_id + 8]
-        mov [rsp + frame.tx + 72], eax
-        mov [rsp + frame.tx + 76], r9d
-        mov [rsp + frame.tx + 80], r14d
-        mov [rsp + frame.tx + 84], r15d
-        mov [rsp + frame.tx + 88], r12d
-        mov dword [rsp + frame.tx + 92], WL_SHM_FORMAT_ARGB8888
+            // Slot 0 (offset 0)
+            mem32[stack + frame.tx + 0] = pool_id
+            mem32[stack + frame.tx + 4] = t1
+            t0 = mem32[disp + WlDisplay.buf_id + 0]
+            mem32[stack + frame.tx + 8] = t0
+            t0 = 0
+            mem32[stack + frame.tx + 12] = t0
+            mem32[stack + frame.tx + 16] = new_w
+            mem32[stack + frame.tx + 20] = new_h
+            mem32[stack + frame.tx + 24] = shm_sz
+            mem32[stack + frame.tx + 28] = t0   // WL_SHM_FORMAT_ARGB8888 == 0
 
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 96
-        mov ecx, -1
-        call wl_send_raw
-        jmp .done
+            // Slot 1 (offset frame_bytes)
+            mem32[stack + frame.tx + 32] = pool_id
+            mem32[stack + frame.tx + 36] = t1
+            t0 = mem32[disp + WlDisplay.buf_id + 4]
+            mem32[stack + frame.tx + 40] = t0
+            mem32[stack + frame.tx + 44] = a4
+            mem32[stack + frame.tx + 48] = new_w
+            mem32[stack + frame.tx + 52] = new_h
+            mem32[stack + frame.tx + 56] = shm_sz
+            t0 = WL_SHM_FORMAT_ARGB8888
+            mem32[stack + frame.tx + 60] = t0
 
-    .nomem:
-        mov rax, -abi.ENOMEM
-        jmp .done
-    .bad:
-        mov rax, -abi.EINVAL
-    .done:
+            // Slot 2 (offset 2 * frame_bytes)
+            mem32[stack + frame.tx + 64] = pool_id
+            mem32[stack + frame.tx + 68] = t1
+            t0 = mem32[disp + WlDisplay.buf_id + 8]
+            mem32[stack + frame.tx + 72] = t0
+            mem32[stack + frame.tx + 76] = a5
+            mem32[stack + frame.tx + 80] = new_w
+            mem32[stack + frame.tx + 84] = new_h
+            mem32[stack + frame.tx + 88] = shm_sz
+            t0 = WL_SHM_FORMAT_ARGB8888
+            mem32[stack + frame.tx + 92] = t0
+
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a2 = 96
+            a3 = -1
+            invoke wl_send_raw
+            goto .done
+
+        .bad:
+            res = -abi.EINVAL
+        .done:
+        end
+        ret
     end
-    ret
 
 // ============================================================================
 // Public API
 // ============================================================================
 
-// wl_open(rdi=WlDisplay*, rsi=envp, rdx=abi.DisplayOpts*) -> rax=0 ok / -errno
+// wl_open(arg0=WlDisplay*, arg1=envp, arg2=abi.DisplayOpts*) -> ret0=0 ok / -errno
+align 16
 wl_open:
-    frame save rbx, r12, r13, r14, r15, locals(sa: abi.SockAddrUn, tx: u8[256], title_p: u64, appid_p: u64, bg_alpha: u32, backend_mode: u32), align 16
-        test rdi, rdi
-        jz .bad
-        test rsi, rsi
-        jz .bad
-        test rdx, rdx
-        jz .bad
-        mov rbx, rdi                // WlDisplay*
-        mov r13, rsi                // envp
-        mov eax, [rdx + abi.DisplayOpts.backend_mode]
-        mov [rsp + frame.backend_mode], eax
-        mov r14d, [rdx + abi.DisplayOpts.width]
-        test r14d, r14d
-        jnz .w_ok
-        mov r14d, abi.DEFAULT_WIN_W
-    .w_ok:
-        mov r15d, [rdx + abi.DisplayOpts.height]
-        test r15d, r15d
-        jnz .h_ok
-        mov r15d, abi.DEFAULT_WIN_H
-    .h_ok:
-        mov eax, [rdx + abi.DisplayOpts.bg_alpha]
-        mov [rsp + frame.bg_alpha], eax
-        mov rax, [rdx + abi.DisplayOpts.title_cstr]
-        mov [rsp + frame.title_p], rax
-        mov rax, [rdx + abi.DisplayOpts.app_id_cstr]
-        mov [rsp + frame.appid_p], rax
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let disp @ abi.s0, tmp_s @ abi.s1, env_p @ abi.s2, win_w @ abi.s3, win_h @ abi.s4
 
-        // Zero WlDisplay and initialize defaults
-        mov rdi, rbx
-        mov esi, WlDisplay.SIZE
-        call linux.mem_zero
-        mov [rbx + WlDisplay.width], r14d
-        mov [rbx + WlDisplay.height], r15d
-        mov dword [rbx + WlDisplay.repeat_rate], 35
-        mov dword [rbx + WlDisplay.repeat_delay_ms], 300
-        mov dword [rbx + WlDisplay.fd], -1
-        mov dword [rbx + WlDisplay.shm_fd], -1
-        mov dword [rbx + WlDisplay.next_id], WL_ID_FIRST_DYN
-        mov dword [rbx + WlDisplay.last_slot], 2
-        mov dword [rbx + WlDisplay.last_opaque], 0xffffffff
-        mov eax, abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
-        test dword [rsp + frame.backend_mode], abi.DISP_OPT_SSD
-        jz .init_win_state
-        mov eax, abi.WIN_STATE_FOCUSED
-    .init_win_state:
-        mov [rbx + WlDisplay.win_state], eax
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(title_p: u64, appid_p: u64, bg_alpha: u32, backend_mode: u32, tx: u8[256], sa: abi.SockAddrUn), align 16
+            if a0 == 0 then
+                goto .bad
+            end
+            if a1 == 0 then
+                goto .bad
+            end
+            if a2 == 0 then
+                goto .bad
+            end
+            disp = a0
+            env_p = a1                  // envp
+            t0 = mem32[a2 + abi.DisplayOpts.backend_mode]
+            mem32[stack + frame.backend_mode] = t0
+            win_w = mem32[a2 + abi.DisplayOpts.width]
+            if win_w:32 == 0 then
+                win_w = abi.DEFAULT_WIN_W
+            end
+            win_h = mem32[a2 + abi.DisplayOpts.height]
+            if win_h:32 == 0 then
+                win_h = abi.DEFAULT_WIN_H
+            end
+            t0 = mem32[a2 + abi.DisplayOpts.bg_alpha]
+            mem32[stack + frame.bg_alpha] = t0
+            t0 = mem64[a2 + abi.DisplayOpts.title_cstr]
+            mem64[stack + frame.title_p] = t0
+            t0 = mem64[a2 + abi.DisplayOpts.app_id_cstr]
+            mem64[stack + frame.appid_p] = t0
 
-        // Detect Hyprland compositor for native backdrop blur
-        mov rdi, r13
-        lea rsi, [rel wl_s_hypr_sig]
-        call linux.env_lookup
-        test rax, rax
-        jz .chk_wl_env
-        cmp byte [rax], 0
-        je .chk_wl_env
-        mov dword [rbx + WlDisplay.has_blur], 1
-    .chk_wl_env:
+            // Zero WlDisplay and initialize defaults
+            a0 = disp
+            a1 = WlDisplay.SIZE
+            invoke linux.mem_zero
+            mem32[disp + WlDisplay.width] = win_w
+            mem32[disp + WlDisplay.height] = win_h
+            t0 = 35
+            mem32[disp + WlDisplay.repeat_rate] = t0
+            t0 = 300
+            mem32[disp + WlDisplay.repeat_delay_ms] = t0
+            t0 = -1
+            mem32[disp + WlDisplay.fd] = t0
+            mem32[disp + WlDisplay.shm_fd] = t0
+            t0 = WL_ID_FIRST_DYN
+            mem32[disp + WlDisplay.next_id] = t0
+            t0 = 2
+            mem32[disp + WlDisplay.last_slot] = t0
+            movi @t0, 0xFFFFFFFF
+            mem32[disp + WlDisplay.last_opaque] = t0
+            t0 = abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
+            t1 = mem32[stack + frame.backend_mode]
+            t1:32 &= abi.DISP_OPT_SSD
+            if t1:32 ~= 0 then
+                t0 = abi.WIN_STATE_FOCUSED
+            end
+            mem32[disp + WlDisplay.win_state] = t0
 
-        // 1. Socket discovery: WAYLAND_DISPLAY (+ XDG_RUNTIME_DIR if relative)
-        mov rdi, r13
-        lea rsi, [rel .s_env_wl]
-        call linux.env_lookup
-        test rax, rax
-        jz .no_env
-        cmp byte [rax], 0
-        je .no_env
-        mov r12, rax                // WAYLAND_DISPLAY
+            // Detect Hyprland compositor for native backdrop blur
+            a0 = env_p
+            addr.near @a1, wl_s_hypr_sig
+            invoke linux.env_lookup
+            if res ~= 0 then
+                t0 = mem8[res]
+                if t0:32 ~= 0 then
+                    t0 = 1
+                    mem32[disp + WlDisplay.has_blur] = t0
+                end
+            end
 
-        xor eax, eax
-        cmp byte [r12], '/'
-        je .have_xdg
-        mov rdi, r13
-        lea rsi, [rel .s_env_xdg]
-        call linux.env_lookup
-        test rax, rax
-        jz .no_env
-        cmp byte [rax], 0
-        je .no_env
-    .have_xdg:
-        mov r13, rax                // XDG_RUNTIME_DIR (or 0 if absolute)
+            // 1. Socket discovery: WAYLAND_DISPLAY (+ XDG_RUNTIME_DIR if relative)
+            a0 = env_p
+            addr.near @a1, wl_s_env_wl
+            invoke linux.env_lookup
+            if res == 0 then
+                goto .no_env
+            end
+            t0 = mem8[res]
+            if t0:32 == 0 then
+                goto .no_env
+            end
+            tmp_s = res                 // WAYLAND_DISPLAY
 
-        lea rdi, [rsp + frame.sa]
-        mov esi, abi.SockAddrUn.SIZE
-        call linux.mem_zero
-        mov word [rsp + frame.sa + abi.SockAddrUn.sun_family], abi.AF_UNIX
-        lea r8, [rsp + frame.sa + abi.SockAddrUn.sun_path]
-        xor r9d, r9d
+            t1 = 0
+            if t0:32 ~= '/' then
+                a0 = env_p
+                addr.near @a1, wl_s_env_xdg
+                invoke linux.env_lookup
+                if res == 0 then
+                    goto .no_env
+                end
+                t0 = mem8[res]
+                if t0:32 == 0 then
+                    goto .no_env
+                end
+                t1 = res
+            end
+            env_p = t1                  // XDG_RUNTIME_DIR (or 0 if absolute)
 
-        test r13, r13
-        jz .cp_disp
-    .cp_xdg:
-        mov cl, [r13]
-        test cl, cl
-        jz .add_slash
-        cmp r9d, 100
-        jae .no_env
-        mov [r8 + r9], cl
-        add r13, 1
-        add r9d, 1
-        jmp .cp_xdg
-    .add_slash:
-        mov byte [r8 + r9], '/'
-        add r9d, 1
-    .cp_disp:
-        mov cl, [r12]
-        test cl, cl
-        jz .path_done
-        cmp r9d, 107
-        jae .no_env
-        mov [r8 + r9], cl
-        add r12, 1
-        add r9d, 1
-        jmp .cp_disp
-    .path_done:
-        mov byte [r8 + r9], 0
+            addr_stack @a0, frame.sa
+            a1 = abi.SockAddrUn.SIZE
+            invoke linux.mem_zero
+            t0 = abi.AF_UNIX
+            mem16[stack + frame.sa + abi.SockAddrUn.sun_family] = t0
+            addr_stack @a4, frame.sa + abi.SockAddrUn.sun_path
+            a5 = 0
 
-        // 2. socket(AF_UNIX, SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC, 0) + connect()
-        mov r12d, r9d               // save path_len across syscall
-        mov edi, abi.AF_UNIX
-        mov esi, abi.SOCK_STREAM | abi.SOCK_NONBLOCK | abi.SOCK_CLOEXEC
-        xor edx, edx
-        call linux.sys_socket
-        cmp rax, 0
-        jl .done
-        mov [rbx + WlDisplay.fd], eax
+            if env_p ~= 0 then
+                while a5:32 <u 100 do
+                    t0 = mem8[env_p]
+                    if t0:32 == 0 then
+                        break
+                    end
+                    mem8[a4 + a5] = t0
+                    env_p += 1
+                    a5:32 += 1
+                end
+                t0 = mem8[env_p]
+                if t0:32 ~= 0 then
+                    goto .no_env
+                end
+                t0 = '/'
+                mem8[a4 + a5] = t0
+                a5:32 += 1
+            end
+            while a5:32 <u 107 do
+                t0 = mem8[tmp_s]
+                if t0:32 == 0 then
+                    break
+                end
+                mem8[a4 + a5] = t0
+                tmp_s += 1
+                a5:32 += 1
+            end
+            t0 = mem8[tmp_s]
+            if t0:32 ~= 0 then
+                goto .no_env
+            end
+            t0 = 0
+            mem8[a4 + a5] = t0
 
-        mov edi, eax
-        lea rsi, [rsp + frame.sa]
-        lea edx, [r12d + 3]         // sun_family(2) + path_len + NUL
-        call linux.sys_connect
-        cmp rax, 0
-        jl .fail_close
+            // 2. socket(AF_UNIX, SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC, 0) + connect()
+            tmp_s:32 = a5:32            // save path_len across syscall
+            a0 = abi.AF_UNIX
+            movi @a1, abi.SOCK_STREAM | abi.SOCK_NONBLOCK | abi.SOCK_CLOEXEC
+            a2 = 0
+            invoke linux.sys_socket
+            if res <s 0 then
+                goto .done
+            end
+            mem32[disp + WlDisplay.fd] = res
 
-        // 3. wl_display.get_registry(2) + wl_display.sync(3)
-        mov dword [rsp + frame.tx + 0],  WL_ID_DISPLAY
-        mov dword [rsp + frame.tx + 4],  (12 << 16) | WL_DISPLAY_REQ_GET_REGISTRY
-        mov dword [rsp + frame.tx + 8],  WL_ID_REGISTRY
-        mov dword [rsp + frame.tx + 12], WL_ID_DISPLAY
-        mov dword [rsp + frame.tx + 16], (12 << 16) | WL_DISPLAY_REQ_SYNC
-        mov dword [rsp + frame.tx + 20], WL_ID_SYNC_CB
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 24
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+            a0:32 = res:32
+            addr_stack @a1, frame.sa
+            a2:32 = tmp_s:32
+            a2:32 += 3                  // sun_family(2) + path_len + NUL
+            invoke linux.sys_connect
+            if res <s 0 then
+                goto .fail_close
+            end
 
-        // Wait for initial registry sync (WL_F_SYNC_DONE)
-        mov r12d, 40
-    .wait_reg:
-        test dword [rbx + WlDisplay.flags], WL_F_SYNC_DONE
-        jnz .reg_ready
-        mov rdi, rbx
-        mov esi, 50
-        call wl_poll_internal
-        test rax, rax
-        jnz .fail_close
-        sub r12d, 1
-        jnz .wait_reg
-        mov rax, -abi.EIO
-        jmp .fail_close
+            // 3. wl_display.get_registry(2) + wl_display.sync(3)
+            t0 = WL_ID_DISPLAY
+            mem32[stack + frame.tx + 0] = t0
+            movi @t1, (12 << 16) | WL_DISPLAY_REQ_GET_REGISTRY
+            mem32[stack + frame.tx + 4] = t1
+            t1 = WL_ID_REGISTRY
+            mem32[stack + frame.tx + 8] = t1
+            mem32[stack + frame.tx + 12] = t0
+            movi @t1, (12 << 16) | WL_DISPLAY_REQ_SYNC
+            mem32[stack + frame.tx + 16] = t1
+            t1 = WL_ID_SYNC_CB
+            mem32[stack + frame.tx + 20] = t1
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a2 = 24
+            a3 = -1
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .fail_close
+            end
 
-    .reg_ready:
-        mov eax, [rbx + WlDisplay.flags]
-        and eax, WL_F_HAS_COMP | WL_F_HAS_SHM | WL_F_HAS_XDG
-        cmp eax, WL_F_HAS_COMP | WL_F_HAS_SHM | WL_F_HAS_XDG
-        jne .no_env_close
+            // Wait for initial registry sync (WL_F_SYNC_DONE)
+            tmp_s = 40
+        .wait_reg:
+            t0 = mem32[disp + WlDisplay.flags]
+            t0:32 &= WL_F_SYNC_DONE
+            if t0:32 ~= 0 then
+                goto .reg_ready
+            end
+            a0 = disp
+            a1 = 50
+            invoke wl_poll_internal
+            if res ~= 0 then
+                goto .fail_close
+            end
+            tmp_s:32 -= 1
+            if tmp_s:32 ~= 0 then
+                goto .wait_reg
+            end
+            res = -abi.EIO
+            goto .fail_close
 
-        // 4. Bind wl_compositor (4), wl_shm (5), xdg_wm_base (6)
-        mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
-        mov dword [rsp + frame.tx + 4], (40 << 16) | WL_REGISTRY_REQ_BIND
-        mov eax, [rbx + WlDisplay.comp_name]
-        mov [rsp + frame.tx + 8], eax
-        lea rdi, [rsp + frame.tx + 12]
-        lea rsi, [rel wl_s_comp]
-        call wl_append_str          // 20B (12..31)
-        mov eax, [rbx + WlDisplay.comp_ver]
-        mov [rsp + frame.tx + 32], eax
-        mov dword [rsp + frame.tx + 36], WL_ID_COMPOSITOR
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 40
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+        .reg_ready:
+            t0 = mem32[disp + WlDisplay.flags]
+            t0:32 &= WL_F_HAS_COMP | WL_F_HAS_SHM | WL_F_HAS_XDG
+            if t0:32 ~= WL_F_HAS_COMP | WL_F_HAS_SHM | WL_F_HAS_XDG then
+                goto .no_env_close
+            end
 
-        mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
-        mov dword [rsp + frame.tx + 4], (32 << 16) | WL_REGISTRY_REQ_BIND
-        mov eax, [rbx + WlDisplay.shm_name]
-        mov [rsp + frame.tx + 8], eax
-        lea rdi, [rsp + frame.tx + 12]
-        lea rsi, [rel wl_s_shm]
-        call wl_append_str          // 12B (12..23)
-        mov dword [rsp + frame.tx + 24], 1
-        mov dword [rsp + frame.tx + 28], WL_ID_SHM
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 32
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+            // 4. Bind wl_compositor (4), wl_shm (5), xdg_wm_base (6)
+            t0 = WL_ID_REGISTRY
+            mem32[stack + frame.tx + 0] = t0
+            movi @t0, (40 << 16) | WL_REGISTRY_REQ_BIND
+            mem32[stack + frame.tx + 4] = t0
+            t0 = mem32[disp + WlDisplay.comp_name]
+            mem32[stack + frame.tx + 8] = t0
+            addr_stack @a0, frame.tx + 12
+            addr.near @a1, wl_s_comp
+            invoke wl_append_str        // 20B (12..31)
+            t0 = mem32[disp + WlDisplay.comp_ver]
+            mem32[stack + frame.tx + 32] = t0
+            t0 = WL_ID_COMPOSITOR
+            mem32[stack + frame.tx + 36] = t0
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a2 = 40
+            a3 = -1
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .fail_close
+            end
 
-        mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
-        mov dword [rsp + frame.tx + 4], (36 << 16) | WL_REGISTRY_REQ_BIND
-        mov eax, [rbx + WlDisplay.xdg_name]
-        mov [rsp + frame.tx + 8], eax
-        lea rdi, [rsp + frame.tx + 12]
-        lea rsi, [rel wl_s_xdg]
-        call wl_append_str          // 16B (12..27)
-        mov eax, [rbx + WlDisplay.xdg_ver]
-        mov [rsp + frame.tx + 28], eax
-        mov dword [rsp + frame.tx + 32], WL_ID_XDG_WM
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 36
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+            t0 = WL_ID_REGISTRY
+            mem32[stack + frame.tx + 0] = t0
+            movi @t0, (32 << 16) | WL_REGISTRY_REQ_BIND
+            mem32[stack + frame.tx + 4] = t0
+            t0 = mem32[disp + WlDisplay.shm_name]
+            mem32[stack + frame.tx + 8] = t0
+            addr_stack @a0, frame.tx + 12
+            addr.near @a1, wl_s_shm
+            invoke wl_append_str        // 12B (12..23)
+            t0 = 1
+            mem32[stack + frame.tx + 24] = t0
+            t0 = WL_ID_SHM
+            mem32[stack + frame.tx + 28] = t0
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a2 = 32
+            a3 = -1
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .fail_close
+            end
 
-        // 5. Create wl_surface(7) -> xdg_surface(8) -> xdg_toplevel(9)
-        mov dword [rsp + frame.tx + 0],  WL_ID_COMPOSITOR
-        mov dword [rsp + frame.tx + 4],  (12 << 16) | WL_COMPOSITOR_REQ_CREATE_SURFACE
-        mov dword [rsp + frame.tx + 8],  WL_ID_SURFACE
+            t0 = WL_ID_REGISTRY
+            mem32[stack + frame.tx + 0] = t0
+            movi @t0, (36 << 16) | WL_REGISTRY_REQ_BIND
+            mem32[stack + frame.tx + 4] = t0
+            t0 = mem32[disp + WlDisplay.xdg_name]
+            mem32[stack + frame.tx + 8] = t0
+            addr_stack @a0, frame.tx + 12
+            addr.near @a1, wl_s_xdg
+            invoke wl_append_str        // 16B (12..27)
+            t0 = mem32[disp + WlDisplay.xdg_ver]
+            mem32[stack + frame.tx + 28] = t0
+            t0 = WL_ID_XDG_WM
+            mem32[stack + frame.tx + 32] = t0
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a2 = 36
+            a3 = -1
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .fail_close
+            end
 
-        mov dword [rsp + frame.tx + 12], WL_ID_XDG_WM
-        mov dword [rsp + frame.tx + 16], (16 << 16) | XDG_WM_BASE_REQ_GET_XDG_SURFACE
-        mov dword [rsp + frame.tx + 20], WL_ID_XDG_SURF
-        mov dword [rsp + frame.tx + 24], WL_ID_SURFACE
+            // 5. Create wl_surface(7) -> xdg_surface(8) -> xdg_toplevel(9)
+            t0 = WL_ID_COMPOSITOR
+            mem32[stack + frame.tx + 0] = t0
+            movi @t0, (12 << 16) | WL_COMPOSITOR_REQ_CREATE_SURFACE
+            mem32[stack + frame.tx + 4] = t0
+            t0 = WL_ID_SURFACE
+            mem32[stack + frame.tx + 8] = t0
 
-        mov dword [rsp + frame.tx + 28], WL_ID_XDG_SURF
-        mov dword [rsp + frame.tx + 32], (12 << 16) | XDG_SURFACE_REQ_GET_TOPLEVEL
-        mov dword [rsp + frame.tx + 36], WL_ID_TOPLEVEL
+            t1 = WL_ID_XDG_WM
+            mem32[stack + frame.tx + 12] = t1
+            movi @t1, (16 << 16) | XDG_WM_BASE_REQ_GET_XDG_SURFACE
+            mem32[stack + frame.tx + 16] = t1
+            t1 = WL_ID_XDG_SURF
+            mem32[stack + frame.tx + 20] = t1
+            mem32[stack + frame.tx + 24] = t0
 
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 40
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+            mem32[stack + frame.tx + 28] = t1
+            movi @t0, (12 << 16) | XDG_SURFACE_REQ_GET_TOPLEVEL
+            mem32[stack + frame.tx + 32] = t0
+            t0 = WL_ID_TOPLEVEL
+            mem32[stack + frame.tx + 36] = t0
 
-        // 6. Optional zxdg_decoration_manager_v1 -> CLIENT_SIDE (1) by default, SERVER_SIDE (2) if DISP_OPT_SSD
-        test dword [rbx + WlDisplay.flags], WL_F_HAS_DECOR
-        jz .bind_cshape
-        mov r12d, [rbx + WlDisplay.next_id]
-        add dword [rbx + WlDisplay.next_id], 1
-        mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
-        mov dword [rsp + frame.tx + 4], (52 << 16) | WL_REGISTRY_REQ_BIND
-        mov eax, [rbx + WlDisplay.decor_name]
-        mov [rsp + frame.tx + 8], eax
-        lea rdi, [rsp + frame.tx + 12]
-        lea rsi, [rel wl_s_decor]
-        call wl_append_str          // 32B (12..43)
-        mov dword [rsp + frame.tx + 44], 1
-        mov [rsp + frame.tx + 48], r12d
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 52
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a2 = 40
+            a3 = -1
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .fail_close
+            end
 
-        mov eax, [rbx + WlDisplay.next_id]
-        add dword [rbx + WlDisplay.next_id], 1
-        mov [rsp + frame.tx + 0], r12d
-        mov dword [rsp + frame.tx + 4], (16 << 16) | ZXDG_DECOR_MGR_REQ_GET_TOPLEVEL
-        mov [rsp + frame.tx + 8], eax
-        mov dword [rsp + frame.tx + 12], WL_ID_TOPLEVEL
-        mov [rsp + frame.tx + 16], eax
-        mov dword [rsp + frame.tx + 20], (12 << 16) | ZXDG_TOPLEVEL_DECOR_REQ_SET_MODE
-        mov ecx, ZXDG_TOPLEVEL_DECOR_MODE_CLIENT
-        test dword [rbx + WlDisplay.win_state], abi.WIN_STATE_CSD
-        jnz .decor_mode_ok
-        mov ecx, ZXDG_TOPLEVEL_DECOR_MODE_SERVER
-    .decor_mode_ok:
-        mov [rsp + frame.tx + 24], ecx
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 28
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+            // 6. Optional zxdg_decoration_manager_v1 -> CLIENT_SIDE (1) by default, SERVER_SIDE (2) if DISP_OPT_SSD
+            t0 = mem32[disp + WlDisplay.flags]
+            t0:32 &= WL_F_HAS_DECOR
+            if t0:32 ~= 0 then
+                tmp_s = mem32[disp + WlDisplay.next_id]
+                t0:32 = tmp_s:32
+                t0:32 += 1
+                mem32[disp + WlDisplay.next_id] = t0
+                t0 = WL_ID_REGISTRY
+                mem32[stack + frame.tx + 0] = t0
+                movi @t0, (52 << 16) | WL_REGISTRY_REQ_BIND
+                mem32[stack + frame.tx + 4] = t0
+                t0 = mem32[disp + WlDisplay.decor_name]
+                mem32[stack + frame.tx + 8] = t0
+                addr_stack @a0, frame.tx + 12
+                addr.near @a1, wl_s_decor
+                invoke wl_append_str    // 32B (12..43)
+                t0 = 1
+                mem32[stack + frame.tx + 44] = t0
+                mem32[stack + frame.tx + 48] = tmp_s
+                a0 = mem32[disp + WlDisplay.fd]
+                addr_stack @a1, frame.tx
+                a2 = 52
+                a3 = -1
+                invoke wl_send_raw
+                if res ~= 0 then
+                    goto .fail_close
+                end
 
-    .bind_cshape:
-        // 6b. Optional wp_cursor_shape_manager_v1 bind (version 1)
-        mov eax, [rbx + WlDisplay.cshape_mgr_name]
-        test eax, eax
-        jz .bind_blur
-        mov r12d, [rbx + WlDisplay.next_id]
-        mov [rbx + WlDisplay.cshape_mgr_id], r12d
-        add dword [rbx + WlDisplay.next_id], 1
-        mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
-        mov dword [rsp + frame.tx + 4], (52 << 16) | WL_REGISTRY_REQ_BIND
-        mov [rsp + frame.tx + 8], eax
-        lea rdi, [rsp + frame.tx + 12]
-        lea rsi, [rel wl_s_cshape]
-        call wl_append_str          // 32B (12..43)
-        mov dword [rsp + frame.tx + 44], 1
-        mov [rsp + frame.tx + 48], r12d
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 52
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+                t0 = mem32[disp + WlDisplay.next_id]
+                t1:32 = t0:32
+                t1:32 += 1
+                mem32[disp + WlDisplay.next_id] = t1
+                mem32[stack + frame.tx + 0] = tmp_s
+                movi @t1, (16 << 16) | ZXDG_DECOR_MGR_REQ_GET_TOPLEVEL
+                mem32[stack + frame.tx + 4] = t1
+                mem32[stack + frame.tx + 8] = t0
+                t1 = WL_ID_TOPLEVEL
+                mem32[stack + frame.tx + 12] = t1
+                mem32[stack + frame.tx + 16] = t0
+                movi @t1, (12 << 16) | ZXDG_TOPLEVEL_DECOR_REQ_SET_MODE
+                mem32[stack + frame.tx + 20] = t1
+                t0 = ZXDG_TOPLEVEL_DECOR_MODE_CLIENT
+                t1 = mem32[disp + WlDisplay.win_state]
+                t1:32 &= abi.WIN_STATE_CSD
+                if t1:32 == 0 then
+                    t0 = ZXDG_TOPLEVEL_DECOR_MODE_SERVER
+                end
+                mem32[stack + frame.tx + 24] = t0
+                a0 = mem32[disp + WlDisplay.fd]
+                addr_stack @a1, frame.tx
+                a2 = 28
+                a3 = -1
+                invoke wl_send_raw
+                if res ~= 0 then
+                    goto .fail_close
+                end
+            end
 
-    .bind_blur:
-        // 6c. Optional org_kde_kwin_blur_manager bind (version 1) + create + set_region(0) + commit
-        mov eax, [rbx + WlDisplay.blur_mgr_name]
-        test eax, eax
-        jz .bind_seat
-        mov r12d, [rbx + WlDisplay.next_id]
-        mov [rbx + WlDisplay.blur_mgr_id], r12d
-        add dword [rbx + WlDisplay.next_id], 1
-        mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
-        mov dword [rsp + frame.tx + 4], (52 << 16) | WL_REGISTRY_REQ_BIND
-        mov [rsp + frame.tx + 8], eax
-        lea rdi, [rsp + frame.tx + 12]
-        lea rsi, [rel wl_s_kwin_blur]
-        call wl_append_str          // 32B (12..43)
-        mov dword [rsp + frame.tx + 44], 1
-        mov [rsp + frame.tx + 48], r12d
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 52
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+            // 6b. Optional wp_cursor_shape_manager_v1 bind (version 1)
+            t0 = mem32[disp + WlDisplay.cshape_mgr_name]
+            if t0:32 ~= 0 then
+                tmp_s = mem32[disp + WlDisplay.next_id]
+                mem32[disp + WlDisplay.cshape_mgr_id] = tmp_s
+                t1:32 = tmp_s:32
+                t1:32 += 1
+                mem32[disp + WlDisplay.next_id] = t1
+                t1 = WL_ID_REGISTRY
+                mem32[stack + frame.tx + 0] = t1
+                movi @t1, (52 << 16) | WL_REGISTRY_REQ_BIND
+                mem32[stack + frame.tx + 4] = t1
+                mem32[stack + frame.tx + 8] = t0
+                addr_stack @a0, frame.tx + 12
+                addr.near @a1, wl_s_cshape
+                invoke wl_append_str    // 32B (12..43)
+                t0 = 1
+                mem32[stack + frame.tx + 44] = t0
+                mem32[stack + frame.tx + 48] = tmp_s
+                a0 = mem32[disp + WlDisplay.fd]
+                addr_stack @a1, frame.tx
+                a2 = 52
+                a3 = -1
+                invoke wl_send_raw
+                if res ~= 0 then
+                    goto .fail_close
+                end
+            end
 
-        mov eax, [rbx + WlDisplay.next_id]
-        mov [rbx + WlDisplay.blur_id], eax
-        add dword [rbx + WlDisplay.next_id], 1
-        mov [rsp + frame.tx + 0], r12d
-        mov dword [rsp + frame.tx + 4], (16 << 16) | KWIN_BLUR_MGR_REQ_CREATE
-        mov [rsp + frame.tx + 8], eax
-        mov dword [rsp + frame.tx + 12], WL_ID_SURFACE
-        mov [rsp + frame.tx + 16], eax
-        mov dword [rsp + frame.tx + 20], (12 << 16) | KWIN_BLUR_REQ_SET_REGION
-        mov dword [rsp + frame.tx + 24], 0
-        mov [rsp + frame.tx + 28], eax
-        mov dword [rsp + frame.tx + 32], (8 << 16) | KWIN_BLUR_REQ_COMMIT
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 36
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
-        mov dword [rbx + WlDisplay.has_blur], 1
+            // 6c. Optional org_kde_kwin_blur_manager bind (version 1) + create + set_region(0) + commit
+            t0 = mem32[disp + WlDisplay.blur_mgr_name]
+            if t0:32 ~= 0 then
+                tmp_s = mem32[disp + WlDisplay.next_id]
+                mem32[disp + WlDisplay.blur_mgr_id] = tmp_s
+                t1:32 = tmp_s:32
+                t1:32 += 1
+                mem32[disp + WlDisplay.next_id] = t1
+                t1 = WL_ID_REGISTRY
+                mem32[stack + frame.tx + 0] = t1
+                movi @t1, (52 << 16) | WL_REGISTRY_REQ_BIND
+                mem32[stack + frame.tx + 4] = t1
+                mem32[stack + frame.tx + 8] = t0
+                addr_stack @a0, frame.tx + 12
+                addr.near @a1, wl_s_kwin_blur
+                invoke wl_append_str    // 32B (12..43)
+                t0 = 1
+                mem32[stack + frame.tx + 44] = t0
+                mem32[stack + frame.tx + 48] = tmp_s
+                a0 = mem32[disp + WlDisplay.fd]
+                addr_stack @a1, frame.tx
+                a2 = 52
+                a3 = -1
+                invoke wl_send_raw
+                if res ~= 0 then
+                    goto .fail_close
+                end
 
-    .bind_seat:
-        // 7. Optional wl_seat bind (version min(seat_ver, 5))
-        test dword [rbx + WlDisplay.flags], WL_F_HAS_SEAT
-        jz .set_meta
-        mov eax, [rbx + WlDisplay.next_id]
-        mov [rbx + WlDisplay.seat_id], eax
-        add dword [rbx + WlDisplay.next_id], 1
-        mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
-        mov dword [rsp + frame.tx + 4], (32 << 16) | WL_REGISTRY_REQ_BIND
-        mov ecx, [rbx + WlDisplay.seat_name]
-        mov [rsp + frame.tx + 8], ecx
-        lea rdi, [rsp + frame.tx + 12]
-        lea rsi, [rel wl_s_seat]
-        call wl_append_str          // 12B (12..23)
-        mov ecx, [rbx + WlDisplay.seat_ver]
-        mov [rsp + frame.tx + 24], ecx
-        mov eax, [rbx + WlDisplay.seat_id]
-        mov [rsp + frame.tx + 28], eax
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 32
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+                t0 = mem32[disp + WlDisplay.next_id]
+                mem32[disp + WlDisplay.blur_id] = t0
+                t1:32 = t0:32
+                t1:32 += 1
+                mem32[disp + WlDisplay.next_id] = t1
+                mem32[stack + frame.tx + 0] = tmp_s
+                movi @t1, (16 << 16) | KWIN_BLUR_MGR_REQ_CREATE
+                mem32[stack + frame.tx + 4] = t1
+                mem32[stack + frame.tx + 8] = t0
+                t1 = WL_ID_SURFACE
+                mem32[stack + frame.tx + 12] = t1
+                mem32[stack + frame.tx + 16] = t0
+                movi @t1, (12 << 16) | KWIN_BLUR_REQ_SET_REGION
+                mem32[stack + frame.tx + 20] = t1
+                t1 = 0
+                mem32[stack + frame.tx + 24] = t1
+                mem32[stack + frame.tx + 28] = t0
+                movi @t1, (8 << 16) | KWIN_BLUR_REQ_COMMIT
+                mem32[stack + frame.tx + 32] = t1
+                a0 = mem32[disp + WlDisplay.fd]
+                addr_stack @a1, frame.tx
+                a2 = 36
+                a3 = -1
+                invoke wl_send_raw
+                if res ~= 0 then
+                    goto .fail_close
+                end
+                t0 = 1
+                mem32[disp + WlDisplay.has_blur] = t0
+            end
 
-    .set_meta:
-        // 8. Title, app_id, min_size, null opaque region (if translucent), initial empty commit
-        mov rsi, [rsp + frame.title_p]
-        test rsi, rsi
-        jnz .have_title
-        lea rsi, [rel .s_def_title]
-    .have_title:
-        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
-        lea rdi, [rsp + frame.tx + 8]
-        call wl_append_str
-        lea edx, [eax + 8]
-        mov ecx, edx
-        shl ecx, 16
-        or ecx, XDG_TOPLEVEL_REQ_SET_TITLE
-        mov [rsp + frame.tx + 4], ecx
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
+            // 7. Optional wl_seat bind (version min(seat_ver, 5))
+            t0 = mem32[disp + WlDisplay.flags]
+            t0:32 &= WL_F_HAS_SEAT
+            if t0:32 ~= 0 then
+                t0 = mem32[disp + WlDisplay.next_id]
+                mem32[disp + WlDisplay.seat_id] = t0
+                t1:32 = t0:32
+                t1:32 += 1
+                mem32[disp + WlDisplay.next_id] = t1
+                t0 = WL_ID_REGISTRY
+                mem32[stack + frame.tx + 0] = t0
+                movi @t0, (32 << 16) | WL_REGISTRY_REQ_BIND
+                mem32[stack + frame.tx + 4] = t0
+                t0 = mem32[disp + WlDisplay.seat_name]
+                mem32[stack + frame.tx + 8] = t0
+                addr_stack @a0, frame.tx + 12
+                addr.near @a1, wl_s_seat
+                invoke wl_append_str    // 12B (12..23)
+                t0 = mem32[disp + WlDisplay.seat_ver]
+                mem32[stack + frame.tx + 24] = t0
+                t0 = mem32[disp + WlDisplay.seat_id]
+                mem32[stack + frame.tx + 28] = t0
+                a0 = mem32[disp + WlDisplay.fd]
+                addr_stack @a1, frame.tx
+                a2 = 32
+                a3 = -1
+                invoke wl_send_raw
+                if res ~= 0 then
+                    goto .fail_close
+                end
+            end
 
-        mov rsi, [rsp + frame.appid_p]
-        test rsi, rsi
-        jnz .have_appid
-        lea rsi, [rel .s_def_appid]
-    .have_appid:
-        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
-        lea rdi, [rsp + frame.tx + 8]
-        call wl_append_str
-        lea edx, [eax + 8]
-        mov ecx, edx
-        shl ecx, 16
-        or ecx, XDG_TOPLEVEL_REQ_SET_APP_ID
-        mov [rsp + frame.tx + 4], ecx
+            // 8. Title, app_id, min_size, null opaque region (if translucent), initial empty commit
+            a1 = mem64[stack + frame.title_p]
+            if a1 == 0 then
+                addr.near @a1, wl_s_def_title
+            end
+            t0 = WL_ID_TOPLEVEL
+            mem32[stack + frame.tx + 0] = t0
+            addr_stack @a0, frame.tx + 8
+            invoke wl_append_str
+            a2:32 = res:32
+            a2:32 += 8
+            t0:32 = a2:32
+            t0:32 <<= 16
+            t0:32 |= XDG_TOPLEVEL_REQ_SET_TITLE
+            mem32[stack + frame.tx + 4] = t0
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a3 = -1
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .fail_close
+            end
 
-        // Append set_min_size(256, 256) (16B) + set_opaque_region(0) (12B) + commit (8B)
-        mov dword [rsp + frame.tx + rdx + 0], WL_ID_TOPLEVEL
-        mov dword [rsp + frame.tx + rdx + 4], (16 << 16) | XDG_TOPLEVEL_REQ_SET_MIN_SIZE
-        mov dword [rsp + frame.tx + rdx + 8], 256
-        mov dword [rsp + frame.tx + rdx + 12], 256
-        mov dword [rsp + frame.tx + rdx + 16], WL_ID_SURFACE
-        mov dword [rsp + frame.tx + rdx + 20], (12 << 16) | WL_SURFACE_REQ_SET_OPAQUE_REGION
-        mov dword [rsp + frame.tx + rdx + 24], 0
-        mov dword [rsp + frame.tx + rdx + 28], WL_ID_SURFACE
-        mov dword [rsp + frame.tx + rdx + 32], (8 << 16) | WL_SURFACE_REQ_COMMIT
-        add edx, 36
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
-        mov dword [rbx + WlDisplay.last_opaque], 0
+            a1 = mem64[stack + frame.appid_p]
+            if a1 == 0 then
+                addr.near @a1, wl_s_def_appid
+            end
+            t0 = WL_ID_TOPLEVEL
+            mem32[stack + frame.tx + 0] = t0
+            addr_stack @a0, frame.tx + 8
+            invoke wl_append_str
+            a2:32 = res:32
+            a2:32 += 8
+            t0:32 = a2:32
+            t0:32 <<= 16
+            t0:32 |= XDG_TOPLEVEL_REQ_SET_APP_ID
+            mem32[stack + frame.tx + 4] = t0
 
-        // 9. Wait for initial xdg_surface.configure (WL_F_CONFIGURED)
-        mov r12d, 40
-    .wait_cfg:
-        test dword [rbx + WlDisplay.flags], WL_F_CONFIGURED
-        jnz .cfg_ready
-        mov rdi, rbx
-        mov esi, 50
-        call wl_poll_internal
-        test rax, rax
-        jnz .fail_close
-        sub r12d, 1
-        jnz .wait_cfg
-        mov rax, -abi.EIO
-        jmp .fail_close
+            // Append set_min_size(256, 256) (16B) + set_opaque_region(0) (12B) + commit (8B)
+            addr_stack @a4, frame.tx
+            a4 += a2
+            t0 = WL_ID_TOPLEVEL
+            mem32[a4 + 0] = t0
+            movi @t0, (16 << 16) | XDG_TOPLEVEL_REQ_SET_MIN_SIZE
+            mem32[a4 + 4] = t0
+            t0 = 256
+            mem32[a4 + 8] = t0
+            mem32[a4 + 12] = t0
+            t0 = WL_ID_SURFACE
+            mem32[a4 + 16] = t0
+            movi @t1, (12 << 16) | WL_SURFACE_REQ_SET_OPAQUE_REGION
+            mem32[a4 + 20] = t1
+            t1 = 0
+            mem32[a4 + 24] = t1
+            mem32[a4 + 28] = t0
+            movi @t1, (8 << 16) | WL_SURFACE_REQ_COMMIT
+            mem32[a4 + 32] = t1
+            a2:32 += 36
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a3 = -1
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .fail_close
+            end
+            t0 = 0
+            mem32[disp + WlDisplay.last_opaque] = t0
 
-    .cfg_ready:
-        // Adopt initial configured dimensions if nonzero
-        mov eax, [rbx + WlDisplay.pending_w]
-        mov ecx, [rbx + WlDisplay.pending_h]
-        test eax, eax
-        jz .ack_init
-        test ecx, ecx
-        jz .ack_init
-        cmp eax, 8192
-        ja .ack_init
-        cmp ecx, 8192
-        ja .ack_init
-        mov r14d, eax
-        mov r15d, ecx
-    .ack_init:
-        mov [rbx + WlDisplay.width], r14d
-        mov [rbx + WlDisplay.height], r15d
+            // 9. Wait for initial xdg_surface.configure (WL_F_CONFIGURED)
+            tmp_s = 40
+        .wait_cfg:
+            t0 = mem32[disp + WlDisplay.flags]
+            t0:32 &= WL_F_CONFIGURED
+            if t0:32 ~= 0 then
+                goto .cfg_ready
+            end
+            a0 = disp
+            a1 = 50
+            invoke wl_poll_internal
+            if res ~= 0 then
+                goto .fail_close
+            end
+            tmp_s:32 -= 1
+            if tmp_s:32 ~= 0 then
+                goto .wait_cfg
+            end
+            res = -abi.EIO
+            goto .fail_close
 
-        // Ack initial configure + set_window_geometry(0, 0, w, h)
-        mov dword [rsp + frame.tx + 0], WL_ID_XDG_SURF
-        mov dword [rsp + frame.tx + 4], (12 << 16) | XDG_SURFACE_REQ_ACK_CONFIGURE
-        mov eax, [rbx + WlDisplay.pending_serial]
-        mov [rsp + frame.tx + 8], eax
-        mov dword [rsp + frame.tx + 12], WL_ID_XDG_SURF
-        mov dword [rsp + frame.tx + 16], (24 << 16) | XDG_SURFACE_REQ_SET_WINDOW_GEOMETRY
-        mov dword [rsp + frame.tx + 20], 0
-        mov dword [rsp + frame.tx + 24], 0
-        mov [rsp + frame.tx + 28], r14d
-        mov [rsp + frame.tx + 32], r15d
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 36
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
-        mov dword [rbx + WlDisplay.cfg_pending], 0
+        .cfg_ready:
+            // Adopt initial configured dimensions if nonzero and <= 8192
+            t0 = mem32[disp + WlDisplay.pending_w]
+            t1 = mem32[disp + WlDisplay.pending_h]
+            if t0:32 ~= 0 then
+                if t1:32 ~= 0 then
+                    a2 = 8192
+                    if t0:32 <=u a2:32 then
+                        if t1:32 <=u a2:32 then
+                            win_w:32 = t0:32
+                            win_h:32 = t1:32
+                        end
+                    end
+                end
+            end
+            mem32[disp + WlDisplay.width] = win_w
+            mem32[disp + WlDisplay.height] = win_h
 
-        // 10. Allocate triple-buffered ARGB8888 SHM pool at (r14d, r15d)
-        mov rdi, rbx
-        mov esi, r14d
-        mov edx, r15d
-        call wl_recreate_shm
-        test rax, rax
-        jnz .fail_close
+            // Ack initial configure + set_window_geometry(0, 0, w, h)
+            t0 = WL_ID_XDG_SURF
+            mem32[stack + frame.tx + 0] = t0
+            movi @t1, (12 << 16) | XDG_SURFACE_REQ_ACK_CONFIGURE
+            mem32[stack + frame.tx + 4] = t1
+            t1 = mem32[disp + WlDisplay.pending_serial]
+            mem32[stack + frame.tx + 8] = t1
+            mem32[stack + frame.tx + 12] = t0
+            movi @t1, (24 << 16) | XDG_SURFACE_REQ_SET_WINDOW_GEOMETRY
+            mem32[stack + frame.tx + 16] = t1
+            t1 = 0
+            mem32[stack + frame.tx + 20] = t1
+            mem32[stack + frame.tx + 24] = t1
+            mem32[stack + frame.tx + 28] = win_w
+            mem32[stack + frame.tx + 32] = win_h
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a2 = 36
+            a3 = -1
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .fail_close
+            end
+            t0 = 0
+            mem32[disp + WlDisplay.cfg_pending] = t0
 
-        or dword [rbx + WlDisplay.flags], WL_F_OPEN_DONE
-        xor eax, eax
-        jmp .done
+            // 10. Allocate triple-buffered ARGB8888 SHM pool at (win_w, win_h)
+            a0 = disp
+            a1:32 = win_w:32
+            a2:32 = win_h:32
+            invoke wl_recreate_shm
+            if res ~= 0 then
+                goto .fail_close
+            end
 
-    .no_env_close:
-        mov rax, -abi.ENOENT
-    .fail_close:
-        mov r12, rax
-        mov rdi, rbx
-        call wl_close
-        mov rax, r12
-        jmp .done
-    .no_env:
-        mov rax, -abi.ENOENT
-        jmp .done
-    .bad:
-        mov rax, -abi.EINVAL
-    .done:
+            t0 = mem32[disp + WlDisplay.flags]
+            t0:32 |= WL_F_OPEN_DONE
+            mem32[disp + WlDisplay.flags] = t0
+            res = 0
+            goto .done
+
+        .no_env_close:
+            res = -abi.ENOENT
+        .fail_close:
+            tmp_s = res
+            a0 = disp
+            invoke wl_close
+            res = tmp_s
+            goto .done
+        .no_env:
+            res = -abi.ENOENT
+            goto .done
+        .bad:
+            res = -abi.EINVAL
+        .done:
+        end
+        ret
     end
-    ret
 
-.s_env_wl:    byte "WAYLAND_DISPLAY=", 0
-.s_env_xdg:   byte "XDG_RUNTIME_DIR=", 0
-.s_def_title: byte "Rotom", 0
-.s_def_appid: byte "rotom", 0
-
-// wl_fd(rdi=WlDisplay*) -> eax=i32 socket fd (or -1)
+// wl_fd(arg0=WlDisplay*) -> ret0=i32 socket fd (or -1)
+align 16
 wl_fd:
-    test rdi, rdi
-    jz .neg
-    mov eax, [rdi + WlDisplay.fd]
-    ret
-.neg:
-    mov eax, -1
-    ret
+    do
+        let disp @ abi.arg0, res @ abi.ret0
+        if disp == 0 then
+            res = -1
+            ret
+        end
+        res = smem32[disp + WlDisplay.fd]
+        ret
+    end
 
-// wl_pump(rdi=WlDisplay*) -> rax=0 ok / -errno
+// wl_pump(arg0=WlDisplay*) -> ret0=0 ok / -errno
+align 16
 wl_pump:
-    xor esi, esi
-    jmp wl_poll_internal
+    do
+        let timeout @ abi.arg1
+        timeout = 0
+        tail_invoke wl_poll_internal
+    end
 
-// wl_next_event(rdi=WlDisplay*, rsi=abi.InputEvent* out) -> eax=1 if event popped, else 0
+// wl_next_event(arg0=WlDisplay*, arg1=abi.InputEvent* out) -> ret0=1 if event popped, else 0
+align 16
 wl_next_event:
-    test rdi, rdi
-    jz .empty
-    test rsi, rsi
-    jz .empty
-    mov eax, [rdi + WlDisplay.ev_head]
-    cmp eax, [rdi + WlDisplay.ev_tail]
-    je .empty
-    mov edx, eax
-    and edx, WL_EV_RING_MASK
-    shl edx, 5                      // slot * 32
-    lea rcx, [rdi + WlDisplay.ev_ring]
-    add rcx, rdx
-    mov rdx, [rcx + 0]
-    mov [rsi + 0], rdx
-    mov rdx, [rcx + 8]
-    mov [rsi + 8], rdx
-    mov rdx, [rcx + 16]
-    mov [rsi + 16], rdx
-    mov rdx, [rcx + 24]
-    mov [rsi + 24], rdx
-    add eax, 1
-    mov [rdi + WlDisplay.ev_head], eax
-    mov eax, 1
-    ret
-.empty:
-    xor eax, eax
-    ret
+    do
+        let disp @ abi.arg0, out @ abi.arg1
+        let head @ abi.arg2, ptr @ abi.arg3
+        let res @ abi.ret0
 
-// wl_present(rdi=WlDisplay*, rsi=abi.Surface*, rdx=abi.Rect* dmg_or_null, ecx=is_opaque_u32) -> rax=0 ok / -errno
+        if disp == 0 then
+            res = 0
+            ret
+        end
+        if out == 0 then
+            res = 0
+            ret
+        end
+        head = mem32[disp + WlDisplay.ev_head]
+        ptr = mem32[disp + WlDisplay.ev_tail]
+        if head:32 == ptr:32 then
+            res = 0
+            ret
+        end
+        ptr:32 = head:32
+        ptr:32 &= WL_EV_RING_MASK
+        ptr:32 <<= 5                    // slot * 32
+        ptr += disp
+        ptr += WlDisplay.ev_ring
+
+        head:32 += 1
+        mem32[disp + WlDisplay.ev_head] = head
+
+        // Reuse head as qword copy scratch
+        head = mem64[ptr + 0]
+        mem64[out + 0] = head
+        head = mem64[ptr + 8]
+        mem64[out + 8] = head
+        head = mem64[ptr + 16]
+        mem64[out + 16] = head
+        head = mem64[ptr + 24]
+        mem64[out + 24] = head
+
+        res = 1
+        ret
+    end
+
+// wl_present(arg0=WlDisplay*, arg1=abi.Surface*, arg2=abi.Rect* dmg_or_null, arg3=is_opaque_u32) -> ret0=0 ok / -errno
+align 16
 wl_present:
-    frame save rbx, r12, r13, r14, r15, locals(tx: u32[40]), align 16
-        test rdi, rdi
-        jz .bad
-        test rsi, rsi
-        jz .bad
-        mov rbx, rdi                // WlDisplay*
-        mov r12, rsi                // abi.Surface*
-        mov r13, rdx                // abi.Rect* dmg_or_null
-        xor r14d, r14d
-        test ecx, ecx
-        setne r14b                  // is_opaque normalized to 0 or 1
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let disp @ abi.s0, surf @ abi.s1, dmg @ abi.s2, is_op @ abi.s3, slot @ abi.s4
 
-        cmp dword [rbx + WlDisplay.fd], 0
-        jl .bad
-        cmp qword [r12 + abi.Surface.pixels], 0
-        je .bad
-        mov eax, [r12 + abi.Surface.width]
-        mov ecx, [r12 + abi.Surface.height]
-        test eax, eax
-        jz .bad
-        test ecx, ecx
-        jz .bad
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tx: u32[40]), align 16
+            if a0 == 0 then
+                goto .bad
+            end
+            if a1 == 0 then
+                goto .bad
+            end
+            disp = a0
+            surf = a1
+            dmg = a2
+            is_op = 0
+            if a3:32 ~= 0 then
+                is_op = 1
+            end
 
-        // 1. Ack deferred xdg_surface.configure + set_window_geometry if pending
-        cmp dword [rbx + WlDisplay.cfg_pending], 0
-        je .chk_resize
-        mov dword [rsp + frame.tx + 0], WL_ID_XDG_SURF
-        mov dword [rsp + frame.tx + 4], (12 << 16) | XDG_SURFACE_REQ_ACK_CONFIGURE
-        mov edx, [rbx + WlDisplay.pending_serial]
-        mov [rsp + frame.tx + 8], edx
-        mov dword [rsp + frame.tx + 12], WL_ID_XDG_SURF
-        mov dword [rsp + frame.tx + 16], (24 << 16) | XDG_SURFACE_REQ_SET_WINDOW_GEOMETRY
-        mov dword [rsp + frame.tx + 20], 0
-        mov dword [rsp + frame.tx + 24], 0
-        mov [rsp + frame.tx + 28], eax
-        mov [rsp + frame.tx + 32], ecx
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 36
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .done
-        mov dword [rbx + WlDisplay.cfg_pending], 0
+            t0 = mem32[disp + WlDisplay.fd]
+            if t0:32 <s 0 then
+                goto .bad
+            end
+            t0 = mem64[surf + abi.Surface.pixels]
+            if t0 == 0 then
+                goto .bad
+            end
+            t0 = mem32[surf + abi.Surface.width]
+            t1 = mem32[surf + abi.Surface.height]
+            if t0:32 == 0 then
+                goto .bad
+            end
+            if t1:32 == 0 then
+                goto .bad
+            end
 
-    .chk_resize:
-        // 2. Recreate triple-buffered SHM pool if surface dimensions changed
-        mov eax, [r12 + abi.Surface.width]
-        mov ecx, [r12 + abi.Surface.height]
-        cmp qword [rbx + WlDisplay.shm_ptr], 0
-        je .do_recreate
-        cmp eax, [rbx + WlDisplay.width]
-        jne .do_recreate
-        cmp ecx, [rbx + WlDisplay.height]
-        je .pick_slot
-    .do_recreate:
-        mov rdi, rbx
-        mov esi, eax
-        mov edx, ecx
-        call wl_recreate_shm
-        test rax, rax
-        jnz .done
-        mov dword [rbx + WlDisplay.last_opaque], 0xffffffff
+            // 1. Ack deferred xdg_surface.configure + set_window_geometry if pending
+            a2 = mem32[disp + WlDisplay.cfg_pending]
+            if a2:32 ~= 0 then
+                a3 = WL_ID_XDG_SURF
+                mem32[stack + frame.tx + 0] = a3
+                movi @a4, (12 << 16) | XDG_SURFACE_REQ_ACK_CONFIGURE
+                mem32[stack + frame.tx + 4] = a4
+                a4 = mem32[disp + WlDisplay.pending_serial]
+                mem32[stack + frame.tx + 8] = a4
+                mem32[stack + frame.tx + 12] = a3
+                movi @a4, (24 << 16) | XDG_SURFACE_REQ_SET_WINDOW_GEOMETRY
+                mem32[stack + frame.tx + 16] = a4
+                a4 = 0
+                mem32[stack + frame.tx + 20] = a4
+                mem32[stack + frame.tx + 24] = a4
+                mem32[stack + frame.tx + 28] = t0
+                mem32[stack + frame.tx + 32] = t1
+                a0 = mem32[disp + WlDisplay.fd]
+                addr_stack @a1, frame.tx
+                a2 = 36
+                a3 = -1
+                invoke wl_send_raw
+                if res ~= 0 then
+                    goto .done
+                end
+                t0 = 0
+                mem32[disp + WlDisplay.cfg_pending] = t0
+            end
 
-    .pick_slot:
-        // 3. Pick first slot i in 0..2 with buf_busy[i] == 0 (fallback (last_slot + 1) % 3)
-        xor r15d, r15d
-    .slot_lp:
-        cmp r15d, WL_BUF_SLOTS
-        jae .slot_fallback
-        cmp dword [rbx + WlDisplay.buf_busy + r15 * 4], 0
-        je .slot_found
-        add r15d, 1
-        jmp .slot_lp
-    .slot_fallback:
-        mov r15d, [rbx + WlDisplay.last_slot]
-        add r15d, 1
-        cmp r15d, WL_BUF_SLOTS
-        jb .slot_found
-        xor r15d, r15d
-    .slot_found:
+            // 2. Recreate triple-buffered SHM pool if surface dimensions changed
+            t0 = mem32[surf + abi.Surface.width]
+            t1 = mem32[surf + abi.Surface.height]
+            a2 = mem64[disp + WlDisplay.shm_ptr]
+            if a2 == 0 then
+                goto .do_recreate
+            end
+            a2 = mem32[disp + WlDisplay.width]
+            if t0:32 ~= a2:32 then
+                goto .do_recreate
+            end
+            a2 = mem32[disp + WlDisplay.height]
+            if t1:32 == a2:32 then
+                goto .pick_slot
+            end
+        .do_recreate:
+            a0 = disp
+            a1:32 = t0:32
+            a2:32 = t1:32
+            invoke wl_recreate_shm
+            if res ~= 0 then
+                goto .done
+            end
+            movi @t0, 0xFFFFFFFF
+            mem32[disp + WlDisplay.last_opaque] = t0
 
-        // 4. Copy full canonical surf.pixels into shm_ptr + slot * frame_bytes
-        mov rax, [rbx + WlDisplay.frame_bytes]
-        mov rdx, rax                // copy length
-        imul rax, r15               // slot * frame_bytes
-        mov rdi, [rbx + WlDisplay.shm_ptr]
-        add rdi, rax
-        mov rsi, [r12 + abi.Surface.pixels]
-        call linux.mem_copy
+        .pick_slot:
+            // 3. Pick first slot i in 0..2 with buf_busy[i] == 0 (fallback (last_slot + 1) % 3)
+            slot = 0
+            a0 = disp
+            a0 += WlDisplay.buf_busy
+        .slot_lp:
+            if slot:32 >=u WL_BUF_SLOTS then
+                slot = mem32[disp + WlDisplay.last_slot]
+                slot:32 += 1
+                if slot:32 >=u WL_BUF_SLOTS then
+                    slot = 0
+                end
+                goto .slot_found
+            end
+            t0 = mem32[a0 + slot * 4]
+            if t0:32 == 0 then
+                goto .slot_found
+            end
+            slot:32 += 1
+            goto .slot_lp
+        .slot_found:
 
-        // 5. Build attach(20B) + damage(24B) + optional opaque_region + commit(8B)
-        mov eax, [rbx + WlDisplay.buf_id + r15 * 4]
-        mov dword [rsp + frame.tx + 0],  WL_ID_SURFACE
-        mov dword [rsp + frame.tx + 4],  (20 << 16) | WL_SURFACE_REQ_ATTACH
-        mov [rsp + frame.tx + 8],  eax
-        mov dword [rsp + frame.tx + 12], 0
-        mov dword [rsp + frame.tx + 16], 0
+            // 4. Copy full canonical surf.pixels into shm_ptr + slot * frame_bytes
+            a2 = mem64[disp + WlDisplay.frame_bytes]
+            t0 = a2
+            t0 *= slot
+            a0 = mem64[disp + WlDisplay.shm_ptr]
+            a0 += t0
+            a1 = mem64[surf + abi.Surface.pixels]
+            invoke linux.mem_copy
 
-        mov dword [rsp + frame.tx + 20], WL_ID_SURFACE
-        mov dword [rsp + frame.tx + 24], (24 << 16) | WL_SURFACE_REQ_DAMAGE
-        test r13, r13
-        jz .dmg_full
-        mov eax, [r13 + abi.Rect.w]
-        mov ecx, [r13 + abi.Rect.h]
-        test eax, eax
-        jle .dmg_full
-        test ecx, ecx
-        jle .dmg_full
-        mov edx, [r13 + abi.Rect.x]
-        mov [rsp + frame.tx + 28], edx
-        mov edx, [r13 + abi.Rect.y]
-        mov [rsp + frame.tx + 32], edx
-        mov [rsp + frame.tx + 36], eax
-        mov [rsp + frame.tx + 40], ecx
-        jmp .dmg_done
-    .dmg_full:
-        mov dword [rsp + frame.tx + 28], 0
-        mov dword [rsp + frame.tx + 32], 0
-        mov eax, [rbx + WlDisplay.width]
-        mov [rsp + frame.tx + 36], eax
-        mov eax, [rbx + WlDisplay.height]
-        mov [rsp + frame.tx + 40], eax
-    .dmg_done:
-        mov r8d, 44                 // current tx byte length
+            // 5. Build attach(20B) + damage(24B) + optional opaque_region + commit(8B)
+            a0 = disp
+            a0 += WlDisplay.buf_id
+            t0 = mem32[a0 + slot * 4]
+            t1 = WL_ID_SURFACE
+            mem32[stack + frame.tx + 0] = t1
+            movi @a2, (20 << 16) | WL_SURFACE_REQ_ATTACH
+            mem32[stack + frame.tx + 4] = a2
+            mem32[stack + frame.tx + 8] = t0
+            a2 = 0
+            mem32[stack + frame.tx + 12] = a2
+            mem32[stack + frame.tx + 16] = a2
 
-        // Update opaque region only when opacity mode changed (or after resize)
-        cmp r14d, [rbx + WlDisplay.last_opaque]
-        je .append_commit
-        mov [rbx + WlDisplay.last_opaque], r14d
-        test r14d, r14d
-        jnz .set_opaque
-        // Transparent: wl_surface.set_opaque_region(0) (12B)
-        mov dword [rsp + frame.tx + r8 + 0], WL_ID_SURFACE
-        mov dword [rsp + frame.tx + r8 + 4], (12 << 16) | WL_SURFACE_REQ_SET_OPAQUE_REGION
-        mov dword [rsp + frame.tx + r8 + 8], 0
-        add r8d, 12
-        jmp .append_commit
-    .set_opaque:
-        // Opaque: create_region + add(0,0,w,h) + set_opaque_region + destroy (56B)
-        mov eax, [rbx + WlDisplay.next_id]
-        add dword [rbx + WlDisplay.next_id], 1
-        mov dword [rsp + frame.tx + r8 + 0], WL_ID_COMPOSITOR
-        mov dword [rsp + frame.tx + r8 + 4], (12 << 16) | WL_COMPOSITOR_REQ_CREATE_REGION
-        mov [rsp + frame.tx + r8 + 8], eax
-        mov [rsp + frame.tx + r8 + 12], eax
-        mov dword [rsp + frame.tx + r8 + 16], (24 << 16) | WL_REGION_REQ_ADD
-        mov dword [rsp + frame.tx + r8 + 20], 0
-        mov dword [rsp + frame.tx + r8 + 24], 0
-        mov ecx, [rbx + WlDisplay.width]
-        mov [rsp + frame.tx + r8 + 28], ecx
-        mov ecx, [rbx + WlDisplay.height]
-        mov [rsp + frame.tx + r8 + 32], ecx
-        mov dword [rsp + frame.tx + r8 + 36], WL_ID_SURFACE
-        mov dword [rsp + frame.tx + r8 + 40], (12 << 16) | WL_SURFACE_REQ_SET_OPAQUE_REGION
-        mov [rsp + frame.tx + r8 + 44], eax
-        mov [rsp + frame.tx + r8 + 48], eax
-        mov dword [rsp + frame.tx + r8 + 52], (8 << 16) | WL_REGION_REQ_DESTROY
-        add r8d, 56
+            mem32[stack + frame.tx + 20] = t1
+            movi @a2, (24 << 16) | WL_SURFACE_REQ_DAMAGE
+            mem32[stack + frame.tx + 24] = a2
+            if dmg ~= 0 then
+                t0 = mem32[dmg + abi.Rect.w]
+                t1 = mem32[dmg + abi.Rect.h]
+                if t0:32 >s 0 then
+                    if t1:32 >s 0 then
+                        a2 = mem32[dmg + abi.Rect.x]
+                        mem32[stack + frame.tx + 28] = a2
+                        a2 = mem32[dmg + abi.Rect.y]
+                        mem32[stack + frame.tx + 32] = a2
+                        mem32[stack + frame.tx + 36] = t0
+                        mem32[stack + frame.tx + 40] = t1
+                        goto .dmg_done
+                    end
+                end
+            end
+            t0 = 0
+            mem32[stack + frame.tx + 28] = t0
+            mem32[stack + frame.tx + 32] = t0
+            t0 = mem32[disp + WlDisplay.width]
+            mem32[stack + frame.tx + 36] = t0
+            t0 = mem32[disp + WlDisplay.height]
+            mem32[stack + frame.tx + 40] = t0
+        .dmg_done:
+            a4 = 44                     // current tx byte length
+            addr_stack @a5, frame.tx
+            a5 += a4
 
-    .append_commit:
-        mov dword [rsp + frame.tx + r8 + 0], WL_ID_SURFACE
-        mov dword [rsp + frame.tx + r8 + 4], (8 << 16) | WL_SURFACE_REQ_COMMIT
-        add r8d, 8
+            // Update opaque region only when opacity mode changed (or after resize)
+            t0 = mem32[disp + WlDisplay.last_opaque]
+            if is_op:32 ~= t0:32 then
+                mem32[disp + WlDisplay.last_opaque] = is_op
+                if is_op:32 == 0 then
+                    // Transparent: wl_surface.set_opaque_region(0) (12B)
+                    t0 = WL_ID_SURFACE
+                    mem32[a5 + 0] = t0
+                    movi @t0, (12 << 16) | WL_SURFACE_REQ_SET_OPAQUE_REGION
+                    mem32[a5 + 4] = t0
+                    t0 = 0
+                    mem32[a5 + 8] = t0
+                    a4:32 += 12
+                    a5 += 12
+                else
+                    // Opaque: create_region + add(0,0,w,h) + set_opaque_region + destroy (56B)
+                    t0 = mem32[disp + WlDisplay.next_id]
+                    t1:32 = t0:32
+                    t1:32 += 1
+                    mem32[disp + WlDisplay.next_id] = t1
+                    t1 = WL_ID_COMPOSITOR
+                    mem32[a5 + 0] = t1
+                    movi @t1, (12 << 16) | WL_COMPOSITOR_REQ_CREATE_REGION
+                    mem32[a5 + 4] = t1
+                    mem32[a5 + 8] = t0
+                    mem32[a5 + 12] = t0
+                    movi @t1, (24 << 16) | WL_REGION_REQ_ADD
+                    mem32[a5 + 16] = t1
+                    t1 = 0
+                    mem32[a5 + 20] = t1
+                    mem32[a5 + 24] = t1
+                    t1 = mem32[disp + WlDisplay.width]
+                    mem32[a5 + 28] = t1
+                    t1 = mem32[disp + WlDisplay.height]
+                    mem32[a5 + 32] = t1
+                    t1 = WL_ID_SURFACE
+                    mem32[a5 + 36] = t1
+                    movi @t1, (12 << 16) | WL_SURFACE_REQ_SET_OPAQUE_REGION
+                    mem32[a5 + 40] = t1
+                    mem32[a5 + 44] = t0
+                    mem32[a5 + 48] = t0
+                    movi @t1, (8 << 16) | WL_REGION_REQ_DESTROY
+                    mem32[a5 + 52] = t1
+                    a4:32 += 56
+                    a5 += 56
+                end
+            end
 
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, r8d
-        mov ecx, -1
-        call wl_send_raw
-        test rax, rax
-        jnz .done
+            t0 = WL_ID_SURFACE
+            mem32[a5 + 0] = t0
+            movi @t0, (8 << 16) | WL_SURFACE_REQ_COMMIT
+            mem32[a5 + 4] = t0
+            a4:32 += 8
 
-        mov dword [rbx + WlDisplay.buf_busy + r15 * 4], 1
-        mov [rbx + WlDisplay.last_slot], r15d
-        xor eax, eax
-        jmp .done
-    .bad:
-        mov rax, -abi.EINVAL
-    .done:
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a2:32 = a4:32
+            a3 = -1
+            invoke wl_send_raw
+            if res ~= 0 then
+                goto .done
+            end
+
+            a0 = disp
+            a0 += WlDisplay.buf_busy
+            t0 = 1
+            mem32[a0 + slot * 4] = t0
+            mem32[disp + WlDisplay.last_slot] = slot
+            res = 0
+            goto .done
+
+        .bad:
+            res = -abi.EINVAL
+        .done:
+        end
+        ret
     end
-    ret
 
-// wl_set_title(rdi=WlDisplay*, rsi=title_cstr)
+// wl_set_title(arg0=WlDisplay*, arg1=title_cstr)
+align 16
 wl_set_title:
-    frame save rbx, locals(tx: u8[160]), align 16
-        test rdi, rdi
-        jz .done
-        test rsi, rsi
-        jz .done
-        mov rbx, rdi
-        cmp dword [rbx + WlDisplay.fd], 0
-        jl .done
-        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
-        lea rdi, [rsp + frame.tx + 8]
-        call wl_append_str
-        lea edx, [eax + 8]
-        mov ecx, edx
-        shl ecx, 16
-        or ecx, XDG_TOPLEVEL_REQ_SET_TITLE
-        mov [rsp + frame.tx + 4], ecx
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov ecx, -1
-        call wl_send_raw
-    .done:
-    end
-    ret
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0
+        let res @ abi.ret0
+        let disp @ abi.s0
 
-// wl_repeat_info(rdi=WlDisplay*, rsi=out_rate_u32*, rdx=out_delay_ms_u32*)
+        frame save abi.lr, abi.s0, locals(tx: u8[160]), align 16
+            if a0 == 0 then
+                goto .done
+            end
+            if a1 == 0 then
+                goto .done
+            end
+            disp = a0
+            t0 = mem32[disp + WlDisplay.fd]
+            if t0:32 <s 0 then
+                goto .done
+            end
+            t0 = WL_ID_TOPLEVEL
+            mem32[stack + frame.tx + 0] = t0
+            addr_stack @a0, frame.tx + 8
+            invoke wl_append_str
+            a2:32 = res:32
+            a2:32 += 8
+            t0:32 = a2:32
+            t0:32 <<= 16
+            t0:32 |= XDG_TOPLEVEL_REQ_SET_TITLE
+            mem32[stack + frame.tx + 4] = t0
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a3 = -1
+            invoke wl_send_raw
+        .done:
+        end
+        ret
+    end
+
+// wl_repeat_info(arg0=WlDisplay*, arg1=out_rate_u32*, arg2=out_delay_ms_u32*)
+align 16
 wl_repeat_info:
-    test rdi, rdi
-    jz .done
-    test rsi, rsi
-    jz .chk_delay
-    mov eax, [rdi + WlDisplay.repeat_rate]
-    mov [rsi], eax
-.chk_delay:
-    test rdx, rdx
-    jz .done
-    mov eax, [rdi + WlDisplay.repeat_delay_ms]
-    mov [rdx], eax
-.done:
-    ret
+    do
+        let disp @ abi.arg0, out_rate @ abi.arg1, out_delay @ abi.arg2
+        let tmp @ abi.t0
 
-// wl_close(rdi=WlDisplay*)
+        if disp == 0 then
+            ret
+        end
+        if out_rate ~= 0 then
+            tmp = mem32[disp + WlDisplay.repeat_rate]
+            mem32[out_rate] = tmp
+        end
+        if out_delay ~= 0 then
+            tmp = mem32[disp + WlDisplay.repeat_delay_ms]
+            mem32[out_delay] = tmp
+        end
+        ret
+    end
+
+// wl_close(arg0=WlDisplay*)
+align 16
 wl_close:
-    frame save rbx, align 16
-        test rdi, rdi
-        jz .done
-        mov rbx, rdi
-    .drain_fd_q:
-        mov eax, [rbx + WlDisplay.fd_q_head]
-        cmp eax, [rbx + WlDisplay.fd_q_tail]
-        je .no_fd_q
-        mov ecx, eax
-        and ecx, WL_FD_Q_MASK
-        mov edi, [rbx + WlDisplay.fd_q + rcx * 4]
-        add eax, 1
-        mov [rbx + WlDisplay.fd_q_head], eax
-        test edi, edi
-        js .drain_fd_q
-        call linux.sys_close
-        jmp .drain_fd_q
-    .no_fd_q:
-        mov rdi, [rbx + WlDisplay.shm_ptr]
-        test rdi, rdi
-        jz .no_unmap
-        mov rsi, [rbx + WlDisplay.shm_size]
-        call linux.sys_munmap
-        mov qword [rbx + WlDisplay.shm_ptr], 0
-        mov qword [rbx + WlDisplay.shm_size], 0
-    .no_unmap:
-        mov edi, [rbx + WlDisplay.shm_fd]
-        cmp edi, 0
-        jl .no_sfd
-        call linux.sys_close
-        mov dword [rbx + WlDisplay.shm_fd], -1
-    .no_sfd:
-        mov edi, [rbx + WlDisplay.fd]
-        cmp edi, 0
-        jl .done
-        call linux.sys_close
-        mov dword [rbx + WlDisplay.fd], -1
-    .done:
-    end
-    ret
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+        let disp @ abi.s0
 
-// wl_win_state(rdi=WlDisplay*) -> eax=u32 (abi.WIN_STATE_* bitmask)
+        frame save abi.lr, abi.s0, align 16
+            if a0 == 0 then
+                goto .done
+            end
+            disp = a0
+        .drain_fd_q:
+            t0 = mem32[disp + WlDisplay.fd_q_head]
+            t1 = mem32[disp + WlDisplay.fd_q_tail]
+            if t0:32 ~= t1:32 then
+                a2:32 = t0:32
+                a2:32 &= WL_FD_Q_MASK
+                a3 = WlDisplay.fd_q
+                a3 += disp
+                a0 = mem32[a3 + a2 * 4]
+                t0:32 += 1
+                mem32[disp + WlDisplay.fd_q_head] = t0
+                if a0:32 >=s 0 then
+                    invoke linux.sys_close
+                end
+                goto .drain_fd_q
+            end
+
+            a0 = mem64[disp + WlDisplay.shm_ptr]
+            if a0 ~= 0 then
+                a1 = mem64[disp + WlDisplay.shm_size]
+                invoke linux.sys_munmap
+                t0 = 0
+                mem64[disp + WlDisplay.shm_ptr] = t0
+                mem64[disp + WlDisplay.shm_size] = t0
+            end
+
+            a0 = mem32[disp + WlDisplay.shm_fd]
+            if a0:32 >=s 0 then
+                invoke linux.sys_close
+                t0 = -1
+                mem32[disp + WlDisplay.shm_fd] = t0
+            end
+
+            a0 = mem32[disp + WlDisplay.fd]
+            if a0:32 >=s 0 then
+                invoke linux.sys_close
+                t0 = -1
+                mem32[disp + WlDisplay.fd] = t0
+            end
+        .done:
+        end
+        ret
+    end
+
+// wl_win_state(arg0=WlDisplay*) -> ret0=u32 (abi.WIN_STATE_* bitmask)
+align 16
 wl_win_state:
-    test rdi, rdi
-    jz .zero
-    mov eax, [rdi + WlDisplay.win_state]
-    ret
-.zero:
-    xor eax, eax
-    ret
-
-// wl_has_blur(rdi=WlDisplay*) -> eax=u32 (1 if compositor backdrop blur active, else 0)
-wl_has_blur:
-    test rdi, rdi
-    jz .zero
-    mov eax, [rdi + WlDisplay.has_blur]
-    ret
-.zero:
-    xor eax, eax
-    ret
-
-// wl_window_op(rdi=WlDisplay*, esi=op_u32, edx=arg_u32) -> rax=0 or -errno
-wl_window_op:
-    frame save rbx, locals(tx: u32[8]), align 16
-        test rdi, rdi
-        jz .bad
-        mov rbx, rdi
-        cmp dword [rbx + WlDisplay.fd], 0
-        jl .bad
-
-        cmp esi, abi.WIN_OP_START_MOVE
-        je .op_move
-        cmp esi, abi.WIN_OP_START_RESIZE
-        je .op_resize
-        cmp esi, abi.WIN_OP_MINIMIZE
-        je .op_min
-        cmp esi, abi.WIN_OP_TOGGLE_MAX
-        je .op_tmax
-        cmp esi, abi.WIN_OP_SET_CURSOR
-        je .op_cursor
-        mov rax, -abi.ENOSYS
-        jmp .done
-
-    .op_move:
-        mov eax, [rbx + WlDisplay.seat_id]
-        test eax, eax
-        jz .ok
-        mov ecx, [rbx + WlDisplay.btn_serial]
-        test ecx, ecx
-        jz .ok
-        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
-        mov dword [rsp + frame.tx + 4], (16 << 16) | XDG_TOPLEVEL_REQ_MOVE
-        mov [rsp + frame.tx + 8], eax
-        mov [rsp + frame.tx + 12], ecx
-        mov edx, 16
-        jmp .send
-
-    .op_resize:
-        test edx, edx
-        jz .ok
-        mov eax, [rbx + WlDisplay.seat_id]
-        test eax, eax
-        jz .ok
-        mov ecx, [rbx + WlDisplay.btn_serial]
-        test ecx, ecx
-        jz .ok
-        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
-        mov dword [rsp + frame.tx + 4], (20 << 16) | XDG_TOPLEVEL_REQ_RESIZE
-        mov [rsp + frame.tx + 8], eax
-        mov [rsp + frame.tx + 12], ecx
-        mov [rsp + frame.tx + 16], edx
-        mov edx, 20
-        jmp .send
-
-    .op_min:
-        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
-        mov dword [rsp + frame.tx + 4], (8 << 16) | XDG_TOPLEVEL_REQ_SET_MINIMIZED
-        mov edx, 8
-        jmp .send
-
-    .op_tmax:
-        mov dword [rsp + frame.tx + 0], WL_ID_TOPLEVEL
-        mov ecx, (8 << 16) | XDG_TOPLEVEL_REQ_SET_MAXIMIZED
-        test dword [rbx + WlDisplay.win_state], abi.WIN_STATE_MAXIMIZED
-        jz .tmax_send
-        mov ecx, (8 << 16) | XDG_TOPLEVEL_REQ_UNSET_MAXIMIZED
-    .tmax_send:
-        mov [rsp + frame.tx + 4], ecx
-        mov edx, 8
-        jmp .send
-
-    .op_cursor:
-        mov r8d, [rbx + WlDisplay.cshape_dev_id]
-        test r8d, r8d
-        jz .ok
-        mov r9d, [rbx + WlDisplay.ptr_enter_serial]
-        test r9d, r9d
-        jz .ok
-        mov eax, edx
-        cmp eax, 6
-        jbe .cs_ok
-        xor eax, eax
-    .cs_ok:
-        lea rcx, [rel .cshape_tbl]
-        movzx eax, byte [rcx + rax]
-        mov [rsp + frame.tx + 0], r8d
-        mov dword [rsp + frame.tx + 4], (16 << 16) | WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE
-        mov [rsp + frame.tx + 8], r9d
-        mov [rsp + frame.tx + 12], eax
-        mov edx, 16
-
-    .send:
-        mov edi, [rbx + WlDisplay.fd]
-        lea rsi, [rsp + frame.tx]
-        mov ecx, -1
-        call wl_send_raw
-        jmp .done
-
-    .ok:
-        xor eax, eax
-        jmp .done
-    .bad:
-        mov rax, -abi.EINVAL
-    .done:
+    do
+        let disp @ abi.arg0, res @ abi.ret0
+        if disp == 0 then
+            res = 0
+            ret
+        end
+        res = mem32[disp + WlDisplay.win_state]
+        ret
     end
-    ret
 
-.cshape_tbl:
+// wl_has_blur(arg0=WlDisplay*) -> ret0=u32 (1 if compositor backdrop blur active, else 0)
+align 16
+wl_has_blur:
+    do
+        let disp @ abi.arg0, res @ abi.ret0
+        if disp == 0 then
+            res = 0
+            ret
+        end
+        res = mem32[disp + WlDisplay.has_blur]
+        ret
+    end
+
+// wl_window_op(arg0=WlDisplay*, arg1=op_u32, arg2=arg_u32) -> ret0=0 or -errno
+align 16
+wl_window_op:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let disp @ abi.s0
+
+        frame save abi.lr, abi.s0, locals(tx: u32[8]), align 16
+            if a0 == 0 then
+                goto .bad
+            end
+            disp = a0
+            t0 = mem32[disp + WlDisplay.fd]
+            if t0:32 <s 0 then
+                goto .bad
+            end
+
+            if a1:32 == abi.WIN_OP_START_MOVE then
+                t0 = mem32[disp + WlDisplay.seat_id]
+                if t0:32 == 0 then
+                    goto .ok
+                end
+                t1 = mem32[disp + WlDisplay.btn_serial]
+                if t1:32 == 0 then
+                    goto .ok
+                end
+                a3 = WL_ID_TOPLEVEL
+                mem32[stack + frame.tx + 0] = a3
+                movi @a3, (16 << 16) | XDG_TOPLEVEL_REQ_MOVE
+                mem32[stack + frame.tx + 4] = a3
+                mem32[stack + frame.tx + 8] = t0
+                mem32[stack + frame.tx + 12] = t1
+                a2 = 16
+                goto .send
+            end
+
+            if a1:32 == abi.WIN_OP_START_RESIZE then
+                if a2:32 == 0 then
+                    goto .ok
+                end
+                t0 = mem32[disp + WlDisplay.seat_id]
+                if t0:32 == 0 then
+                    goto .ok
+                end
+                t1 = mem32[disp + WlDisplay.btn_serial]
+                if t1:32 == 0 then
+                    goto .ok
+                end
+                a3 = WL_ID_TOPLEVEL
+                mem32[stack + frame.tx + 0] = a3
+                movi @a3, (20 << 16) | XDG_TOPLEVEL_REQ_RESIZE
+                mem32[stack + frame.tx + 4] = a3
+                mem32[stack + frame.tx + 8] = t0
+                mem32[stack + frame.tx + 12] = t1
+                mem32[stack + frame.tx + 16] = a2
+                a2 = 20
+                goto .send
+            end
+
+            if a1:32 == abi.WIN_OP_MINIMIZE then
+                t0 = WL_ID_TOPLEVEL
+                mem32[stack + frame.tx + 0] = t0
+                movi @t0, (8 << 16) | XDG_TOPLEVEL_REQ_SET_MINIMIZED
+                mem32[stack + frame.tx + 4] = t0
+                a2 = 8
+                goto .send
+            end
+
+            if a1:32 == abi.WIN_OP_TOGGLE_MAX then
+                t0 = WL_ID_TOPLEVEL
+                mem32[stack + frame.tx + 0] = t0
+                movi @t0, (8 << 16) | XDG_TOPLEVEL_REQ_SET_MAXIMIZED
+                t1 = mem32[disp + WlDisplay.win_state]
+                t1:32 &= abi.WIN_STATE_MAXIMIZED
+                if t1:32 ~= 0 then
+                    movi @t0, (8 << 16) | XDG_TOPLEVEL_REQ_UNSET_MAXIMIZED
+                end
+                mem32[stack + frame.tx + 4] = t0
+                a2 = 8
+                goto .send
+            end
+
+            if a1:32 == abi.WIN_OP_SET_CURSOR then
+                a4 = mem32[disp + WlDisplay.cshape_dev_id]
+                if a4:32 == 0 then
+                    goto .ok
+                end
+                a5 = mem32[disp + WlDisplay.ptr_enter_serial]
+                if a5:32 == 0 then
+                    goto .ok
+                end
+                t0:32 = a2:32
+                if t0:32 >u 6 then
+                    t0 = 0
+                end
+                addr.near @t1, wl_cshape_tbl
+                t0 = mem8[t1 + t0]
+                mem32[stack + frame.tx + 0] = a4
+                movi @t1, (16 << 16) | WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE
+                mem32[stack + frame.tx + 4] = t1
+                mem32[stack + frame.tx + 8] = a5
+                mem32[stack + frame.tx + 12] = t0
+                a2 = 16
+                goto .send
+            end
+
+            res = -abi.ENOSYS
+            goto .done
+
+        .send:
+            a0 = mem32[disp + WlDisplay.fd]
+            addr_stack @a1, frame.tx
+            a3 = -1
+            invoke wl_send_raw
+            goto .done
+
+        .ok:
+            res = 0
+            goto .done
+        .bad:
+            res = -abi.EINVAL
+        .done:
+        end
+        ret
+    end
+
+wl_cshape_tbl:
     byte WP_CURSOR_SHAPE_DEFAULT
     byte WP_CURSOR_SHAPE_TEXT
     byte WP_CURSOR_SHAPE_POINTER
