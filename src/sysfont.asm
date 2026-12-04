@@ -7,9 +7,11 @@
 //      /etc/fonts/local.conf, /etc/fonts/conf.d/*.conf (by numeric prefix) and scans
 //      standard Linux font directories via SYS_GETDENTS64.
 //   4. Graceful fallback to embedded JetBrains Mono (atlas.loaded == 0).
-// Zero libc, zero libfontconfig, zero writable globals. Strict Kyogre contracts.
+// Zero libc, zero libfontconfig, zero writable globals. Dual-arch portable (aapcs64 + sysv_x64).
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 import "linux.asm" as linux
@@ -46,118 +48,118 @@ assert SysFontWork.bold_path == 512
 assert SysFontWork.family == 2048
 
 // ============================================================================
-// Machine-Checkable Contracts
+// Machine-Checkable Portable Contracts (14 routines)
 // ============================================================================
 
 contract _sf_tolower
-    inputs    rdi
-    outputs   rax
+    inputs    abi.arg0
+    outputs   abi.ret0
     clobbers  flags
     stack_max 0
     stack_net 0
 end
 
 contract _sf_copy_cstr
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract _sf_join_path
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, r8, r9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract _sf_norm_contains
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract _sf_has_ttf_ext
-    inputs    rdi
-    outputs   rax
-    clobbers  rcx, rdx, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, flags
     stack_max 0
     stack_net 0
 end
 
 contract _sf_find_substr
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rsi, r8, r9, r10, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract _sf_run_fcmatch
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 256
     stack_net 0
 end
 
 contract _sf_parse_fc_xml
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 256
     stack_net 0
 end
 
 contract _sf_read_fc_file
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 384
     stack_net 0
 end
 
 contract _sf_extract_kde_fixed
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 256
     stack_net 0
 end
 
 contract _sf_discover_family
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 512
     stack_net 0
 end
 
 contract _sf_scan_dir_for_family
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 256
     stack_net 0
 end
 
 contract _sf_find_in_std_dirs
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 384
     stack_net 0
 end
 
 contract sysfont_discover_and_load
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1280
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 1408
     stack_net 0
 end
 
@@ -167,1225 +169,1514 @@ end
 
 region text, align=16
 
-// _sf_tolower(edi=ch) -> eax=lowercase ch
+// _sf_tolower(arg0=ch) -> ret0=lowercase ch
 _sf_tolower:
-    mov eax, edi
-    cmp eax, 'A'
-    jb .done
-    cmp eax, 'Z'
-    ja .done
-    add eax, 32
-.done:
-    ret
+    do
+        let ch_in @ abi.arg0, res @ abi.ret0
+        res:32 = ch_in:32
+        if res:32 >=u 'A' then
+            if res:32 <=u 'Z' then
+                res:32 += 32
+            end
+        end
+        ret
+    end
 
-// _sf_copy_cstr(rdi=dst, rsi=src, rdx=cap) -> rax=written_len (excluding NUL)
+// _sf_copy_cstr(arg0=dst, arg1=src, arg2=cap) -> ret0=written_len (excluding NUL)
 _sf_copy_cstr:
-    xor eax, eax
-    test rdx, rdx
-    jz .done
-    sub rdx, 1
-.lp:
-    cmp rax, rdx
-    jae .nul
-    mov cl, byte [rsi + rax]
-    test cl, cl
-    jz .nul
-    mov byte [rdi + rax], cl
-    add rax, 1
-    jmp .lp
-.nul:
-    mov byte [rdi + rax], 0
-.done:
-    ret
+    do
+        let dst @ abi.arg0, src @ abi.arg1, cap @ abi.arg2
+        let idx @ abi.arg3, byte_v @ abi.t0, res @ abi.ret0
+        if cap == 0 then
+            res = 0
+            ret
+        end
+        cap -= 1
+        idx = 0
+        while idx <u cap do
+            byte_v:32 = mem8[src + idx]
+            if byte_v:32 == 0 then
+                break
+            end
+            mem8[dst + idx] = byte_v:32
+            idx += 1
+        end
+        byte_v:32 = 0
+        mem8[dst + idx] = byte_v:32
+        res = idx
+        ret
+    end
 
-// _sf_join_path(rdi=dst, rsi=dir, rdx=name, rcx=cap) -> rax=total_len (0 if overflow)
+// _sf_join_path(arg0=dst, arg1=dir, arg2=name, arg3=cap) -> ret0=total_len (0 if overflow)
 _sf_join_path:
-    xor eax, eax
-    cmp rcx, 2
-    jb .fail
-    sub rcx, 1
-.lp1:
-    mov r8b, byte [rsi + rax]
-    test r8b, r8b
-    jz .slash
-    cmp rax, rcx
-    jae .fail
-    mov byte [rdi + rax], r8b
-    add rax, 1
-    jmp .lp1
-.slash:
-    test rax, rax
-    jz .lp2_init
-    cmp byte [rdi + rax - 1], '/'
-    je .lp2_init
-    cmp rax, rcx
-    jae .fail
-    mov byte [rdi + rax], '/'
-    add rax, 1
-.lp2_init:
-    xor r9d, r9d
-.lp2:
-    mov r8b, byte [rdx + r9]
-    test r8b, r8b
-    jz .ok
-    cmp rax, rcx
-    jae .fail
-    mov byte [rdi + rax], r8b
-    add rax, 1
-    add r9, 1
-    jmp .lp2
-.ok:
-    mov byte [rdi + rax], 0
-    ret
-.fail:
-    mov byte [rdi], 0
-    xor eax, eax
-    ret
+    do
+        let dst @ abi.arg0, dir @ abi.arg1, name @ abi.arg2, cap @ abi.arg3
+        let idx @ abi.arg4, byte_v @ abi.arg5, ni @ abi.t0, tmp @ abi.t1
+        let res @ abi.ret0
+        if cap <u 2 then
+            byte_v:32 = 0
+            mem8[dst] = byte_v:32
+            res = 0
+            ret
+        end
+        cap -= 1
+        idx = 0
+        byte_v:32 = mem8[dir + idx]
+        while byte_v:32 ~= 0 do
+            if idx >=u cap then
+                byte_v:32 = 0
+                mem8[dst] = byte_v:32
+                res = 0
+                ret
+            end
+            mem8[dst + idx] = byte_v:32
+            idx += 1
+            byte_v:32 = mem8[dir + idx]
+        end
+        if idx ~= 0 then
+            tmp = idx
+            tmp -= 1
+            byte_v:32 = mem8[dst + tmp]
+            if byte_v:32 ~= '/' then
+                if idx >=u cap then
+                    byte_v:32 = 0
+                    mem8[dst] = byte_v:32
+                    res = 0
+                    ret
+                end
+                byte_v:32 = '/'
+                mem8[dst + idx] = byte_v:32
+                idx += 1
+            end
+        end
+        ni = 0
+        byte_v:32 = mem8[name + ni]
+        while byte_v:32 ~= 0 do
+            if idx >=u cap then
+                byte_v:32 = 0
+                mem8[dst] = byte_v:32
+                res = 0
+                ret
+            end
+            mem8[dst + idx] = byte_v:32
+            idx += 1
+            ni += 1
+            byte_v:32 = mem8[name + ni]
+        end
+        byte_v:32 = 0
+        mem8[dst + idx] = byte_v:32
+        res = idx
+        ret
+    end
 
-// _sf_norm_contains(rdi=haystack_cstr, rsi=needle_cstr) -> eax=1 if normalized needle in haystack else 0
+// _sf_norm_contains(arg0=haystack_cstr, arg1=needle_cstr) -> ret0=1 if normalized needle in haystack else 0
 // Case-insensitive match ignoring spaces, '-', '_' in both strings.
 _sf_norm_contains:
-    xor r8d, r8d                        // h_start = 0
-.outer:
-    movzx eax, byte [rdi + r8]
-    test eax, eax
-    jz .no
-    // Skip ignorable chars at start
-    cmp al, ' '
-    je .outer_next
-    cmp al, '-'
-    je .outer_next
-    cmp al, '_'
-    je .outer_next
+    do
+        let hay @ abi.arg0, ndl @ abi.arg1
+        let h_start @ abi.arg2, hi @ abi.arg3, ni @ abi.arg4
+        let hc @ abi.arg5, nc @ abi.t0
+        let res @ abi.ret0
+        h_start = 0
+    .outer:
+        hc:32 = mem8[hay + h_start]
+        if hc:32 == 0 then
+            res:32 = 0
+            ret
+        end
+        if hc:32 == ' ' then
+            goto .outer_next
+        end
+        if hc:32 == '-' then
+            goto .outer_next
+        end
+        if hc:32 == '_' then
+            goto .outer_next
+        end
 
-    mov r9, r8                          // hi = h_start
-    xor r10d, r10d                      // ni = 0
-.inner:
-    // Advance ni past ignorable chars
-.skip_n:
-    movzx ecx, byte [rsi + r10]
-    test ecx, ecx
-    jz .yes                             // matched entire needle!
-    cmp cl, ' '
-    je .adv_n
-    cmp cl, '-'
-    je .adv_n
-    cmp cl, '_'
-    je .adv_n
-    jmp .skip_h
-.adv_n:
-    add r10, 1
-    jmp .skip_n
+        hi = h_start
+        ni = 0
+    .inner:
+    .skip_n:
+        nc:32 = mem8[ndl + ni]
+        if nc:32 == 0 then
+            res:32 = 1
+            ret
+        end
+        if nc:32 == ' ' then
+            ni += 1
+            goto .skip_n
+        end
+        if nc:32 == '-' then
+            ni += 1
+            goto .skip_n
+        end
+        if nc:32 == '_' then
+            ni += 1
+            goto .skip_n
+        end
 
-.skip_h:
-    movzx edx, byte [rdi + r9]
-    test edx, edx
-    jz .no
-    cmp dl, ' '
-    je .adv_h
-    cmp dl, '-'
-    je .adv_h
-    cmp dl, '_'
-    je .adv_h
-    jmp .cmp_ch
-.adv_h:
-    add r9, 1
-    jmp .skip_h
+    .skip_h:
+        hc:32 = mem8[hay + hi]
+        if hc:32 == 0 then
+            res:32 = 0
+            ret
+        end
+        if hc:32 == ' ' then
+            hi += 1
+            goto .skip_h
+        end
+        if hc:32 == '-' then
+            hi += 1
+            goto .skip_h
+        end
+        if hc:32 == '_' then
+            hi += 1
+            goto .skip_h
+        end
 
-.cmp_ch:
-    // Lowercase cl and dl
-    cmp cl, 'A'
-    jb .c_ok
-    cmp cl, 'Z'
-    ja .c_ok
-    add cl, 32
-.c_ok:
-    cmp dl, 'A'
-    jb .d_ok
-    cmp dl, 'Z'
-    ja .d_ok
-    add dl, 32
-.d_ok:
-    cmp cl, dl
-    jne .outer_next
-    add r9, 1
-    add r10, 1
-    jmp .inner
+        if nc:32 >=u 'A' then
+            if nc:32 <=u 'Z' then
+                nc:32 += 32
+            end
+        end
+        if hc:32 >=u 'A' then
+            if hc:32 <=u 'Z' then
+                hc:32 += 32
+            end
+        end
+        if nc:32 ~= hc:32 then
+            goto .outer_next
+        end
+        hi += 1
+        ni += 1
+        goto .inner
 
-.outer_next:
-    add r8, 1
-    jmp .outer
+    .outer_next:
+        h_start += 1
+        goto .outer
+    end
 
-.yes:
-    mov eax, 1
-    ret
-.no:
-    xor eax, eax
-    ret
-
-// _sf_has_ttf_ext(rdi=name_cstr) -> eax=1 if ends with .ttf or .ttc (case-insensitive)
+// _sf_has_ttf_ext(arg0=name_cstr) -> ret0=1 if ends with .ttf or .ttc (case-insensitive)
 _sf_has_ttf_ext:
-    xor ecx, ecx
-.len:
-    cmp byte [rdi + rcx], 0
-    je .chk
-    add ecx, 1
-    jmp .len
-.chk:
-    cmp ecx, 5
-    jb .no
-    cmp byte [rdi + rcx - 4], '.'
-    jne .no
-    movzx eax, byte [rdi + rcx - 3]
-    or eax, 0x20
-    cmp al, 't'
-    jne .no
-    movzx eax, byte [rdi + rcx - 2]
-    or eax, 0x20
-    cmp al, 't'
-    jne .no
-    movzx eax, byte [rdi + rcx - 1]
-    or eax, 0x20
-    cmp al, 'f'
-    je .yes
-    cmp al, 'c'
-    je .yes
-.no:
-    xor eax, eax
-    ret
-.yes:
-    mov eax, 1
-    ret
+    do
+        let name @ abi.arg0, len @ abi.arg1, ch_v @ abi.arg2
+        let res @ abi.ret0
+        len = 0
+        ch_v:32 = mem8[name + len]
+        while ch_v:32 ~= 0 do
+            len += 1
+            ch_v:32 = mem8[name + len]
+        end
+        if len <u 5 then
+            res:32 = 0
+            ret
+        end
+        len -= 4
+        ch_v:32 = mem8[name + len]
+        if ch_v:32 ~= '.' then
+            res:32 = 0
+            ret
+        end
+        len += 1
+        ch_v:32 = mem8[name + len]
+        ch_v:32 |= 0x20
+        if ch_v:32 ~= 't' then
+            res:32 = 0
+            ret
+        end
+        len += 1
+        ch_v:32 = mem8[name + len]
+        ch_v:32 |= 0x20
+        if ch_v:32 ~= 't' then
+            res:32 = 0
+            ret
+        end
+        len += 1
+        ch_v:32 = mem8[name + len]
+        ch_v:32 |= 0x20
+        if ch_v:32 == 'f' then
+            res:32 = 1
+            ret
+        end
+        if ch_v:32 == 'c' then
+            res:32 = 1
+            ret
+        end
+        res:32 = 0
+        ret
+    end
 
-// _sf_find_substr(rdi=buf, rsi=buf_len, rdx=needle_cstr) -> rax=offset or -1
+// _sf_find_substr(arg0=buf, arg1=buf_len, arg2=needle_cstr) -> ret0=offset or -1
 _sf_find_substr:
-    xor r8d, r8d                        // needle_len
-.nl:
-    cmp byte [rdx + r8], 0
-    je .n_ok
-    add r8, 1
-    jmp .nl
-.n_ok:
-    test r8, r8
-    jz .ret_zero
-    cmp rsi, r8
-    jb .nf
-    sub rsi, r8                         // max_start = buf_len - needle_len
-    xor r9d, r9d                        // i = 0
-.lp:
-    cmp r9, rsi
-    ja .nf
-    xor r10d, r10d
-.cmp_lp:
-    cmp r10, r8
-    jae .found
-    lea rcx, [r9 + r10]
-    mov al, byte [rdi + rcx]
-    cmp al, byte [rdx + r10]
-    jne .next
-    add r10, 1
-    jmp .cmp_lp
-.next:
-    add r9, 1
-    jmp .lp
-.found:
-    mov rax, r9
-    ret
-.ret_zero:
-    xor eax, eax
-    ret
-.nf:
-    mov rax, -1
-    ret
+    do
+        let buf @ abi.arg0, buf_len @ abi.arg1, ndl @ abi.arg2
+        let nlen @ abi.arg3, i @ abi.arg4, j @ abi.arg5
+        let c1 @ abi.t0, c2 @ abi.t1
+        let res @ abi.ret0
+
+        nlen = 0
+        c1:32 = mem8[ndl + nlen]
+        while c1:32 ~= 0 do
+            nlen += 1
+            c1:32 = mem8[ndl + nlen]
+        end
+        if nlen == 0 then
+            res = 0
+            ret
+        end
+        if buf_len <u nlen then
+            res = -1
+            ret
+        end
+        buf_len -= nlen                         // max_start = buf_len - needle_len
+        i = 0
+        while i <=u buf_len do
+            j = 0
+            while j <u nlen do
+                c1 = i
+                c1 += j
+                c1:32 = mem8[buf + c1]
+                c2:32 = mem8[ndl + j]
+                if c1:32 ~= c2:32 then
+                    break
+                end
+                j += 1
+            end
+            if j >=u nlen then
+                res = i
+                ret
+            end
+            i += 1
+        end
+        res = -1
+        ret
+    end
 
 // ----------------------------------------------------------------------------
-// _sf_run_fcmatch(rdi=pattern_cstr, rsi=envp, rdx=out_path, ecx=cap) -> eax=len (0 if unavailable)
+// _sf_run_fcmatch(arg0=pattern_cstr, arg1=envp, arg2=out_path, arg3=cap) -> ret0=len (0 if unavailable)
 // Runs `fc-match -f %{file}\n <pattern>` via pipe2 + fork + execve + wait4.
 // ----------------------------------------------------------------------------
 _sf_run_fcmatch:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(pipefd: i32[2], wstatus: i32, argv: u64[5]), align 16
-        mov rbx, rdi                    // pattern
-        mov rbp, rsi                    // envp
-        mov r12, rdx                    // out_path
-        mov r13d, ecx                   // cap
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_pat @ abi.s0, s_envp @ abi.s1, s_out @ abi.s2
+        let s_cap @ abi.s3, s_pid @ abi.s4, s_tot @ abi.s5
 
-        test r12, r12
-        jz .ret_zero
-        cmp r13d, 2
-        jb .ret_zero
-        mov byte [r12], 0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(pipefd: i32[2], wstatus: i32, argv: u64[5]), align 16
+            s_pat = a0
+            s_envp = a1
+            s_out = a2
+            s_cap:32 = a3:32
 
-        // pipe2(&pipefd, O_CLOEXEC)
-        lea rdi, [rsp + frame.pipefd]
-        mov esi, abi.O_CLOEXEC
-        call linux.sys_pipe2
-        test rax, rax
-        js .ret_zero
+            if s_out == 0 then
+                r0:32 = 0
+                goto .done
+            end
+            if s_cap:32 <u 2 then
+                goto .ret_zero
+            end
+            t0:32 = 0
+            mem8[s_out] = t0:32
 
-        call linux.sys_fork_raw
-        test rax, rax
-        js .fail_pipe
-        jz .in_child
+            // pipe2(&pipefd, O_CLOEXEC)
+            addr_stack @a0, frame.pipefd
+            movi @a1, abi.O_CLOEXEC
+            invoke linux.sys_pipe2
+            if r0 <s 0 then
+                goto .ret_zero
+            end
 
-        // ---- Parent ----
-        mov r14d, eax                   // child_pid
-        mov edi, [rsp + frame.pipefd + 4]
-        call linux.sys_close            // close write end
+            invoke linux.sys_fork_raw
+            if r0 <s 0 then
+                goto .fail_pipe
+            end
+            if r0 == 0 then
+                goto .in_child
+            end
 
-        xor r15d, r15d                  // total read
-        lea r8d, [r13d - 1]
-    .rd_lp:
-        cmp r15d, r8d
-        jae .rd_done
-        mov edi, [rsp + frame.pipefd + 0]
-        lea rsi, [r12 + r15]
-        mov edx, r8d
-        sub edx, r15d
-        call linux.sys_read
-        test rax, rax
-        jg .rd_adv
-        cmp rax, -abi.EINTR
-        je .rd_lp
-        jmp .rd_done
-    .rd_adv:
-        add r15d, eax
-        jmp .rd_lp
+            // ---- Parent ----
+            s_pid:32 = r0:32
+            a0:32 = mem32[stack + frame.pipefd + 4]
+            invoke linux.sys_close              // close write end
 
-    .rd_done:
-        mov edi, [rsp + frame.pipefd + 0]
-        call linux.sys_close
+            s_tot:32 = 0
+        .rd_lp:
+            t0:32 = s_cap:32
+            t0:32 -= 1
+            if s_tot:32 >=u t0:32 then
+                goto .rd_done
+            end
+            a0:32 = mem32[stack + frame.pipefd]
+            a1 = s_out
+            a1 += s_tot
+            a2:32 = t0:32
+            a2:32 -= s_tot:32
+            invoke linux.sys_read
+            if r0 >s 0 then
+                s_tot:32 += r0:32
+                goto .rd_lp
+            end
+            t1 = -abi.EINTR
+            if r0 == t1 then
+                goto .rd_lp
+            end
 
-        // Reap child synchronously (prevent zombies)
-    .wait_lp:
-        mov edi, r14d
-        lea rsi, [rsp + frame.wstatus]
-        xor edx, edx
-        xor ecx, ecx
-        call linux.sys_wait4
-        cmp rax, -abi.EINTR
-        je .wait_lp
+        .rd_done:
+            a0:32 = mem32[stack + frame.pipefd]
+            invoke linux.sys_close
 
-        // Verify exit status == 0
-        cmp dword [rsp + frame.wstatus], 0
-        jne .ret_zero
+            // Reap child synchronously (prevent zombies)
+        .wait_lp:
+            a0:32 = s_pid:32
+            addr_stack @a1, frame.wstatus
+            a2 = 0
+            a3 = 0
+            invoke linux.sys_wait4
+            t1 = -abi.EINTR
+            if r0 == t1 then
+                goto .wait_lp
+            end
 
-        // Trim trailing whitespace / CR / LF
-    .trim:
-        test r15d, r15d
-        jz .ret_zero
-        movzx eax, byte [r12 + r15 - 1]
-        cmp al, 10
-        je .trim_dec
-        cmp al, 13
-        je .trim_dec
-        cmp al, ' '
-        je .trim_dec
-        jmp .trim_ok
-    .trim_dec:
-        sub r15d, 1
-        jmp .trim
-    .trim_ok:
-        mov byte [r12 + r15], 0
-        mov eax, r15d
-        jmp .done
+            // Verify exit status == 0
+            t0:32 = mem32[stack + frame.wstatus]
+            if t0:32 ~= 0 then
+                goto .ret_zero
+            end
 
-        // ---- Child ----
-    .in_child:
-        // Redirect stdout to pipe write end
-        mov edi, [rsp + frame.pipefd + 4]
-        mov esi, abi.STDOUT
-        call linux.sys_dup2
-        // Silence stderr -> /dev/null
-        mov edi, abi.AT_FDCWD
-        lea rsi, [str_dev_null]
-        mov edx, abi.O_WRONLY
-        xor ecx, ecx
-        call linux.sys_openat
-        test rax, rax
-        js .child_close_pipe
-        mov edi, eax
-        cmp edi, abi.STDERR
-        je .child_close_pipe
-        mov esi, abi.STDERR
-        call linux.sys_dup2
-        call linux.sys_close
-    .child_close_pipe:
-        mov edi, [rsp + frame.pipefd + 0]
-        call linux.sys_close
-        mov edi, [rsp + frame.pipefd + 4]
-        call linux.sys_close
+            // Trim trailing whitespace / CR / LF
+        .trim:
+            if s_tot:32 == 0 then
+                goto .ret_zero
+            end
+            t0:32 = s_tot:32
+            t0:32 -= 1
+            r0:32 = mem8[s_out + t0]
+            if r0:32 == 10 then
+                s_tot:32 -= 1
+                goto .trim
+            end
+            if r0:32 == 13 then
+                s_tot:32 -= 1
+                goto .trim
+            end
+            if r0:32 == ' ' then
+                s_tot:32 -= 1
+                goto .trim
+            end
+            t0:32 = 0
+            mem8[s_out + s_tot] = t0:32
+            r0:32 = s_tot:32
+            goto .done
 
-        // Build argv = ["fc-match", "-f", "%{file}\n", pattern, NULL]
-        lea rax, [str_fcmatch_arg0]
-        mov [rsp + frame.argv + 0], rax
-        lea rax, [str_fcmatch_arg1]
-        mov [rsp + frame.argv + 8], rax
-        lea rax, [str_fcmatch_arg2]
-        mov [rsp + frame.argv + 16], rax
-        mov [rsp + frame.argv + 24], rbx
-        mov qword [rsp + frame.argv + 32], 0
+            // ---- Child ----
+        .in_child:
+            // Redirect stdout to pipe write end
+            a0:32 = mem32[stack + frame.pipefd + 4]
+            a1:32 = abi.STDOUT
+            invoke linux.sys_dup2
 
-        // Try standard Linux paths for fc-match
-        lea rdi, [str_fcmatch_usr]
-        lea rsi, [rsp + frame.argv]
-        mov rdx, rbp
-        call linux.sys_execve
+            // Silence stderr -> /dev/null
+            a0 = abi.AT_FDCWD
+            addr.near @a1, str_dev_null
+            a2:32 = abi.O_WRONLY
+            a3:32 = 0
+            invoke linux.sys_openat
+            if r0 >=s 0 then
+                s_pid:32 = r0:32
+                if s_pid:32 ~= abi.STDERR then
+                    a0:32 = s_pid:32
+                    a1:32 = abi.STDERR
+                    invoke linux.sys_dup2
+                    a0:32 = s_pid:32
+                    invoke linux.sys_close
+                end
+            end
 
-        lea rdi, [str_fcmatch_bin]
-        lea rsi, [rsp + frame.argv]
-        mov rdx, rbp
-        call linux.sys_execve
+            a0:32 = mem32[stack + frame.pipefd]
+            invoke linux.sys_close
+            a0:32 = mem32[stack + frame.pipefd + 4]
+            invoke linux.sys_close
 
-        lea rdi, [str_fcmatch_local]
-        lea rsi, [rsp + frame.argv]
-        mov rdx, rbp
-        call linux.sys_execve
+            // Build argv = ["fc-match", "-f", "%{file}\n", pattern, NULL]
+            addr.near @r0, str_fcmatch_arg0
+            mem64[stack + frame.argv] = r0
+            addr.near @r0, str_fcmatch_arg1
+            mem64[stack + frame.argv + 8] = r0
+            addr.near @r0, str_fcmatch_arg2
+            mem64[stack + frame.argv + 16] = r0
+            mem64[stack + frame.argv + 24] = s_pat
+            r0 = 0
+            mem64[stack + frame.argv + 32] = r0
 
-        lea rdi, [str_fcmatch_nix]
-        lea rsi, [rsp + frame.argv]
-        mov rdx, rbp
-        call linux.sys_execve
+            // Try standard Linux paths for fc-match
+            addr.near @a0, str_fcmatch_usr
+            addr_stack @a1, frame.argv
+            a2 = s_envp
+            invoke linux.sys_execve
 
-        mov edi, 127
-        call linux.sys_exit_group
+            addr.near @a0, str_fcmatch_bin
+            addr_stack @a1, frame.argv
+            a2 = s_envp
+            invoke linux.sys_execve
 
-    .fail_pipe:
-        mov edi, [rsp + frame.pipefd + 0]
-        call linux.sys_close
-        mov edi, [rsp + frame.pipefd + 4]
-        call linux.sys_close
-    .ret_zero:
-        mov byte [r12], 0
-        xor eax, eax
-    .done:
+            addr.near @a0, str_fcmatch_local
+            addr_stack @a1, frame.argv
+            a2 = s_envp
+            invoke linux.sys_execve
+
+            addr.near @a0, str_fcmatch_nix
+            addr_stack @a1, frame.argv
+            a2 = s_envp
+            invoke linux.sys_execve
+
+            a0:32 = 127
+            invoke linux.sys_exit_group
+
+        .fail_pipe:
+            a0:32 = mem32[stack + frame.pipefd]
+            invoke linux.sys_close
+            a0:32 = mem32[stack + frame.pipefd + 4]
+            invoke linux.sys_close
+        .ret_zero:
+            t0:32 = 0
+            mem8[s_out] = t0:32
+            r0:32 = 0
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _sf_parse_fc_xml(rdi=xml_buf, rsi=xml_len, rdx=out_fam, ecx=cap) -> eax=1 if found else 0
+// _sf_parse_fc_xml(arg0=xml_buf, arg1=xml_len, arg2=out_fam, arg3=cap) -> ret0=1 if found else 0
 // Scans Fontconfig XML for a monospace alias/match rule and extracts the preferred family.
 // Handles both:
 //   <test name="family"><string>monospace</string></test> ... <edit ...><string>FAM</string>
 //   <alias><family>monospace</family><prefer><family>FAM</family>
 // ----------------------------------------------------------------------------
 _sf_parse_fc_xml:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(tag_pos: u64), align 16
-        mov rbx, rdi                    // xml_buf
-        mov r12, rsi                    // xml_len
-        mov r13, rdx                    // out_fam
-        mov r14d, ecx                   // cap
-        xor r15d, r15d                  // search pos
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_buf @ abi.s0, s_win @ abi.s1, s_len @ abi.s2
+        let s_out @ abi.s3, s_cap @ abi.s4, s_pos @ abi.s5
 
-    .scan_lp:
-        cmp r15, r12
-        jae .not_found
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(tag_pos: u64), align 16
+            s_buf = a0
+            s_len = a1
+            s_out = a2
+            s_cap:32 = a3:32
+            s_pos = 0
 
-        // Find next occurrence of "monospace"
-        lea rdi, [rbx + r15]
-        mov rsi, r12
-        sub rsi, r15
-        lea rdx, [str_monospace]
-        call _sf_find_substr
-        test rax, rax
-        js .not_found
+        .scan_lp:
+            if s_pos >=u s_len then
+                goto .not_found
+            end
 
-        add r15, rax
-        add r15, 9                      // advance past "monospace"
+            // Find next occurrence of "monospace"
+            a0 = s_buf
+            a0 += s_pos
+            a1 = s_len
+            a1 -= s_pos
+            addr.near @a2, str_monospace
+            invoke _sf_find_substr
+            if r0 <s 0 then
+                goto .not_found
+            end
 
-        // Window of up to 512 bytes after "monospace"
-        mov rbp, r12
-        sub rbp, r15
-        cmp rbp, 512
-        jbe .win_ok
-        mov ebp, 512
-    .win_ok:
-        // Case A: <prefer> ... <family>FAM</family>
-        lea rdi, [rbx + r15]
-        mov rsi, rbp
-        lea rdx, [str_tag_prefer]
-        call _sf_find_substr
-        test rax, rax
-        js .try_edit
+            s_pos += r0
+            s_pos += 9                          // advance past "monospace"
 
-        lea r8, [r15 + rax + 8]         // after "<prefer>"
-        mov [rsp + frame.tag_pos], r8
-        mov r9, r12
-        sub r9, r8
-        cmp r9, 256
-        jbe .pref_w_ok
-        mov r9d, 256
-    .pref_w_ok:
-        lea rdi, [rbx + r8]
-        mov rsi, r9
-        lea rdx, [str_tag_family]
-        call _sf_find_substr
-        test rax, rax
-        js .try_edit
-        mov r8, [rsp + frame.tag_pos]
-        lea r8, [r8 + rax + 8]          // start of family text
-        jmp .extract_until_lt
+            // Window of up to 512 bytes after "monospace"
+            s_win = s_len
+            s_win -= s_pos
+            if s_win >u 512 then
+                s_win = 512
+            end
 
-    .try_edit:
-        // Case B: <edit ... <string>FAM</string>
-        lea rdi, [rbx + r15]
-        mov rsi, rbp
-        lea rdx, [str_tag_edit]
-        call _sf_find_substr
-        test rax, rax
-        js .scan_lp
+            // Case A: <prefer> ... <family>FAM</family>
+            a0 = s_buf
+            a0 += s_pos
+            a1 = s_win
+            addr.near @a2, str_tag_prefer
+            invoke _sf_find_substr
+            if r0 <s 0 then
+                goto .try_edit
+            end
 
-        lea r8, [r15 + rax + 5]
-        mov [rsp + frame.tag_pos], r8
-        mov r9, r12
-        sub r9, r8
-        cmp r9, 256
-        jbe .edit_w_ok
-        mov r9d, 256
-    .edit_w_ok:
-        lea rdi, [rbx + r8]
-        mov rsi, r9
-        lea rdx, [str_tag_string]
-        call _sf_find_substr
-        test rax, rax
-        js .scan_lp
-        mov r8, [rsp + frame.tag_pos]
-        lea r8, [r8 + rax + 8]          // start of string text
+            a4 = s_pos
+            a4 += r0
+            a4 += 8                             // after "<prefer>"
+            mem64[stack + frame.tag_pos] = a4
+            a5 = s_len
+            a5 -= a4
+            if a5 >u 256 then
+                a5 = 256
+            end
+            a0 = s_buf
+            a0 += a4
+            a1 = a5
+            addr.near @a2, str_tag_family
+            invoke _sf_find_substr
+            if r0 <s 0 then
+                goto .try_edit
+            end
+            a4 = mem64[stack + frame.tag_pos]
+            a4 += r0
+            a4 += 8                             // start of family text
+            goto .extract_until_lt
 
-    .extract_until_lt:
-        // Skip leading whitespace
-    .skip_ws:
-        cmp r8, r12
-        jae .scan_lp
-        movzx eax, byte [rbx + r8]
-        cmp al, ' '
-        je .ws_inc
-        cmp al, 9
-        je .ws_inc
-        cmp al, 10
-        je .ws_inc
-        cmp al, 13
-        je .ws_inc
-        jmp .copy_fam
-    .ws_inc:
-        add r8, 1
-        jmp .skip_ws
+        .try_edit:
+            // Case B: <edit ... <string>FAM</string>
+            a0 = s_buf
+            a0 += s_pos
+            a1 = s_win
+            addr.near @a2, str_tag_edit
+            invoke _sf_find_substr
+            if r0 <s 0 then
+                goto .scan_lp
+            end
 
-    .copy_fam:
-        xor ecx, ecx
-        lea edx, [r14d - 1]
-    .cf_lp:
-        cmp r8, r12
-        jae .cf_end
-        cmp ecx, edx
-        jae .cf_end
-        mov al, byte [rbx + r8]
-        cmp al, '<'
-        je .cf_end
-        cmp al, 10
-        je .cf_end
-        cmp al, 13
-        je .cf_end
-        mov byte [r13 + rcx], al
-        add r8, 1
-        add ecx, 1
-        jmp .cf_lp
+            a4 = s_pos
+            a4 += r0
+            a4 += 5
+            mem64[stack + frame.tag_pos] = a4
+            a5 = s_len
+            a5 -= a4
+            if a5 >u 256 then
+                a5 = 256
+            end
+            a0 = s_buf
+            a0 += a4
+            a1 = a5
+            addr.near @a2, str_tag_string
+            invoke _sf_find_substr
+            if r0 <s 0 then
+                goto .scan_lp
+            end
+            a4 = mem64[stack + frame.tag_pos]
+            a4 += r0
+            a4 += 8                             // start of string text
 
-    .cf_end:
-        // Trim trailing spaces
-    .cf_trim:
-        test ecx, ecx
-        jz .scan_lp
-        cmp byte [r13 + rcx - 1], ' '
-        jne .cf_nul
-        sub ecx, 1
-        jmp .cf_trim
-    .cf_nul:
-        mov byte [r13 + rcx], 0
+        .extract_until_lt:
+            // Skip leading whitespace
+        .skip_ws:
+            if a4 >=u s_len then
+                goto .scan_lp
+            end
+            r0:32 = mem8[s_buf + a4]
+            if r0:32 == ' ' then
+                a4 += 1
+                goto .skip_ws
+            end
+            if r0:32 == 9 then
+                a4 += 1
+                goto .skip_ws
+            end
+            if r0:32 == 10 then
+                a4 += 1
+                goto .skip_ws
+            end
+            if r0:32 == 13 then
+                a4 += 1
+                goto .skip_ws
+            end
 
-        // Reject if extracted family is literally "monospace"
-        mov rdi, r13
-        lea rsi, [str_monospace]
-        call linux.cstr_eq
-        test eax, eax
-        jnz .scan_lp
+            a3:32 = 0
+            a2:32 = s_cap:32
+            a2:32 -= 1
+        .cf_lp:
+            if a4 >=u s_len then
+                goto .cf_end
+            end
+            if a3:32 >=u a2:32 then
+                goto .cf_end
+            end
+            r0:32 = mem8[s_buf + a4]
+            if r0:32 == '<' then
+                goto .cf_end
+            end
+            if r0:32 == 10 then
+                goto .cf_end
+            end
+            if r0:32 == 13 then
+                goto .cf_end
+            end
+            mem8[s_out + a3] = r0:32
+            a4 += 1
+            a3:32 += 1
+            goto .cf_lp
 
-        mov eax, 1
-        jmp .done
+        .cf_end:
+            // Trim trailing spaces
+        .cf_trim:
+            if a3:32 == 0 then
+                goto .scan_lp
+            end
+            t0:32 = a3:32
+            t0:32 -= 1
+            r0:32 = mem8[s_out + t0]
+            if r0:32 == ' ' then
+                a3:32 -= 1
+                goto .cf_trim
+            end
+            t0:32 = 0
+            mem8[s_out + a3] = t0:32
 
-    .not_found:
-        xor eax, eax
-    .done:
+            // Reject if extracted family is literally "monospace"
+            a0 = s_out
+            addr.near @a1, str_monospace
+            invoke linux.cstr_eq
+            if r0:32 ~= 0 then
+                goto .scan_lp
+            end
+
+            r0:32 = 1
+            goto .done
+
+        .not_found:
+            r0:32 = 0
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _sf_read_fc_file(rdi=path_cstr, rsi=xml_buf_16k, rdx=out_fam, ecx=cap) -> eax=1 if found
+// _sf_read_fc_file(arg0=path_cstr, arg1=xml_buf_16k, arg2=out_fam, arg3=cap) -> ret0=1 if found
 // ----------------------------------------------------------------------------
 _sf_read_fc_file:
-    frame save rbx, r12, r13, r14, align 16
-        mov r12, rsi                    // xml_buf
-        mov r13, rdx                    // out_fam
-        mov r14d, ecx                   // cap
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0
+        let s_fd @ abi.s0, s_xml @ abi.s1, s_out @ abi.s2
+        let s_cap @ abi.s3, s_nread @ abi.s4
 
-        mov rsi, rdi
-        mov edi, abi.AT_FDCWD
-        mov edx, abi.O_RDONLY | abi.O_CLOEXEC
-        xor ecx, ecx
-        call linux.sys_openat
-        test rax, rax
-        js .ret_zero
-        mov ebx, eax                    // fd
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_xml = a1
+            s_out = a2
+            s_cap:32 = a3:32
 
-        mov edi, ebx
-        mov rsi, r12
-        mov edx, SF_XML_CAP - 1
-        call linux.sys_read
-        mov r8, rax                     // nread
+            a1 = a0
+            a0 = abi.AT_FDCWD
+            movi @a2, abi.O_RDONLY | abi.O_CLOEXEC
+            a3:32 = 0
+            invoke linux.sys_openat
+            if r0 <s 0 then
+                r0:32 = 0
+                goto .done
+            end
+            s_fd:32 = r0:32
 
-        mov edi, ebx
-        call linux.sys_close
+            a0:32 = s_fd:32
+            a1 = s_xml
+            a2:32 = SF_XML_CAP - 1
+            invoke linux.sys_read
+            s_nread = r0
 
-        test r8, r8
-        jle .ret_zero
-        mov byte [r12 + r8], 0
+            a0:32 = s_fd:32
+            invoke linux.sys_close
 
-        mov rdi, r12
-        mov rsi, r8
-        mov rdx, r13
-        mov ecx, r14d
-        call _sf_parse_fc_xml
-        jmp .done
+            if s_nread <=s 0 then
+                r0:32 = 0
+                goto .done
+            end
+            t0:32 = 0
+            mem8[s_xml + s_nread] = t0:32
 
-    .ret_zero:
-        xor eax, eax
-    .done:
+            a0 = s_xml
+            a1 = s_nread
+            a2 = s_out
+            a3:32 = s_cap:32
+            invoke _sf_parse_fc_xml
+
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _sf_extract_kde_fixed(rdi=envp, rsi=work, rdx=out_fam, ecx=cap) -> eax=1 if found
+// _sf_extract_kde_fixed(arg0=envp, arg1=work, arg2=out_fam, arg3=cap) -> ret0=1 if found
 // Reads $HOME/.config/kdeglobals for `fixed=<FamilyName>,...`.
 // ----------------------------------------------------------------------------
 _sf_extract_kde_fixed:
-    frame save rbx, r12, r13, r14, align 16
-        mov rbx, rsi                    // SysFontWork*
-        mov r12, rdx                    // out_fam
-        mov r13d, ecx                   // cap
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, r0 @ abi.ret0, t0 @ abi.t0
+        let s_work @ abi.s0, s_out @ abi.s1, s_cap @ abi.s2
+        let s_fd @ abi.s3, s_nread @ abi.s4
 
-        lea rsi, [str_env_home]
-        call linux.env_lookup
-        test rax, rax
-        jz .ret_zero
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_work = a1
+            s_out = a2
+            s_cap:32 = a3:32
 
-        lea rdi, [rbx + SysFontWork.tmp_path]
-        mov rsi, rax
-        lea rdx, [str_kdeglobals_rel]
-        mov ecx, SF_PATH_CAP
-        call _sf_join_path
-        test eax, eax
-        jz .ret_zero
+            addr.near @a1, str_env_home
+            invoke linux.env_lookup
+            if r0 == 0 then
+                goto .ret_zero
+            end
 
-        mov edi, abi.AT_FDCWD
-        lea rsi, [rbx + SysFontWork.tmp_path]
-        mov edx, abi.O_RDONLY | abi.O_CLOEXEC
-        xor ecx, ecx
-        call linux.sys_openat
-        test rax, rax
-        js .ret_zero
-        mov r14d, eax                   // fd
+            a1 = r0
+            a0 = s_work
+            a0 += SysFontWork.tmp_path
+            addr.near @a2, str_kdeglobals_rel
+            a3:32 = SF_PATH_CAP
+            invoke _sf_join_path
+            if r0:32 == 0 then
+                goto .ret_zero
+            end
 
-        mov edi, r14d
-        lea rsi, [rbx + SysFontWork.xml_buf]
-        mov edx, SF_XML_CAP - 1
-        call linux.sys_read
-        mov r8, rax
+            a0 = abi.AT_FDCWD
+            a1 = s_work
+            a1 += SysFontWork.tmp_path
+            movi @a2, abi.O_RDONLY | abi.O_CLOEXEC
+            a3:32 = 0
+            invoke linux.sys_openat
+            if r0 <s 0 then
+                goto .ret_zero
+            end
+            s_fd:32 = r0:32
 
-        mov edi, r14d
-        call linux.sys_close
+            a0:32 = s_fd:32
+            a1 = s_work
+            a1 += SysFontWork.xml_buf
+            a2:32 = SF_XML_CAP - 1
+            invoke linux.sys_read
+            s_nread = r0
 
-        test r8, r8
-        jle .ret_zero
-        mov byte [rbx + SysFontWork.xml_buf + r8], 0
+            a0:32 = s_fd:32
+            invoke linux.sys_close
 
-        lea rdi, [rbx + SysFontWork.xml_buf]
-        mov rsi, r8
-        lea rdx, [str_kde_fixed]
-        call _sf_find_substr
-        test rax, rax
-        js .ret_zero
+            if s_nread <=s 0 then
+                goto .ret_zero
+            end
+            a0 = s_work
+            a0 += SysFontWork.xml_buf
+            t0:32 = 0
+            mem8[a0 + s_nread] = t0:32
 
-        // Copy family after "\nfixed=" until ',' or '\n' or '\r'
-        lea r9, [rbx + SysFontWork.xml_buf + rax + 7]
-        xor ecx, ecx
-        lea edx, [r13d - 1]
-    .cp_lp:
-        cmp ecx, edx
-        jae .cp_end
-        mov al, byte [r9 + rcx]
-        test al, al
-        jz .cp_end
-        cmp al, ','
-        je .cp_end
-        cmp al, 10
-        je .cp_end
-        cmp al, 13
-        je .cp_end
-        mov byte [r12 + rcx], al
-        add ecx, 1
-        jmp .cp_lp
-    .cp_end:
-        mov byte [r12 + rcx], 0
-        test ecx, ecx
-        jz .ret_zero
-        mov eax, 1
-        jmp .done
+            a1 = s_nread
+            addr.near @a2, str_kde_fixed
+            invoke _sf_find_substr
+            if r0 <s 0 then
+                goto .ret_zero
+            end
 
-    .ret_zero:
-        xor eax, eax
-    .done:
+            // Copy family after "\nfixed=" until ',' or '\n' or '\r'
+            a4 = s_work
+            a4 += SysFontWork.xml_buf
+            a4 += r0
+            a4 += 7
+            a3:32 = 0
+            a2:32 = s_cap:32
+            a2:32 -= 1
+            while a3:32 <u a2:32 do
+                r0:32 = mem8[a4 + a3]
+                if r0:32 == 0 then
+                    break
+                end
+                if r0:32 == ',' then
+                    break
+                end
+                if r0:32 == 10 then
+                    break
+                end
+                if r0:32 == 13 then
+                    break
+                end
+                mem8[s_out + a3] = r0:32
+                a3:32 += 1
+            end
+            t0:32 = 0
+            mem8[s_out + a3] = t0:32
+            if a3:32 == 0 then
+                goto .ret_zero
+            end
+            r0:32 = 1
+            goto .done
+
+        .ret_zero:
+            r0:32 = 0
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _sf_discover_family(rdi=SysFontWork*, rsi=envp) -> eax=1 if work.family populated else 0
+// _sf_discover_family(arg0=SysFontWork*, arg1=envp) -> ret0=1 if work.family populated else 0
 // Checks kdeglobals, ~/.config/fontconfig/fonts.conf, /etc/fonts/local.conf,
 // and /etc/fonts/conf.d/*.conf (picking the lexicographically lowest matching prefix).
 // ----------------------------------------------------------------------------
 _sf_discover_family:
-    frame save rbx, rbp, r12, r13, r14, r15, align 16
-        mov rbx, rdi                    // SysFontWork*
-        mov rbp, rsi                    // envp
-        mov byte [rbx + SysFontWork.family], 0
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_work @ abi.s0, s_envp @ abi.s1, s_dfd @ abi.s2
+        let s_nbytes @ abi.s3, s_pos @ abi.s4, s_ent @ abi.s5
 
-        // 1. KDE Plasma fixed font (~/.config/kdeglobals)
-        mov rdi, rbp
-        mov rsi, rbx
-        lea rdx, [rbx + SysFontWork.family]
-        mov ecx, SF_FAM_CAP
-        call _sf_extract_kde_fixed
-        test eax, eax
-        jnz .found
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_work = a0
+            s_envp = a1
+            t0:32 = 0
+            mem8[s_work + SysFontWork.family] = t0:32
 
-        // 2. User Fontconfig (~/.config/fontconfig/fonts.conf)
-        mov rdi, rbp
-        lea rsi, [str_env_home]
-        call linux.env_lookup
-        test rax, rax
-        jz .chk_local_conf
+            // 1. KDE Plasma fixed font (~/.config/kdeglobals)
+            a0 = s_envp
+            a1 = s_work
+            a2 = s_work
+            a2 += SysFontWork.family
+            a3:32 = SF_FAM_CAP
+            invoke _sf_extract_kde_fixed
+            if r0:32 ~= 0 then
+                goto .found
+            end
 
-        lea rdi, [rbx + SysFontWork.tmp_path]
-        mov rsi, rax
-        lea rdx, [str_user_fc_rel]
-        mov ecx, SF_PATH_CAP
-        call _sf_join_path
-        test eax, eax
-        jz .chk_local_conf
+            // 2. User Fontconfig (~/.config/fontconfig/fonts.conf)
+            a0 = s_envp
+            addr.near @a1, str_env_home
+            invoke linux.env_lookup
+            if r0 ~= 0 then
+                a1 = r0
+                a0 = s_work
+                a0 += SysFontWork.tmp_path
+                addr.near @a2, str_user_fc_rel
+                a3:32 = SF_PATH_CAP
+                invoke _sf_join_path
+                if r0:32 ~= 0 then
+                    a0 = s_work
+                    a0 += SysFontWork.tmp_path
+                    a1 = s_work
+                    a1 += SysFontWork.xml_buf
+                    a2 = s_work
+                    a2 += SysFontWork.family
+                    a3:32 = SF_FAM_CAP
+                    invoke _sf_read_fc_file
+                    if r0:32 ~= 0 then
+                        goto .found
+                    end
+                end
+            end
 
-        lea rdi, [rbx + SysFontWork.tmp_path]
-        lea rsi, [rbx + SysFontWork.xml_buf]
-        lea rdx, [rbx + SysFontWork.family]
-        mov ecx, SF_FAM_CAP
-        call _sf_read_fc_file
-        test eax, eax
-        jnz .found
+            // 3. /etc/fonts/local.conf
+            addr.near @a0, str_etc_local_conf
+            a1 = s_work
+            a1 += SysFontWork.xml_buf
+            a2 = s_work
+            a2 += SysFontWork.family
+            a3:32 = SF_FAM_CAP
+            invoke _sf_read_fc_file
+            if r0:32 ~= 0 then
+                goto .found
+            end
 
-    .chk_local_conf:
-        // 3. /etc/fonts/local.conf
-        lea rdi, [str_etc_local_conf]
-        lea rsi, [rbx + SysFontWork.xml_buf]
-        lea rdx, [rbx + SysFontWork.family]
-        mov ecx, SF_FAM_CAP
-        call _sf_read_fc_file
-        test eax, eax
-        jnz .found
+            // 4. Scan /etc/fonts/conf.d/*.conf picking lowest-sorted matching .conf filename
+            t0:32 = 0
+            mem8[s_work + SysFontWork.best_conf] = t0:32
+            a0 = abi.AT_FDCWD
+            addr.near @a1, str_etc_confd
+            movi @a2, abi.O_RDONLY | abi.O_DIRECTORY | abi.O_CLOEXEC
+            a3:32 = 0
+            invoke linux.sys_openat
+            if r0 <s 0 then
+                goto .not_found
+            end
+            s_dfd:32 = r0:32
 
-        // 4. Scan /etc/fonts/conf.d/*.conf picking lowest-sorted matching .conf filename
-        mov byte [rbx + SysFontWork.best_conf], 0
-        mov edi, abi.AT_FDCWD
-        lea rsi, [str_etc_confd]
-        mov edx, abi.O_RDONLY | abi.O_DIRECTORY | abi.O_CLOEXEC
-        xor ecx, ecx
-        call linux.sys_openat
-        test rax, rax
-        js .not_found
-        mov r12d, eax                   // dir_fd
+        .gd_lp:
+            a0:32 = s_dfd:32
+            movi @a1, SysFontWork.dent_buf
+            a1 += s_work
+            a2:32 = SF_DIRENT_CAP
+            invoke linux.sys_getdents64
+            if r0 <=s 0 then
+                goto .gd_done
+            end
+            s_nbytes = r0
+            s_pos = 0
 
-    .gd_lp:
-        mov edi, r12d
-        lea rsi, [rbx + SysFontWork.dent_buf]
-        mov edx, SF_DIRENT_CAP
-        call linux.sys_getdents64
-        test rax, rax
-        jle .gd_done
-        mov r13, rax                    // nbytes
-        xor r14d, r14d                  // pos
+        .ent_lp:
+            if s_pos >=u s_nbytes then
+                goto .gd_lp
+            end
+            movi @s_ent, SysFontWork.dent_buf
+            s_ent += s_work
+            s_ent += s_pos
+            r0:32 = mem16[s_ent + 16]           // d_reclen
+            if r0:32 == 0 then
+                goto .gd_done
+            end
+            s_pos += r0
 
-    .ent_lp:
-        cmp r14, r13
-        jae .gd_lp
-        lea r15, [rbx + SysFontWork.dent_buf + r14]
-        movzx eax, word [r15 + 16]      // d_reclen
-        test eax, eax
-        jz .gd_done
-        add r14, rax
+            a4 = s_ent
+            a4 += 19                            // d_name
+            r0:32 = mem8[a4]
+            if r0:32 == '.' then
+                goto .ent_lp
+            end
 
-        lea r8, [r15 + 19]              // d_name
-        cmp byte [r8], '.'
-        je .ent_lp
+            // If we already have a best_conf, skip any filename >= best_conf lexicographically
+            r0:32 = mem8[s_work + SysFontWork.best_conf]
+            if r0:32 ~= 0 then
+                a5 = s_work
+                a5 += SysFontWork.best_conf
+                a3 = 0
+            .lex_lp:
+                r0:32 = mem8[a4 + a3]
+                t0:32 = mem8[a5 + a3]
+                if r0:32 <u t0:32 then
+                    goto .try_conf              // d_name < best_conf -> higher priority
+                end
+                if r0:32 >u t0:32 then
+                    goto .ent_lp                // d_name > best_conf -> lower priority
+                end
+                if r0:32 == 0 then
+                    goto .ent_lp
+                end
+                a3 += 1
+                goto .lex_lp
+            end
 
-        // If we already have a best_conf, skip any filename >= best_conf lexicographically!
-        cmp byte [rbx + SysFontWork.best_conf], 0
-        je .try_conf
-        // Lexicographical compare r8 vs best_conf
-        xor ecx, ecx
-    .lex_lp:
-        movzx eax, byte [r8 + rcx]
-        movzx edx, byte [rbx + SysFontWork.best_conf + rcx]
-        cmp eax, edx
-        jb .try_conf                    // r8 < best_conf -> higher priority!
-        ja .ent_lp                      // r8 > best_conf -> lower priority, skip!
-        test eax, eax
-        jz .ent_lp
-        add ecx, 1
-        jmp .lex_lp
+        .try_conf:
+            a0 = s_work
+            a0 += SysFontWork.tmp_path
+            addr.near @a1, str_etc_confd
+            a2 = a4
+            a3:32 = SF_PATH_CAP
+            invoke _sf_join_path
+            if r0:32 == 0 then
+                goto .ent_lp
+            end
 
-    .try_conf:
-        lea rdi, [rbx + SysFontWork.tmp_path]
-        lea rsi, [str_etc_confd]
-        mov rdx, r8
-        mov ecx, SF_PATH_CAP
-        call _sf_join_path
-        test eax, eax
-        jz .ent_lp
+            a0 = s_work
+            a0 += SysFontWork.tmp_path
+            a1 = s_work
+            a1 += SysFontWork.xml_buf
+            a2 = s_work
+            a2 += SysFontWork.cand_fam
+            a3:32 = SF_FAM_CAP
+            invoke _sf_read_fc_file
+            if r0:32 == 0 then
+                goto .ent_lp
+            end
 
-        lea rdi, [rbx + SysFontWork.tmp_path]
-        lea rsi, [rbx + SysFontWork.xml_buf]
-        lea rdx, [rbx + SysFontWork.cand_fam]
-        mov ecx, SF_FAM_CAP
-        call _sf_read_fc_file
-        test eax, eax
-        jz .ent_lp
+            // Found a higher-priority monospace config! Record best_conf & family.
+            a0 = s_work
+            a0 += SysFontWork.best_conf
+            a1 = s_ent
+            a1 += 19
+            a2:32 = SF_PATH_CAP
+            invoke _sf_copy_cstr
 
-        // Found a higher-priority monospace config! Record best_conf & family.
-        lea rdi, [rbx + SysFontWork.best_conf]
-        lea rsi, [r15 + 19]
-        mov edx, SF_PATH_CAP
-        call _sf_copy_cstr
+            a0 = s_work
+            a0 += SysFontWork.family
+            a1 = s_work
+            a1 += SysFontWork.cand_fam
+            a2:32 = SF_FAM_CAP
+            invoke _sf_copy_cstr
+            goto .ent_lp
 
-        lea rdi, [rbx + SysFontWork.family]
-        lea rsi, [rbx + SysFontWork.cand_fam]
-        mov edx, SF_FAM_CAP
-        call _sf_copy_cstr
-        jmp .ent_lp
+        .gd_done:
+            a0:32 = s_dfd:32
+            invoke linux.sys_close
+            r0:32 = mem8[s_work + SysFontWork.family]
+            if r0:32 ~= 0 then
+                goto .found
+            end
 
-    .gd_done:
-        mov edi, r12d
-        call linux.sys_close
-        cmp byte [rbx + SysFontWork.family], 0
-        jne .found
-
-    .not_found:
-        xor eax, eax
-        jmp .done
-    .found:
-        mov eax, 1
-    .done:
+        .not_found:
+            r0:32 = 0
+            goto .done
+        .found:
+            r0:32 = 1
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _sf_scan_dir_for_family(rdi=SysFontWork*, rsi=root_dir_cstr, rdx=family_cstr) -> eax=1 if reg found
+// _sf_scan_dir_for_family(arg0=SysFontWork*, arg1=root_dir_cstr, arg2=family_cstr) -> ret0=1 if reg found
 // Iteratively scans root_dir (up to depth 4) via SYS_GETDENTS64 for .ttf/.ttc
 // files matching family_cstr, filling work.reg_path and optional work.bold_path.
 // ----------------------------------------------------------------------------
 _sf_scan_dir_for_family:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(sp_cnt: u32, cur_depth: u32, dir_fd: i32, dent_len: u32, dent_pos: u32, cur_dir: u64), align 16
-        mov rbx, rdi                    // SysFontWork*
-        mov rbp, rdx                    // family_cstr
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_work @ abi.s0, s_fam @ abi.s1, s_cur @ abi.s2
+        let s_ent @ abi.s3, s_name @ abi.s4, s_aux @ abi.s5
 
-        // Push root_dir at stack[0], depth = 0
-        lea rdi, [rbx + SysFontWork.dir_stack]
-        mov edx, SF_PATH_CAP
-        call _sf_copy_cstr
-        test eax, eax
-        jz .done_chk
-        mov byte [rbx + SysFontWork.dir_depth + 0], 0
-        mov dword [rsp + frame.sp_cnt], 1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(sp_cnt: u32, cur_depth: u32, dir_fd: i32, dent_len: u32, dent_pos: u32, cur_dir: u64), align 16
+            s_work = a0
+            s_fam = a2
 
-    .stack_lp:
-        mov eax, [rsp + frame.sp_cnt]
-        test eax, eax
-        jz .done_chk
-        sub eax, 1
-        mov [rsp + frame.sp_cnt], eax
+            // Push root_dir at stack[0], depth = 0
+            movi @a0, SysFontWork.dir_stack
+            a0 += s_work
+            a2:32 = SF_PATH_CAP
+            invoke _sf_copy_cstr
+            if r0:32 == 0 then
+                goto .done_chk
+            end
+            movi @t0, SysFontWork.dir_depth
+            t1:32 = 0
+            mem8[s_work + t0] = t1:32
+            t1:32 = 1
+            mem32[stack + frame.sp_cnt] = t1:32
 
-        movzx ecx, byte [rbx + SysFontWork.dir_depth + rax]
-        mov [rsp + frame.cur_depth], ecx
+        .stack_lp:
+            r0:32 = mem32[stack + frame.sp_cnt]
+            if r0:32 == 0 then
+                goto .done_chk
+            end
+            r0:32 -= 1
+            mem32[stack + frame.sp_cnt] = r0:32
 
-        imul rax, rax, SF_PATH_CAP
-        lea r12, [rbx + SysFontWork.dir_stack + rax]
-        mov [rsp + frame.cur_dir], r12
+            movi @t0, SysFontWork.dir_depth
+            t0 += s_work
+            t1:32 = mem8[t0 + r0]
+            mem32[stack + frame.cur_depth] = t1:32
 
-        // Open directory
-        mov edi, abi.AT_FDCWD
-        mov rsi, r12
-        mov edx, abi.O_RDONLY | abi.O_DIRECTORY | abi.O_CLOEXEC
-        xor ecx, ecx
-        call linux.sys_openat
-        test rax, rax
-        js .stack_lp
-        mov [rsp + frame.dir_fd], eax
+            r0 <<= 9                            // * SF_PATH_CAP (512)
+            movi @s_cur, SysFontWork.dir_stack
+            s_cur += s_work
+            s_cur += r0
+            mem64[stack + frame.cur_dir] = s_cur
 
-    .rd_dir:
-        mov edi, [rsp + frame.dir_fd]
-        lea rsi, [rbx + SysFontWork.dent_buf]
-        mov edx, SF_DIRENT_CAP
-        call linux.sys_getdents64
-        test rax, rax
-        jle .close_dir
-        mov [rsp + frame.dent_len], eax
-        mov dword [rsp + frame.dent_pos], 0
+            // Open directory
+            a0 = abi.AT_FDCWD
+            a1 = s_cur
+            movi @a2, abi.O_RDONLY | abi.O_DIRECTORY | abi.O_CLOEXEC
+            a3:32 = 0
+            invoke linux.sys_openat
+            if r0 <s 0 then
+                goto .stack_lp
+            end
+            mem32[stack + frame.dir_fd] = r0:32
 
-    .ent_lp:
-        mov eax, [rsp + frame.dent_pos]
-        cmp eax, [rsp + frame.dent_len]
-        jae .rd_dir
+        .rd_dir:
+            a0:32 = mem32[stack + frame.dir_fd]
+            movi @a1, SysFontWork.dent_buf
+            a1 += s_work
+            a2:32 = SF_DIRENT_CAP
+            invoke linux.sys_getdents64
+            if r0 <=s 0 then
+                goto .close_dir
+            end
+            mem32[stack + frame.dent_len] = r0:32
+            t0:32 = 0
+            mem32[stack + frame.dent_pos] = t0:32
 
-        lea r13, [rbx + SysFontWork.dent_buf + rax]
-        movzx ecx, word [r13 + 16]      // d_reclen
-        test ecx, ecx
-        jz .close_dir
-        add eax, ecx
-        mov [rsp + frame.dent_pos], eax
+        .ent_lp:
+            r0:32 = mem32[stack + frame.dent_pos]
+            t0:32 = mem32[stack + frame.dent_len]
+            if r0:32 >=u t0:32 then
+                goto .rd_dir
+            end
 
-        lea r14, [r13 + 19]             // d_name
-        cmp byte [r14], '.'
-        je .ent_lp
+            movi @s_ent, SysFontWork.dent_buf
+            s_ent += s_work
+            s_ent += r0
+            t1:32 = mem16[s_ent + 16]           // d_reclen
+            if t1:32 == 0 then
+                goto .close_dir
+            end
+            r0:32 += t1:32
+            mem32[stack + frame.dent_pos] = r0:32
 
-        movzx r15d, byte [r13 + 18]     // d_type
+            s_name = s_ent
+            s_name += 19                        // d_name
+            r0:32 = mem8[s_name]
+            if r0:32 == '.' then
+                goto .ent_lp
+            end
 
-        // Check if .ttf / .ttc file
-        mov rdi, r14
-        call _sf_has_ttf_ext
-        test eax, eax
-        jnz .check_font_file
+            s_aux:32 = mem8[s_ent + 18]         // d_type
 
-        // Otherwise if directory (or symlink/unknown) and depth < 4, push subdir
-        cmp dword [rsp + frame.cur_depth], 4
-        jae .ent_lp
-        cmp r15d, abi.DT_DIR
-        je .push_sub
-        test r15d, r15d                 // abi.DT_UNKNOWN == 0
-        jz .push_sub
-        cmp r15d, abi.DT_LNK
-        jne .ent_lp
+            // Check if .ttf / .ttc file
+            a0 = s_name
+            invoke _sf_has_ttf_ext
+            if r0:32 ~= 0 then
+                goto .check_font_file
+            end
 
-    .push_sub:
-        mov eax, [rsp + frame.sp_cnt]
-        cmp eax, SF_STACK_DIRS
-        jae .ent_lp
-        mov ecx, eax
-        imul rcx, rcx, SF_PATH_CAP
-        lea rdi, [rbx + SysFontWork.dir_stack + rcx]
-        mov rsi, [rsp + frame.cur_dir]
-        mov rdx, r14
-        mov ecx, SF_PATH_CAP
-        call _sf_join_path
-        test eax, eax
-        jz .ent_lp
-        mov eax, [rsp + frame.sp_cnt]
-        mov ecx, [rsp + frame.cur_depth]
-        add ecx, 1
-        mov byte [rbx + SysFontWork.dir_depth + rax], cl
-        add eax, 1
-        mov [rsp + frame.sp_cnt], eax
-        jmp .ent_lp
+            // Otherwise if directory (or symlink/unknown) and depth < 4, push subdir
+            t0:32 = mem32[stack + frame.cur_depth]
+            if t0:32 >=u 4 then
+                goto .ent_lp
+            end
+            if s_aux:32 == abi.DT_DIR then
+                goto .push_sub
+            end
+            if s_aux:32 == abi.DT_UNKNOWN then
+                goto .push_sub
+            end
+            if s_aux:32 ~= abi.DT_LNK then
+                goto .ent_lp
+            end
 
-    .check_font_file:
-        // Must match requested family name
-        mov rdi, r14
-        mov rsi, rbp
-        call _sf_norm_contains
-        test eax, eax
-        jz .ent_lp
+        .push_sub:
+            t0:32 = mem32[stack + frame.sp_cnt]
+            if t0:32 >=u SF_STACK_DIRS then
+                goto .ent_lp
+            end
+            t0 <<= 9                            // * SF_PATH_CAP (512)
+            movi @a0, SysFontWork.dir_stack
+            a0 += s_work
+            a0 += t0
+            a1 = mem64[stack + frame.cur_dir]
+            a2 = s_name
+            a3:32 = SF_PATH_CAP
+            invoke _sf_join_path
+            if r0:32 == 0 then
+                goto .ent_lp
+            end
+            r0:32 = mem32[stack + frame.sp_cnt]
+            t1:32 = mem32[stack + frame.cur_depth]
+            t1:32 += 1
+            movi @t0, SysFontWork.dir_depth
+            t0 += s_work
+            mem8[t0 + r0] = t1:32
+            r0:32 += 1
+            mem32[stack + frame.sp_cnt] = r0:32
+            goto .ent_lp
 
-        // Reject Italic / Oblique faces
-        mov rdi, r14
-        lea rsi, [str_italic]
-        call _sf_norm_contains
-        test eax, eax
-        jnz .ent_lp
-        mov rdi, r14
-        lea rsi, [str_oblique]
-        call _sf_norm_contains
-        test eax, eax
-        jnz .ent_lp
+        .check_font_file:
+            // Must match requested family name
+            a0 = s_name
+            a1 = s_fam
+            invoke _sf_norm_contains
+            if r0:32 == 0 then
+                goto .ent_lp
+            end
 
-        // Check if Bold
-        mov rdi, r14
-        lea rsi, [str_bold]
-        call _sf_norm_contains
-        test eax, eax
-        jnz .is_bold
+            // Reject Italic / Oblique faces
+            a0 = s_name
+            addr.near @a1, str_italic
+            invoke _sf_norm_contains
+            if r0:32 ~= 0 then
+                goto .ent_lp
+            end
+            a0 = s_name
+            addr.near @a1, str_oblique
+            invoke _sf_norm_contains
+            if r0:32 ~= 0 then
+                goto .ent_lp
+            end
 
-        // Regular candidate: prefer non-Light/non-Thin over Light/Thin
-        mov rdi, r14
-        lea rsi, [str_light]
-        call _sf_norm_contains
-        mov r15d, eax
-        test r15d, r15d
-        jnz .reg_decide
-        mov rdi, r14
-        lea rsi, [str_thin]
-        call _sf_norm_contains
-        mov r15d, eax
+            // Check if Bold
+            a0 = s_name
+            addr.near @a1, str_bold
+            invoke _sf_norm_contains
+            if r0:32 ~= 0 then
+                goto .is_bold
+            end
 
-    .reg_decide:
-        cmp dword [rbx + SysFontWork.has_reg], 0
-        je .store_reg
-        // Already have a regular: only replace if old was light/thin and new is NOT
-        cmp dword [rbx + SysFontWork.reg_is_lt], 0
-        je .ent_lp
-        test r15d, r15d
-        jnz .ent_lp
+            // Regular candidate: prefer non-Light/non-Thin over Light/Thin
+            a0 = s_name
+            addr.near @a1, str_light
+            invoke _sf_norm_contains
+            s_aux:32 = r0:32
+            if s_aux:32 == 0 then
+                a0 = s_name
+                addr.near @a1, str_thin
+                invoke _sf_norm_contains
+                s_aux:32 = r0:32
+            end
 
-    .store_reg:
-        lea rdi, [rbx + SysFontWork.reg_path]
-        mov rsi, [rsp + frame.cur_dir]
-        mov rdx, r14
-        mov ecx, SF_PATH_CAP
-        call _sf_join_path
-        test eax, eax
-        jz .ent_lp
-        mov dword [rbx + SysFontWork.has_reg], 1
-        mov [rbx + SysFontWork.reg_is_lt], r15d
-        jmp .ent_lp
+            movi @t0, SysFontWork.has_reg
+            r0:32 = mem32[s_work + t0]
+            if r0:32 ~= 0 then
+                // Already have a regular: only replace if old was light/thin and new is NOT
+                movi @t0, SysFontWork.reg_is_lt
+                r0:32 = mem32[s_work + t0]
+                if r0:32 == 0 then
+                    goto .ent_lp
+                end
+                if s_aux:32 ~= 0 then
+                    goto .ent_lp
+                end
+            end
 
-    .is_bold:
-        cmp dword [rbx + SysFontWork.has_bold], 0
-        jne .ent_lp
-        lea rdi, [rbx + SysFontWork.bold_path]
-        mov rsi, [rsp + frame.cur_dir]
-        mov rdx, r14
-        mov ecx, SF_PATH_CAP
-        call _sf_join_path
-        test eax, eax
-        jz .ent_lp
-        mov dword [rbx + SysFontWork.has_bold], 1
-        jmp .ent_lp
+            a0 = s_work                         // SysFontWork.reg_path == 0
+            a1 = mem64[stack + frame.cur_dir]
+            a2 = s_name
+            a3:32 = SF_PATH_CAP
+            invoke _sf_join_path
+            if r0:32 == 0 then
+                goto .ent_lp
+            end
+            movi @t0, SysFontWork.has_reg
+            t1:32 = 1
+            mem32[s_work + t0] = t1:32
+            movi @t0, SysFontWork.reg_is_lt
+            mem32[s_work + t0] = s_aux:32
+            goto .ent_lp
 
-    .close_dir:
-        mov edi, [rsp + frame.dir_fd]
-        call linux.sys_close
-        jmp .stack_lp
+        .is_bold:
+            movi @t0, SysFontWork.has_bold
+            r0:32 = mem32[s_work + t0]
+            if r0:32 ~= 0 then
+                goto .ent_lp
+            end
+            a0 = s_work
+            a0 += SysFontWork.bold_path
+            a1 = mem64[stack + frame.cur_dir]
+            a2 = s_name
+            a3:32 = SF_PATH_CAP
+            invoke _sf_join_path
+            if r0:32 == 0 then
+                goto .ent_lp
+            end
+            movi @t0, SysFontWork.has_bold
+            t1:32 = 1
+            mem32[s_work + t0] = t1:32
+            goto .ent_lp
 
-    .done_chk:
-        mov eax, [rbx + SysFontWork.has_reg]
+        .close_dir:
+            a0:32 = mem32[stack + frame.dir_fd]
+            invoke linux.sys_close
+            goto .stack_lp
+
+        .done_chk:
+            movi @t0, SysFontWork.has_reg
+            r0:32 = mem32[s_work + t0]
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// _sf_find_in_std_dirs(rdi=SysFontWork*, rsi=envp, rdx=family_cstr) -> eax=1 if reg_path found
+// _sf_find_in_std_dirs(arg0=SysFontWork*, arg1=envp, arg2=family_cstr) -> ret0=1 if reg_path found
 // Searches ~/.local/share/fonts, ~/.fonts, /usr/local/share/fonts, /usr/share/fonts.
 // ----------------------------------------------------------------------------
 _sf_find_in_std_dirs:
-    frame save rbx, rbp, r12, r13, align 16
-        mov rbx, rdi                    // SysFontWork*
-        mov rbp, rsi                    // envp
-        mov r12, rdx                    // family_cstr
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_work @ abi.s0, s_envp @ abi.s1, s_fam @ abi.s2, s_home @ abi.s3
 
-        mov dword [rbx + SysFontWork.has_reg], 0
-        mov dword [rbx + SysFontWork.has_bold], 0
-        mov dword [rbx + SysFontWork.reg_is_lt], 0
-        mov byte [rbx + SysFontWork.reg_path], 0
-        mov byte [rbx + SysFontWork.bold_path], 0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_work = a0
+            s_envp = a1
+            s_fam = a2
 
-        // Check $HOME/.local/share/fonts and $HOME/.fonts
-        mov rdi, rbp
-        lea rsi, [str_env_home]
-        call linux.env_lookup
-        mov r13, rax
-        test r13, r13
-        jz .std_sys
+            t1:32 = 0
+            movi @t0, SysFontWork.has_reg
+            mem32[s_work + t0] = t1:32
+            movi @t0, SysFontWork.has_bold
+            mem32[s_work + t0] = t1:32
+            movi @t0, SysFontWork.reg_is_lt
+            mem32[s_work + t0] = t1:32
+            mem8[s_work + SysFontWork.reg_path] = t1:32
+            mem8[s_work + SysFontWork.bold_path] = t1:32
 
-        lea rdi, [rbx + SysFontWork.tmp_path]
-        mov rsi, r13
-        lea rdx, [str_home_fonts1]
-        mov ecx, SF_PATH_CAP
-        call _sf_join_path
-        test eax, eax
-        jz .try_home2
-        mov rdi, rbx
-        lea rsi, [rbx + SysFontWork.tmp_path]
-        mov rdx, r12
-        call _sf_scan_dir_for_family
-        test eax, eax
-        jnz .found
+            // Check $HOME/.local/share/fonts and $HOME/.fonts
+            a0 = s_envp
+            addr.near @a1, str_env_home
+            invoke linux.env_lookup
+            s_home = r0
+            if s_home ~= 0 then
+                a0 = s_work
+                a0 += SysFontWork.tmp_path
+                a1 = s_home
+                addr.near @a2, str_home_fonts1
+                a3:32 = SF_PATH_CAP
+                invoke _sf_join_path
+                if r0:32 ~= 0 then
+                    a0 = s_work
+                    a1 = s_work
+                    a1 += SysFontWork.tmp_path
+                    a2 = s_fam
+                    invoke _sf_scan_dir_for_family
+                    if r0:32 ~= 0 then
+                        goto .found
+                    end
+                end
 
-    .try_home2:
-        lea rdi, [rbx + SysFontWork.tmp_path]
-        mov rsi, r13
-        lea rdx, [str_home_fonts2]
-        mov ecx, SF_PATH_CAP
-        call _sf_join_path
-        test eax, eax
-        jz .std_sys
-        mov rdi, rbx
-        lea rsi, [rbx + SysFontWork.tmp_path]
-        mov rdx, r12
-        call _sf_scan_dir_for_family
-        test eax, eax
-        jnz .found
+                a0 = s_work
+                a0 += SysFontWork.tmp_path
+                a1 = s_home
+                addr.near @a2, str_home_fonts2
+                a3:32 = SF_PATH_CAP
+                invoke _sf_join_path
+                if r0:32 ~= 0 then
+                    a0 = s_work
+                    a1 = s_work
+                    a1 += SysFontWork.tmp_path
+                    a2 = s_fam
+                    invoke _sf_scan_dir_for_family
+                    if r0:32 ~= 0 then
+                        goto .found
+                    end
+                end
+            end
 
-    .std_sys:
-        mov rdi, rbx
-        lea rsi, [str_usr_local_fonts]
-        mov rdx, r12
-        call _sf_scan_dir_for_family
-        test eax, eax
-        jnz .found
+            a0 = s_work
+            addr.near @a1, str_usr_local_fonts
+            a2 = s_fam
+            invoke _sf_scan_dir_for_family
+            if r0:32 ~= 0 then
+                goto .found
+            end
 
-        mov rdi, rbx
-        lea rsi, [str_usr_share_fonts]
-        mov rdx, r12
-        call _sf_scan_dir_for_family
-        test eax, eax
-        jnz .found
+            a0 = s_work
+            addr.near @a1, str_usr_share_fonts
+            a2 = s_fam
+            invoke _sf_scan_dir_for_family
+            if r0:32 ~= 0 then
+                goto .found
+            end
 
-        xor eax, eax
-        jmp .done
-    .found:
-        mov eax, 1
-    .done:
+            r0:32 = 0
+            goto .done
+        .found:
+            r0:32 = 1
+        .done:
+        end
+        ret
     end
-    ret
 
 // ----------------------------------------------------------------------------
-// sysfont_discover_and_load(rdi=abi.FontAtlas*, rsi=envp, rdx=opt_font_cstr_or_null) -> eax=0 ok, -1 fallback
+// sysfont_discover_and_load(arg0=abi.FontAtlas*, arg1=envp, arg2=opt_font_cstr_or_null) -> ret0=0 ok, -1 fallback
 // ----------------------------------------------------------------------------
 sysfont_discover_and_load:
-    frame save rbx, rbp, r12, r13, r14, r15, align 16
-        mov r12, rdi                    // FontAtlas*
-        mov r13, rsi                    // envp
-        mov r14, rdx                    // opt_font_cstr
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_work @ abi.s0, s_fb @ abi.s1, s_atlas @ abi.s2
+        let s_envp @ abi.s3, s_opt @ abi.s4, s_idx @ abi.s5
 
-        test r12, r12
-        jz .ret_err
-        mov dword [r12 + abi.FontAtlas.loaded], 0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_atlas = a0
+            s_envp = a1
+            s_opt = a2
 
-        // 1. Handle explicit --font override
-        test r14, r14
-        jz .auto_discover
-        cmp byte [r14], 0
-        je .auto_discover
+            if s_atlas == 0 then
+                goto .ret_err
+            end
+            movi @t0, abi.FontAtlas.loaded
+            t1:32 = 0
+            mem32[s_atlas + t0] = t1:32
 
-        mov rdi, r14
-        lea rsi, [str_builtin]
-        call linux.cstr_eq
-        test eax, eax
-        jnz .ret_err                    // explicitly requested embedded JetBrains Mono
+            // 1. Handle explicit --font override
+            if s_opt ~= 0 then
+                r0:32 = mem8[s_opt]
+                if r0:32 ~= 0 then
+                    a0 = s_opt
+                    addr.near @a1, str_builtin
+                    invoke linux.cstr_eq
+                    if r0:32 ~= 0 then
+                        goto .ret_err           // explicitly requested embedded JetBrains Mono
+                    end
 
-        mov rdi, r14
-        xor esi, esi
-        mov rdx, r12
-        call ttf.ttf_load_font_pair
-        jmp .done
+                    a0 = s_opt
+                    a1 = 0
+                    a2 = s_atlas
+                    invoke ttf.ttf_load_font_pair
+                    goto .done
+                end
+            end
 
-    .auto_discover:
-        // Allocate temporary SysFontWork via mmap_anon
-        mov edi, SysFontWork.SIZE
-        call linux.sys_mmap_anon
-        test rax, rax
-        js .ret_err
-        mov rbx, rax                    // SysFontWork*
+            // Allocate temporary SysFontWork via mmap_anon
+            movi @a0, SysFontWork.SIZE
+            invoke linux.sys_mmap_anon
+            if r0 <s 0 then
+                goto .ret_err
+            end
+            s_work = r0
 
-        // 2. Try fc-match (exact Fontconfig resolution)
-        lea rdi, [str_monospace]
-        mov rsi, r13
-        lea rdx, [rbx + SysFontWork.reg_path]
-        mov ecx, SF_PATH_CAP
-        call _sf_run_fcmatch
-        test eax, eax
-        jz .try_native_fc
+            // 2. Try fc-match (exact Fontconfig resolution)
+            addr.near @a0, str_monospace
+            a1 = s_envp
+            a2 = s_work                         // SysFontWork.reg_path == 0
+            a3:32 = SF_PATH_CAP
+            invoke _sf_run_fcmatch
+            if r0:32 ~= 0 then
+                addr.near @a0, str_monospace_bold
+                a1 = s_envp
+                a2 = s_work
+                a2 += SysFontWork.bold_path
+                a3:32 = SF_PATH_CAP
+                invoke _sf_run_fcmatch
 
-        lea rdi, [str_monospace_bold]
-        mov rsi, r13
-        lea rdx, [rbx + SysFontWork.bold_path]
-        mov ecx, SF_PATH_CAP
-        call _sf_run_fcmatch
+                a0 = s_work                     // SysFontWork.reg_path == 0
+                a1 = s_work
+                a1 += SysFontWork.bold_path
+                a2 = s_atlas
+                invoke ttf.ttf_load_font_pair
+                if r0:32 == 0 then
+                    goto .ok_free
+                end
+            end
 
-        lea rdi, [rbx + SysFontWork.reg_path]
-        lea rsi, [rbx + SysFontWork.bold_path]
-        mov rdx, r12
-        call ttf.ttf_load_font_pair
-        test eax, eax
-        jz .ok_free
+            // 3. Pure-syscall Linux Fontconfig/KDE config discovery
+            a0 = s_work
+            a1 = s_envp
+            invoke _sf_discover_family
+            if r0:32 ~= 0 then
+                a0 = s_work
+                a1 = s_envp
+                a2 = s_work
+                a2 += SysFontWork.family
+                invoke _sf_find_in_std_dirs
+                if r0:32 ~= 0 then
+                    a0 = s_work                 // SysFontWork.reg_path == 0
+                    a1 = s_work
+                    a1 += SysFontWork.bold_path
+                    a2 = s_atlas
+                    invoke ttf.ttf_load_font_pair
+                    if r0:32 == 0 then
+                        goto .ok_free
+                    end
+                end
+            end
 
-    .try_native_fc:
-        // 3. Pure-syscall Linux Fontconfig/KDE config discovery
-        mov rdi, rbx
-        mov rsi, r13
-        call _sf_discover_family
-        test eax, eax
-        jz .try_fallbacks
+            // 4. Scan standard font dirs for common Linux monospace families
+            s_idx = 0
+        .fb_lp:
+            addr.near @t0, sf_fallback_families
+            s_fb = mem64[t0 + s_idx * 8]
+            if s_fb == 0 then
+                goto .fail_free
+            end
 
-        mov rdi, rbx
-        mov rsi, r13
-        lea rdx, [rbx + SysFontWork.family]
-        call _sf_find_in_std_dirs
-        test eax, eax
-        jz .try_fallbacks
+            a0 = s_work
+            a1 = s_envp
+            a2 = s_fb
+            invoke _sf_find_in_std_dirs
+            if r0:32 ~= 0 then
+                a0 = s_work                     // SysFontWork.reg_path == 0
+                a1 = s_work
+                a1 += SysFontWork.bold_path
+                a2 = s_atlas
+                invoke ttf.ttf_load_font_pair
+                if r0:32 == 0 then
+                    goto .ok_free
+                end
+            end
 
-        lea rdi, [rbx + SysFontWork.reg_path]
-        lea rsi, [rbx + SysFontWork.bold_path]
-        mov rdx, r12
-        call ttf.ttf_load_font_pair
-        test eax, eax
-        jz .ok_free
+            s_idx += 1
+            goto .fb_lp
 
-    .try_fallbacks:
-        // 4. Scan standard font dirs for common Linux monospace families
-        xor r15d, r15d
-    .fb_lp:
-        lea rax, [sf_fallback_families]
-        mov rbp, [rax + r15 * 8]
-        test rbp, rbp
-        jz .fail_free
+        .ok_free:
+            a0 = s_work
+            movi @a1, SysFontWork.SIZE
+            invoke linux.sys_munmap
+            r0:32 = 0
+            goto .done
 
-        mov rdi, rbx
-        mov rsi, r13
-        mov rdx, rbp
-        call _sf_find_in_std_dirs
-        test eax, eax
-        jz .fb_next
-
-        lea rdi, [rbx + SysFontWork.reg_path]
-        lea rsi, [rbx + SysFontWork.bold_path]
-        mov rdx, r12
-        call ttf.ttf_load_font_pair
-        test eax, eax
-        jz .ok_free
-
-    .fb_next:
-        add r15, 1
-        jmp .fb_lp
-
-    .ok_free:
-        mov rdi, rbx
-        mov esi, SysFontWork.SIZE
-        call linux.sys_munmap
-        xor eax, eax
-        jmp .done
-
-    .fail_free:
-        mov rdi, rbx
-        mov esi, SysFontWork.SIZE
-        call linux.sys_munmap
-    .ret_err:
-        mov eax, -1
-    .done:
+        .fail_free:
+            a0 = s_work
+            movi @a1, SysFontWork.SIZE
+            invoke linux.sys_munmap
+        .ret_err:
+            r0 = -1
+        .done:
+        end
+        ret
     end
-    ret
 
 // ============================================================================
 // Read-Only Strings & Priority Fallback Table (in region text)
