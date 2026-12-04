@@ -1,8 +1,10 @@
 // src/keys.asm — Layer 2: Keybinding Lookup & VT/xterm PTY Key Encoder
 // Dependencies: Layer 0 (abi.asm)
-// Pure leaf routines (stack_max 0), SysV AMD64 ABI, machine-checkable contracts.
+// Pure leaf routines (stack_max 0), dual-arch portable (aapcs64 + sysv_x64), machine-checkable contracts.
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 
@@ -57,6 +59,8 @@ MOD_ACTION_MASK = abi.MOD_SHIFT | abi.MOD_CTRL | abi.MOD_ALT | abi.MOD_SUPER
 MOD_CTRL_SHIFT  = abi.MOD_CTRL | abi.MOD_SHIFT
 MOD_CTRL_ALT    = abi.MOD_CTRL | abi.MOD_ALT
 
+ALT_TAB_DELTA = abi.ACT_TAB_SELECT_BASE - KEY_1
+
 XKB_SP_FLAG       = 0x80000000
 XKB_MOD_ONLY_FLAG = 0x40000000
 
@@ -65,25 +69,25 @@ XKB_MOD_ONLY_FLAG = 0x40000000
 // ============================================================================
 
 contract keys_lookup_action
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rsi, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg1, flags
     stack_max 0
     stack_net 0
 end
 
 contract keys_encode_pty
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract keys_encode_xkb
-    inputs    rdi, rsi, rdx, rcx, r8
-    outputs   rax
-    clobbers  rdi, r8, r9, r10, r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
@@ -94,696 +98,656 @@ end
 
 region text, align=16
 
-// keys_lookup_action(edi=evdev_keycode_u32, esi=mods_u8) -> eax=u32 (abi.ACT_*)
+// keys_lookup_action(arg0=evdev_keycode_u32, arg1=mods_u8) -> ret0=u32 (abi.ACT_*)
 keys_lookup_action:
-    and esi, MOD_ACTION_MASK
+    do
+        let key @ abi.arg0, mods @ abi.arg1, res @ abi.ret0
 
-    cmp esi, MOD_CTRL_SHIFT
-    je .ctrl_shift
-    cmp esi, MOD_CTRL_ALT
-    je .ctrl_alt
-    cmp esi, abi.MOD_CTRL
-    je .ctrl_only
-    cmp esi, abi.MOD_ALT
-    je .alt_only
-    cmp esi, abi.MOD_SHIFT
-    je .shift_only
-    xor eax, eax
-    ret
+        // Mask to MOD_ACTION_MASK (0x1D = 0x1F & ~MOD_CAPS) using AArch64-encodable bitmasks
+        mods:32 &= 0x1F
+        mods:32 &= 0xFFFFFFFD
 
-.ctrl_shift:
-    cmp edi, KEY_T
-    je .act_tab_new
-    cmp edi, KEY_W
-    je .act_pane_close
-    cmp edi, KEY_D
-    je .act_split_right
-    cmp edi, KEY_E
-    je .act_split_down
-    cmp edi, KEY_LEFT
-    je .act_focus_left
-    cmp edi, KEY_RIGHT
-    je .act_focus_right
-    cmp edi, KEY_UP
-    je .act_focus_up
-    cmp edi, KEY_DOWN
-    je .act_focus_down
-    cmp edi, KEY_Z
-    je .act_pane_zoom
-    cmp edi, KEY_TAB
-    je .act_tab_prev
-    cmp edi, KEY_RIGHTBRACE
-    je .act_alpha_inc
-    cmp edi, KEY_LEFTBRACE
-    je .act_alpha_dec
-    cmp edi, KEY_EQUAL
-    je .act_scale_inc
-    cmp edi, KEY_KPPLUS
-    je .act_scale_inc
-    cmp edi, KEY_MINUS
-    je .act_scale_dec
-    cmp edi, KEY_KPMINUS
-    je .act_scale_dec
-    cmp edi, KEY_0
-    je .act_scale_reset
-    cmp edi, KEY_S
-    je .act_style_cycle
-    xor eax, eax
-    ret
+        match mods
+            when MOD_CTRL_SHIFT then
+                mods:32 = key:32
+                match mods
+                    when KEY_T then
+                        res = abi.ACT_TAB_NEW
+                        ret
+                    when KEY_W then
+                        res = abi.ACT_PANE_CLOSE
+                        ret
+                    when KEY_D then
+                        res = abi.ACT_SPLIT_RIGHT
+                        ret
+                    when KEY_E then
+                        res = abi.ACT_SPLIT_DOWN
+                        ret
+                    when KEY_LEFT then
+                        res = abi.ACT_FOCUS_LEFT
+                        ret
+                    when KEY_RIGHT then
+                        res = abi.ACT_FOCUS_RIGHT
+                        ret
+                    when KEY_UP then
+                        res = abi.ACT_FOCUS_UP
+                        ret
+                    when KEY_DOWN then
+                        res = abi.ACT_FOCUS_DOWN
+                        ret
+                    when KEY_Z then
+                        res = abi.ACT_PANE_ZOOM
+                        ret
+                    when KEY_TAB then
+                        res = abi.ACT_TAB_PREV
+                        ret
+                    when KEY_RIGHTBRACE then
+                        res = abi.ACT_ALPHA_INC
+                        ret
+                    when KEY_LEFTBRACE then
+                        res = abi.ACT_ALPHA_DEC
+                        ret
+                    when KEY_EQUAL, KEY_KPPLUS then
+                        res = abi.ACT_SCALE_INC
+                        ret
+                    when KEY_MINUS, KEY_KPMINUS then
+                        res = abi.ACT_SCALE_DEC
+                        ret
+                    when KEY_0 then
+                        res = abi.ACT_SCALE_RESET
+                        ret
+                    when KEY_S then
+                        res = abi.ACT_STYLE_CYCLE
+                        ret
+                end
+            when MOD_CTRL_ALT then
+                mods:32 = key:32
+                match mods
+                    when KEY_LEFT then
+                        res = abi.ACT_RESIZE_LEFT
+                        ret
+                    when KEY_RIGHT then
+                        res = abi.ACT_RESIZE_RIGHT
+                        ret
+                    when KEY_UP then
+                        res = abi.ACT_RESIZE_UP
+                        ret
+                    when KEY_DOWN then
+                        res = abi.ACT_RESIZE_DOWN
+                        ret
+                end
+            when abi.MOD_CTRL then
+                if key:32 == KEY_TAB then
+                    res = abi.ACT_TAB_NEXT
+                    ret
+                end
+            when abi.MOD_ALT then
+                if key:32 >=u KEY_1 then
+                    if key:32 <=u KEY_9 then
+                        res:32 := key:32
+                        res:32 += ALT_TAB_DELTA
+                        ret
+                    end
+                end
+            when abi.MOD_SHIFT then
+                mods:32 = key:32
+                match mods
+                    when KEY_PAGEUP then
+                        res = abi.ACT_SCROLL_UP
+                        ret
+                    when KEY_PAGEDOWN then
+                        res = abi.ACT_SCROLL_DOWN
+                        ret
+                end
+        end
 
-.ctrl_alt:
-    cmp edi, KEY_LEFT
-    je .act_resize_left
-    cmp edi, KEY_RIGHT
-    je .act_resize_right
-    cmp edi, KEY_UP
-    je .act_resize_up
-    cmp edi, KEY_DOWN
-    je .act_resize_down
-    xor eax, eax
-    ret
+        res = 0
+        ret
+    end
 
-.ctrl_only:
-    cmp edi, KEY_TAB
-    je .act_tab_next
-    xor eax, eax
-    ret
-
-.alt_only:
-    cmp edi, KEY_1
-    jb .none
-    cmp edi, KEY_9
-    ja .none
-    lea eax, [edi + (abi.ACT_TAB_SELECT_BASE - KEY_1)]
-    ret
-
-.shift_only:
-    cmp edi, KEY_PAGEUP
-    je .act_scroll_up
-    cmp edi, KEY_PAGEDOWN
-    je .act_scroll_down
-.none:
-    xor eax, eax
-    ret
-
-.act_tab_new:
-    mov eax, abi.ACT_TAB_NEW
-    ret
-.act_pane_close:
-    mov eax, abi.ACT_PANE_CLOSE
-    ret
-.act_split_right:
-    mov eax, abi.ACT_SPLIT_RIGHT
-    ret
-.act_split_down:
-    mov eax, abi.ACT_SPLIT_DOWN
-    ret
-.act_focus_left:
-    mov eax, abi.ACT_FOCUS_LEFT
-    ret
-.act_focus_right:
-    mov eax, abi.ACT_FOCUS_RIGHT
-    ret
-.act_focus_up:
-    mov eax, abi.ACT_FOCUS_UP
-    ret
-.act_focus_down:
-    mov eax, abi.ACT_FOCUS_DOWN
-    ret
-.act_pane_zoom:
-    mov eax, abi.ACT_PANE_ZOOM
-    ret
-.act_tab_prev:
-    mov eax, abi.ACT_TAB_PREV
-    ret
-.act_tab_next:
-    mov eax, abi.ACT_TAB_NEXT
-    ret
-.act_alpha_inc:
-    mov eax, abi.ACT_ALPHA_INC
-    ret
-.act_alpha_dec:
-    mov eax, abi.ACT_ALPHA_DEC
-    ret
-.act_scale_inc:
-    mov eax, abi.ACT_SCALE_INC
-    ret
-.act_scale_dec:
-    mov eax, abi.ACT_SCALE_DEC
-    ret
-.act_scale_reset:
-    mov eax, abi.ACT_SCALE_RESET
-    ret
-.act_resize_left:
-    mov eax, abi.ACT_RESIZE_LEFT
-    ret
-.act_resize_right:
-    mov eax, abi.ACT_RESIZE_RIGHT
-    ret
-.act_resize_up:
-    mov eax, abi.ACT_RESIZE_UP
-    ret
-.act_resize_down:
-    mov eax, abi.ACT_RESIZE_DOWN
-    ret
-.act_scroll_up:
-    mov eax, abi.ACT_SCROLL_UP
-    ret
-.act_scroll_down:
-    mov eax, abi.ACT_SCROLL_DOWN
-    ret
-.act_style_cycle:
-    mov eax, abi.ACT_STYLE_CYCLE
-    ret
-
-// keys_encode_pty(edi=evdev_keycode_u32, esi=mods_u8, edx=app_cursor_u32, rcx=out_buf_32) -> eax=u32 (byte_count)
+// keys_encode_pty(arg0=evdev_keycode_u32, arg1=mods_u8, arg2=app_cursor_u32, arg3=out_buf_32) -> ret0=u32 (byte_count)
+align 16
 keys_encode_pty:
-    mov r8d, edi
+    do
+        let key @ abi.arg0, mods @ abi.arg1, app_cursor @ abi.arg2, out @ abi.arg3
+        let kc @ abi.arg4, cval @ abi.arg5, tmp0 @ abi.t0, tmp1 @ abi.t1, res @ abi.ret0
 
-    // Special control/navigation keys
-    cmp r8d, KEY_ESC
-    je .k_esc
-    cmp r8d, KEY_ENTER
-    je .k_enter
-    cmp r8d, KEY_KPENTER
-    je .k_enter
-    cmp r8d, KEY_BACKSPACE
-    je .k_backspace
-    cmp r8d, KEY_TAB
-    je .k_tab
+        kc:32 = key:32
 
-    // Cursor & Home/End keys
-    cmp r8d, KEY_UP
-    je .k_up
-    cmp r8d, KEY_DOWN
-    je .k_down
-    cmp r8d, KEY_RIGHT
-    je .k_right
-    cmp r8d, KEY_LEFT
-    je .k_left
-    cmp r8d, KEY_HOME
-    je .k_home
-    cmp r8d, KEY_END
-    je .k_end
+        match kc
+            // Special control/navigation keys
+            when KEY_ESC goto .k_esc
+            when KEY_ENTER, KEY_KPENTER goto .k_enter
+            when KEY_BACKSPACE goto .k_backspace
+            when KEY_TAB goto .k_tab
 
-    // F1..F4 (SS3 / CSI 1;m)
-    cmp r8d, KEY_F1
-    je .k_f1
-    cmp r8d, KEY_F2
-    je .k_f2
-    cmp r8d, KEY_F3
-    je .k_f3
-    cmp r8d, KEY_F4
-    je .k_f4
+            // Cursor & Home/End keys
+            when KEY_UP goto .k_up
+            when KEY_DOWN goto .k_down
+            when KEY_RIGHT goto .k_right
+            when KEY_LEFT goto .k_left
+            when KEY_HOME goto .k_home
+            when KEY_END goto .k_end
 
-    // Tilde keys (Insert/Delete/PgUp/PgDn/F5..F12)
-    cmp r8d, KEY_INSERT
-    je .k_ins
-    cmp r8d, KEY_DELETE
-    je .k_del
-    cmp r8d, KEY_PAGEUP
-    je .k_pgup
-    cmp r8d, KEY_PAGEDOWN
-    je .k_pgdn
-    cmp r8d, KEY_F5
-    je .k_f5
-    cmp r8d, KEY_F6
-    je .k_f6
-    cmp r8d, KEY_F7
-    je .k_f7
-    cmp r8d, KEY_F8
-    je .k_f8
-    cmp r8d, KEY_F9
-    je .k_f9
-    cmp r8d, KEY_F10
-    je .k_f10
-    cmp r8d, KEY_F11
-    je .k_f11
-    cmp r8d, KEY_F12
-    je .k_f12
+            // F1..F4 (SS3 / CSI 1;m)
+            when KEY_F1 goto .k_f1
+            when KEY_F2 goto .k_f2
+            when KEY_F3 goto .k_f3
+            when KEY_F4 goto .k_f4
 
-    // Printable US QWERTY table lookup (0..127)
-    cmp r8d, 128
-    jae .ret_zero
+            // Tilde keys (Insert/Delete/PgUp/PgDn/F5..F12)
+            when KEY_INSERT goto .k_ins
+            when KEY_DELETE goto .k_del
+            when KEY_PAGEUP goto .k_pgup
+            when KEY_PAGEDOWN goto .k_pgdn
+            when KEY_F5 goto .k_f5
+            when KEY_F6 goto .k_f6
+            when KEY_F7 goto .k_f7
+            when KEY_F8 goto .k_f8
+            when KEY_F9 goto .k_f9
+            when KEY_F10 goto .k_f10
+            when KEY_F11 goto .k_f11
+            when KEY_F12 goto .k_f12
+        end
 
-    lea r10, [evdev_base]
-    movzx r9d, byte [r10 + r8]
-    test r9d, r9d
-    jz .ret_zero
+        // Printable US QWERTY table lookup (0..127)
+        if kc:32 >=u 128 then
+            goto .ret_zero
+        end
 
-    // Ctrl modifier overrides printable ASCII
-    test esi, abi.MOD_CTRL
-    jnz .k_ctrl
+        addr.near @tmp0, evdev_base
+        cval = mem8[tmp0 + kc]
+        if cval:32 == 0 then
+            goto .ret_zero
+        end
 
-    // Determine effective Shift: CapsLock ONLY inverts Shift for 'a'..'z'
-    xor r10d, r10d
-    test esi, abi.MOD_SHIFT
-    jz .no_shift_bit
-    mov r10d, 1
-.no_shift_bit:
-    cmp r9d, 'a'
-    jb .apply_shift
-    cmp r9d, 'z'
-    ja .apply_shift
-    test esi, abi.MOD_CAPS
-    jz .apply_shift
-    xor r10d, 1
-.apply_shift:
-    test r10d, r10d
-    jz .emit_single
-    lea r10, [evdev_shift]
-    movzx r9d, byte [r10 + r8]
-    jmp .emit_single
+        // Ctrl modifier overrides printable ASCII
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_CTRL
+        if tmp1:32 ~= 0 then
+            goto .k_ctrl
+        end
 
-.k_ctrl:
-    cmp r9d, 'a'
-    jb .ctrl_special
-    cmp r9d, 'z'
-    ja .ctrl_special
-    and r9d, 0x1F
-    jmp .emit_single
+        // Determine effective Shift: CapsLock ONLY inverts Shift for 'a'..'z'
+        tmp0 = 0
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_SHIFT
+        if tmp1:32 ~= 0 then
+            tmp0 = 1
+        end
+        if cval:32 >=u 'a' then
+            if cval:32 <=u 'z' then
+                tmp1:32 = mods:32
+                tmp1:32 &= abi.MOD_CAPS
+                if tmp1:32 ~= 0 then
+                    tmp0:32 ~= 1
+                end
+            end
+        end
+        if tmp0:32 ~= 0 then
+            addr.near @tmp0, evdev_shift
+            cval = mem8[tmp0 + kc]
+        end
+        goto .emit_single
 
-.ctrl_special:
-    cmp r9d, ' '
-    je .ctrl_nul
-    cmp r9d, '2'
-    je .ctrl_nul
-    cmp r9d, '['
-    je .ctrl_esc
-    cmp r9d, 0x5C               // '\\'
-    je .ctrl_fs
-    cmp r9d, ']'
-    je .ctrl_gs
-    cmp r9d, '6'
-    je .ctrl_rs
-    cmp r9d, '-'
-    je .ctrl_us
-    cmp r9d, '/'
-    je .ctrl_us
-    jmp .ret_zero
+    .k_ctrl:
+        if cval:32 >=u 'a' then
+            if cval:32 <=u 'z' then
+                cval:32 &= 0x1F
+                goto .emit_single
+            end
+        end
 
-.ctrl_nul:
-    xor r9d, r9d
-    jmp .emit_single
-.ctrl_esc:
-    mov r9d, 0x1B
-    jmp .emit_single
-.ctrl_fs:
-    mov r9d, 0x1C
-    jmp .emit_single
-.ctrl_gs:
-    mov r9d, 0x1D
-    jmp .emit_single
-.ctrl_rs:
-    mov r9d, 0x1E
-    jmp .emit_single
-.ctrl_us:
-    mov r9d, 0x1F
-    jmp .emit_single
+        match cval
+            when ' ', '2' then
+                cval = 0
+                goto .emit_single
+            when '[' then
+                cval = 0x1B
+                goto .emit_single
+            when 0x5C then          // '\\'
+                cval = 0x1C
+                goto .emit_single
+            when ']' then
+                cval = 0x1D
+                goto .emit_single
+            when '6' then
+                cval = 0x1E
+                goto .emit_single
+            when '-', '/' then
+                cval = 0x1F
+                goto .emit_single
+        end
+        goto .ret_zero
 
-.k_esc:
-    mov byte [rcx], 0x1B
-    mov eax, 1
-    ret
+    .k_esc:
+        tmp1 = 0x1B
+        mem8[out] = tmp1
+        res = 1
+        ret
 
-.k_enter:
-    mov r9d, 0x0D
-    jmp .emit_single
+    .k_enter:
+        cval = 0x0D
+        goto .emit_single
 
-.k_backspace:
-    mov r9d, 0x7F
-    test esi, abi.MOD_CTRL
-    jz .emit_single
-    mov r9d, 0x08
-    jmp .emit_single
+    .k_backspace:
+        cval = 0x7F
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_CTRL
+        if tmp1:32 ~= 0 then
+            cval = 0x08
+        end
+        goto .emit_single
 
-.k_tab:
-    test esi, abi.MOD_SHIFT
-    jnz .k_shift_tab
-    mov r9d, 0x09
-    jmp .emit_single
+    .k_tab:
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_SHIFT
+        if tmp1:32 ~= 0 then
+            tmp1 = 0x1B
+            mem8[out] = tmp1
+            tmp1 = '['
+            mem8[out + 1] = tmp1
+            tmp1 = 'Z'
+            mem8[out + 2] = tmp1
+            res = 3
+            ret
+        end
+        cval = 0x09
+        goto .emit_single
 
-.k_shift_tab:
-    mov byte [rcx], 0x1B
-    mov byte [rcx + 1], '['
-    mov byte [rcx + 2], 'Z'
-    mov eax, 3
-    ret
+    // Single-byte char in cval, prefixed with 0x1B if MOD_ALT is set
+    .emit_single:
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_ALT
+        if tmp1:32 ~= 0 then
+            tmp1 = 0x1B
+            mem8[out] = tmp1
+            mem8[out + 1] = cval
+            res = 2
+            ret
+        end
+        mem8[out] = cval
+        res = 1
+        ret
 
-// Single-byte char in r9b, prefixed with 0x1B if MOD_ALT is set
-.emit_single:
-    test esi, abi.MOD_ALT
-    jnz .emit_alt_single
-    mov byte [rcx], r9b
-    mov eax, 1
-    ret
-.emit_alt_single:
-    mov byte [rcx], 0x1B
-    mov byte [rcx + 1], r9b
-    mov eax, 2
-    ret
+    // Cursor / Home / End dispatch
+    .k_up:
+        cval = 'A'
+        goto .emit_cursor
+    .k_down:
+        cval = 'B'
+        goto .emit_cursor
+    .k_right:
+        cval = 'C'
+        goto .emit_cursor
+    .k_left:
+        cval = 'D'
+        goto .emit_cursor
+    .k_home:
+        cval = 'H'
+        goto .emit_cursor
+    .k_end:
+        cval = 'F'
+    .emit_cursor:
+        tmp0 = 1
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_SHIFT
+        if tmp1:32 ~= 0 then
+            tmp0:32 += 1
+        end
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_ALT
+        if tmp1:32 ~= 0 then
+            tmp0:32 += 2
+        end
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_CTRL
+        if tmp1:32 ~= 0 then
+            tmp0:32 += 4
+        end
+        tmp1 = 0x1B
+        mem8[out] = tmp1
+        if tmp0:32 ~= 1 then
+            goto .emit_csi_1_mod
+        end
+        tmp1 = '['
+        if app_cursor:32 ~= 0 then
+            tmp1 = 'O'
+        end
+        mem8[out + 1] = tmp1
+        mem8[out + 2] = cval
+        res = 3
+        ret
 
-// Cursor / Home / End dispatch
-.k_up:
-    mov r9d, 'A'
-    jmp .emit_cursor
-.k_down:
-    mov r9d, 'B'
-    jmp .emit_cursor
-.k_right:
-    mov r9d, 'C'
-    jmp .emit_cursor
-.k_left:
-    mov r9d, 'D'
-    jmp .emit_cursor
-.k_home:
-    mov r9d, 'H'
-    jmp .emit_cursor
-.k_end:
-    mov r9d, 'F'
-.emit_cursor:
-    mov r10d, 1
-    test esi, abi.MOD_SHIFT
-    jz .ec_alt
-    add r10d, 1
-.ec_alt:
-    test esi, abi.MOD_ALT
-    jz .ec_ctrl
-    add r10d, 2
-.ec_ctrl:
-    test esi, abi.MOD_CTRL
-    jz .ec_go
-    add r10d, 4
-.ec_go:
-    mov byte [rcx], 0x1B
-    cmp r10d, 1
-    jne .emit_csi_1_mod
-    mov r11b, '['
-    test edx, edx
-    jz .ec_plain
-    mov r11b, 'O'
-.ec_plain:
-    mov byte [rcx + 1], r11b
-    mov byte [rcx + 2], r9b
-    mov eax, 3
-    ret
+    // F1..F4 dispatch (SS3 when unmodified, CSI 1;m when modified)
+    .k_f1:
+        cval = 'P'
+        goto .emit_ss3
+    .k_f2:
+        cval = 'Q'
+        goto .emit_ss3
+    .k_f3:
+        cval = 'R'
+        goto .emit_ss3
+    .k_f4:
+        cval = 'S'
+    .emit_ss3:
+        tmp0 = 1
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_SHIFT
+        if tmp1:32 ~= 0 then
+            tmp0:32 += 1
+        end
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_ALT
+        if tmp1:32 ~= 0 then
+            tmp0:32 += 2
+        end
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_CTRL
+        if tmp1:32 ~= 0 then
+            tmp0:32 += 4
+        end
+        tmp1 = 0x1B
+        mem8[out] = tmp1
+        if tmp0:32 ~= 1 then
+            goto .emit_csi_1_mod
+        end
+        tmp1 = 'O'
+        mem8[out + 1] = tmp1
+        mem8[out + 2] = cval
+        res = 3
+        ret
 
-// F1..F4 dispatch (SS3 when unmodified, CSI 1;m when modified)
-.k_f1:
-    mov r9d, 'P'
-    jmp .emit_ss3
-.k_f2:
-    mov r9d, 'Q'
-    jmp .emit_ss3
-.k_f3:
-    mov r9d, 'R'
-    jmp .emit_ss3
-.k_f4:
-    mov r9d, 'S'
-.emit_ss3:
-    mov r10d, 1
-    test esi, abi.MOD_SHIFT
-    jz .es_alt
-    add r10d, 1
-.es_alt:
-    test esi, abi.MOD_ALT
-    jz .es_ctrl
-    add r10d, 2
-.es_ctrl:
-    test esi, abi.MOD_CTRL
-    jz .es_go
-    add r10d, 4
-.es_go:
-    mov byte [rcx], 0x1B
-    cmp r10d, 1
-    jne .emit_csi_1_mod
-    mov byte [rcx + 1], 'O'
-    mov byte [rcx + 2], r9b
-    mov eax, 3
-    ret
+    // Shared 6-byte CSI 1;<m><cval> emitter: [out]=0x1B already written, tmp0=m (2..8), cval=final
+    .emit_csi_1_mod:
+        tmp1 = '['
+        mem8[out + 1] = tmp1
+        tmp1 = '1'
+        mem8[out + 2] = tmp1
+        tmp1 = ';'
+        mem8[out + 3] = tmp1
+        tmp0:32 += '0'
+        mem8[out + 4] = tmp0
+        mem8[out + 5] = cval
+        res = 6
+        ret
 
-// Shared 6-byte CSI 1;<m><ch> emitter: [rcx]=0x1B already written, r10d=m (2..8), r9b=ch
-.emit_csi_1_mod:
-    mov byte [rcx + 1], '['
-    mov byte [rcx + 2], '1'
-    mov byte [rcx + 3], ';'
-    add r10b, '0'
-    mov byte [rcx + 4], r10b
-    mov byte [rcx + 5], r9b
-    mov eax, 6
-    ret
+    // Tilde keys dispatch
+    .k_ins:
+        cval = 2
+        goto .emit_tilde
+    .k_del:
+        cval = 3
+        goto .emit_tilde
+    .k_pgup:
+        cval = 5
+        goto .emit_tilde
+    .k_pgdn:
+        cval = 6
+        goto .emit_tilde
+    .k_f5:
+        cval = 15
+        goto .emit_tilde
+    .k_f6:
+        cval = 17
+        goto .emit_tilde
+    .k_f7:
+        cval = 18
+        goto .emit_tilde
+    .k_f8:
+        cval = 19
+        goto .emit_tilde
+    .k_f9:
+        cval = 20
+        goto .emit_tilde
+    .k_f10:
+        cval = 21
+        goto .emit_tilde
+    .k_f11:
+        cval = 23
+        goto .emit_tilde
+    .k_f12:
+        cval = 24
+    .emit_tilde:
+        tmp0 = 1
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_SHIFT
+        if tmp1:32 ~= 0 then
+            tmp0:32 += 1
+        end
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_ALT
+        if tmp1:32 ~= 0 then
+            tmp0:32 += 2
+        end
+        tmp1:32 = mods:32
+        tmp1:32 &= abi.MOD_CTRL
+        if tmp1:32 ~= 0 then
+            tmp0:32 += 4
+        end
 
-// Tilde keys dispatch
-.k_ins:
-    mov r9d, 2
-    jmp .emit_tilde
-.k_del:
-    mov r9d, 3
-    jmp .emit_tilde
-.k_pgup:
-    mov r9d, 5
-    jmp .emit_tilde
-.k_pgdn:
-    mov r9d, 6
-    jmp .emit_tilde
-.k_f5:
-    mov r9d, 15
-    jmp .emit_tilde
-.k_f6:
-    mov r9d, 17
-    jmp .emit_tilde
-.k_f7:
-    mov r9d, 18
-    jmp .emit_tilde
-.k_f8:
-    mov r9d, 19
-    jmp .emit_tilde
-.k_f9:
-    mov r9d, 20
-    jmp .emit_tilde
-.k_f10:
-    mov r9d, 21
-    jmp .emit_tilde
-.k_f11:
-    mov r9d, 23
-    jmp .emit_tilde
-.k_f12:
-    mov r9d, 24
-.emit_tilde:
-    mov r10d, 1
-    test esi, abi.MOD_SHIFT
-    jz .et_alt
-    add r10d, 1
-.et_alt:
-    test esi, abi.MOD_ALT
-    jz .et_ctrl
-    add r10d, 2
-.et_ctrl:
-    test esi, abi.MOD_CTRL
-    jz .et_go
-    add r10d, 4
-.et_go:
-    mov byte [rcx], 0x1B
-    mov byte [rcx + 1], '['
-    cmp r9d, 10
-    jae .et_two_digits
-    add r9b, '0'
-    mov byte [rcx + 2], r9b
-    mov r11d, 3
-    jmp .et_mod
-.et_two_digits:
-    cmp r9d, 20
-    jae .et_twenties
-    mov byte [rcx + 2], '1'
-    sub r9d, 10
-    jmp .et_ones
-.et_twenties:
-    mov byte [rcx + 2], '2'
-    sub r9d, 20
-.et_ones:
-    add r9b, '0'
-    mov byte [rcx + 3], r9b
-    mov r11d, 4
-.et_mod:
-    cmp r10d, 1
-    je .et_finish
-    mov byte [rcx + r11], ';'
-    add r10b, '0'
-    mov byte [rcx + r11 + 1], r10b
-    add r11d, 2
-.et_finish:
-    mov byte [rcx + r11], '~'
-    lea eax, [r11 + 1]
-    ret
+        tmp1 = 0x1B
+        mem8[out] = tmp1
+        tmp1 = '['
+        mem8[out + 1] = tmp1
 
-.ret_zero:
-    xor eax, eax
-    ret
+        if cval:32 <u 10 then
+            cval:32 += '0'
+            mem8[out + 2] = cval
+            tmp1 = 3
+        else
+            if cval:32 <u 20 then
+                tmp1 = '1'
+                mem8[out + 2] = tmp1
+                cval:32 -= 10
+            else
+                tmp1 = '2'
+                mem8[out + 2] = tmp1
+                cval:32 -= 20
+            end
+            cval:32 += '0'
+            mem8[out + 3] = cval
+            tmp1 = 4
+        end
 
-// keys_encode_xkb(edi=evdev_u32, esi=mods_u8, edx=app_cursor_u32, rcx=out_buf_32, r8d=xkb_sym_u32) -> eax=u32 (byte_count)
+        if tmp0:32 ~= 1 then
+            cval = ';'
+            mem8[out + tmp1] = cval
+            tmp1:32 += 1
+            tmp0:32 += '0'
+            mem8[out + tmp1] = tmp0
+            tmp1:32 += 1
+        end
+
+        cval = '~'
+        mem8[out + tmp1] = cval
+        tmp1:32 += 1
+        res:32 = tmp1:32
+        ret
+
+    .ret_zero:
+        res = 0
+        ret
+    end
+
+// keys_encode_xkb(arg0=evdev_u32, arg1=mods_u8, arg2=app_cursor_u32, arg3=out_buf_32, arg4=xkb_sym_u32) -> ret0=u32 (byte_count)
 align 16
 keys_encode_xkb:
-    test r8d, r8d
-    jz keys_encode_pty
-    test r8d, XKB_MOD_ONLY_FLAG
-    jnz .xkb_zero
-    test r8d, XKB_SP_FLAG
-    jz .xkb_unicode
-    mov edi, r8d
-    and edi, 0xFF
-    jmp keys_encode_pty
+    do
+        let key @ abi.arg0, mods @ abi.arg1, app_cursor @ abi.arg2, out @ abi.arg3
+        let sym @ abi.arg4, cval @ abi.arg5, off @ abi.t0, tmp @ abi.t1, res @ abi.ret0
 
-.xkb_unicode:
-    cmp r8d, 0x10FFFF
-    ja .xkb_zero
-    test esi, abi.MOD_CTRL
-    jnz .xkb_ctrl
+        if sym:32 == 0 then
+            tail_invoke keys_encode_pty
+        end
 
-    // Optional ESC prefix when MOD_ALT is set
-    xor r10d, r10d
-    test esi, abi.MOD_ALT
-    jz .utf8_enc
-    mov byte [rcx], 0x1B
-    mov r10d, 1
+        tmp:32 = sym:32
+        tmp:32 &= XKB_MOD_ONLY_FLAG
+        if tmp:32 ~= 0 then
+            goto .xkb_zero
+        end
 
-.utf8_enc:
-    cmp r8d, 0x80
-    jae .utf8_2
-    mov [rcx + r10], r8b
-    lea eax, [r10d + 1]
-    ret
+        tmp:32 = sym:32
+        tmp:32 &= XKB_SP_FLAG
+        if tmp:32 ~= 0 then
+            key:32 = sym:32
+            key:32 &= 0xFF
+            tail_invoke keys_encode_pty
+        end
 
-.utf8_2:
-    cmp r8d, 0x800
-    jae .utf8_3
-    mov eax, r8d
-    shr eax, 6
-    or eax, 0xC0
-    mov [rcx + r10], al
-    mov eax, r8d
-    and eax, 0x3F
-    or eax, 0x80
-    mov [rcx + r10 + 1], al
-    lea eax, [r10d + 2]
-    ret
+        // Unicode scalar value check (<= 0x10FFFF)
+        movi @tmp, 0x10FFFF
+        if sym:32 >u tmp:32 then
+            goto .xkb_zero
+        end
 
-.utf8_3:
-    cmp r8d, 0x10000
-    jae .utf8_4
-    mov eax, r8d
-    shr eax, 12
-    or eax, 0xE0
-    mov [rcx + r10], al
-    mov eax, r8d
-    shr eax, 6
-    and eax, 0x3F
-    or eax, 0x80
-    mov [rcx + r10 + 1], al
-    mov eax, r8d
-    and eax, 0x3F
-    or eax, 0x80
-    mov [rcx + r10 + 2], al
-    lea eax, [r10d + 3]
-    ret
+        tmp:32 = mods:32
+        tmp:32 &= abi.MOD_CTRL
+        if tmp:32 ~= 0 then
+            goto .xkb_ctrl
+        end
 
-.utf8_4:
-    mov eax, r8d
-    shr eax, 18
-    or eax, 0xF0
-    mov [rcx + r10], al
-    mov eax, r8d
-    shr eax, 12
-    and eax, 0x3F
-    or eax, 0x80
-    mov [rcx + r10 + 1], al
-    mov eax, r8d
-    shr eax, 6
-    and eax, 0x3F
-    or eax, 0x80
-    mov [rcx + r10 + 2], al
-    mov eax, r8d
-    and eax, 0x3F
-    or eax, 0x80
-    mov [rcx + r10 + 3], al
-    lea eax, [r10d + 4]
-    ret
+        // Optional ESC prefix when MOD_ALT is set
+        off = 0
+        tmp:32 = mods:32
+        tmp:32 &= abi.MOD_ALT
+        if tmp:32 ~= 0 then
+            tmp = 0x1B
+            mem8[out] = tmp
+            off = 1
+        end
 
-.xkb_ctrl:
-    cmp r8d, 'a'
-    jb .xc_upper
-    cmp r8d, 'z'
-    ja .xkb_zero
-    mov r9d, r8d
-    and r9d, 0x1F
-    jmp .xkb_emit_ctrl
+        // UTF-8 encoding
+        if sym:32 <u 0x80 then
+            mem8[out + off] = sym
+            off:32 += 1
+            res:32 = off:32
+            ret
+        end
 
-.xc_upper:
-    cmp r8d, 'A'
-    jb .xc_special
-    cmp r8d, 'Z'
-    ja .xc_special
-    mov r9d, r8d
-    and r9d, 0x1F
-    jmp .xkb_emit_ctrl
+        if sym:32 <u 0x800 then
+            tmp:32 = sym:32
+            tmp:32 >>= 6
+            tmp:32 |= 0xC0
+            mem8[out + off] = tmp
+            off:32 += 1
+            tmp:32 = sym:32
+            tmp:32 &= 0x3F
+            tmp:32 |= 0x80
+            mem8[out + off] = tmp
+            off:32 += 1
+            res:32 = off:32
+            ret
+        end
 
-.xc_special:
-    cmp r8d, ' '
-    je .xc_nul
-    cmp r8d, '@'
-    je .xc_nul
-    cmp r8d, '2'
-    je .xc_nul
-    cmp r8d, '['
-    je .xc_esc
-    cmp r8d, 0x5C                   // '\\'
-    je .xc_fs
-    cmp r8d, ']'
-    je .xc_gs
-    cmp r8d, '^'
-    je .xc_rs
-    cmp r8d, '6'
-    je .xc_rs
-    cmp r8d, '_'
-    je .xc_us
-    cmp r8d, '-'
-    je .xc_us
-    cmp r8d, '/'
-    je .xc_us
-    jmp .xkb_zero
+        movi @tmp, 0x10000
+        if sym:32 <u tmp:32 then
+            tmp:32 = sym:32
+            tmp:32 >>= 12
+            tmp:32 |= 0xE0
+            mem8[out + off] = tmp
+            off:32 += 1
+            tmp:32 = sym:32
+            tmp:32 >>= 6
+            tmp:32 &= 0x3F
+            tmp:32 |= 0x80
+            mem8[out + off] = tmp
+            off:32 += 1
+            tmp:32 = sym:32
+            tmp:32 &= 0x3F
+            tmp:32 |= 0x80
+            mem8[out + off] = tmp
+            off:32 += 1
+            res:32 = off:32
+            ret
+        end
 
-.xc_nul:
-    xor r9d, r9d
-    jmp .xkb_emit_ctrl
-.xc_esc:
-    mov r9d, 0x1B
-    jmp .xkb_emit_ctrl
-.xc_fs:
-    mov r9d, 0x1C
-    jmp .xkb_emit_ctrl
-.xc_gs:
-    mov r9d, 0x1D
-    jmp .xkb_emit_ctrl
-.xc_rs:
-    mov r9d, 0x1E
-    jmp .xkb_emit_ctrl
-.xc_us:
-    mov r9d, 0x1F
+        // 4-byte UTF-8 (0x10000..0x10FFFF)
+        tmp:32 = sym:32
+        tmp:32 >>= 18
+        tmp:32 |= 0xF0
+        mem8[out + off] = tmp
+        off:32 += 1
+        tmp:32 = sym:32
+        tmp:32 >>= 12
+        tmp:32 &= 0x3F
+        tmp:32 |= 0x80
+        mem8[out + off] = tmp
+        off:32 += 1
+        tmp:32 = sym:32
+        tmp:32 >>= 6
+        tmp:32 &= 0x3F
+        tmp:32 |= 0x80
+        mem8[out + off] = tmp
+        off:32 += 1
+        tmp:32 = sym:32
+        tmp:32 &= 0x3F
+        tmp:32 |= 0x80
+        mem8[out + off] = tmp
+        off:32 += 1
+        res:32 = off:32
+        ret
 
-.xkb_emit_ctrl:
-    test esi, abi.MOD_ALT
-    jnz .xkb_alt_ctrl
-    mov byte [rcx], r9b
-    mov eax, 1
-    ret
-.xkb_alt_ctrl:
-    mov byte [rcx], 0x1B
-    mov byte [rcx + 1], r9b
-    mov eax, 2
-    ret
+    .xkb_ctrl:
+        if sym:32 >=u 'a' then
+            if sym:32 <=u 'z' then
+                cval:32 = sym:32
+                cval:32 &= 0x1F
+                goto .xkb_emit_ctrl
+            end
+            goto .xkb_zero
+        end
 
-.xkb_zero:
-    xor eax, eax
-    ret
+        if sym:32 >=u 'A' then
+            if sym:32 <=u 'Z' then
+                cval:32 = sym:32
+                cval:32 &= 0x1F
+                goto .xkb_emit_ctrl
+            end
+        end
+
+        cval:32 = sym:32
+        match cval
+            when ' ', '@', '2' then
+                cval = 0
+                goto .xkb_emit_ctrl
+            when '[' then
+                cval = 0x1B
+                goto .xkb_emit_ctrl
+            when 0x5C then          // '\\'
+                cval = 0x1C
+                goto .xkb_emit_ctrl
+            when ']' then
+                cval = 0x1D
+                goto .xkb_emit_ctrl
+            when '^', '6' then
+                cval = 0x1E
+                goto .xkb_emit_ctrl
+            when '_', '-', '/' then
+                cval = 0x1F
+                goto .xkb_emit_ctrl
+        end
+        goto .xkb_zero
+
+    .xkb_emit_ctrl:
+        tmp:32 = mods:32
+        tmp:32 &= abi.MOD_ALT
+        if tmp:32 ~= 0 then
+            tmp = 0x1B
+            mem8[out] = tmp
+            mem8[out + 1] = cval
+            res = 2
+            ret
+        end
+        mem8[out] = cval
+        res = 1
+        ret
+
+    .xkb_zero:
+        res = 0
+        ret
+    end
 
 // ============================================================================
 // US QWERTY Evdev Keycode Lookup Tables (128 bytes each)

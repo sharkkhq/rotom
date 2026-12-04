@@ -1,10 +1,16 @@
 // tests/test_keys.asm — Unit tests for src/keys.asm (keybindings & VT/xterm PTY encoder)
-bits 64
+// Dual-arch portable (aapcs64 + sysv_x64)
+
+if_arch x86
+    bits 64
+end
 org 0x400000
 
 import "abi.asm" as abi
 import "linux.asm" as linux
 import "keys.asm" as keys
+
+ALT_TAB_DELTA = abi.ACT_TAB_SELECT_BASE - 2
 
 ehdr:
     emit abi.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=text_end - ehdr, rw_vaddr=text_end, rw_filesz=0, rw_memsz=bss_end - text_end)
@@ -12,1049 +18,1156 @@ ehdr:
 contract _start
     inputs    none
     outputs   none
-    clobbers  rax, rbx, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.s0, abi.s1, abi.lr, abi.syscall_clobbers, flags
     stack_max 64
     noreturn
 end
 
-// expect_action(edi=keycode, esi=mods, edx=expected_act) -> eax=1 if ok else 0
+// expect_action(arg0=keycode, arg1=mods, arg2=expected_act) -> ret0=1 if ok else 0
 contract expect_action
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rsi, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg1, flags
     stack_max 16
     stack_net 0
 end
 
-// expect_pty(edi=keycode, esi=mods, edx=app_cursor, rcx=expected_ptr, r8=expected_len) -> eax=1 if ok else 0
+// expect_pty(arg0=keycode, arg1=mods, arg2=app_cursor, arg3=expected_ptr, arg4=expected_len) -> ret0=1 if ok else 0
 contract expect_pty
-    inputs    rdi, rsi, rdx, rcx, r8
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
-    stack_max 32
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 48
     stack_net 0
 end
 
-// expect_xkb(edi=keycode, esi=mods, edx=app_cursor, rcx=xkb_sym, r8=expected_ptr, r9=expected_len) -> eax=1 if ok else 0
+// expect_xkb(arg0=keycode, arg1=mods, arg2=app_cursor, arg3=xkb_sym, arg4=expected_ptr, arg5=expected_len) -> ret0=1 if ok else 0
 contract expect_xkb
-    inputs    rdi, rsi, rdx, rcx, r8, r9
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
-    stack_max 32
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 48
     stack_net 0
 end
 
 align 16
 expect_action:
-    call keys.keys_lookup_action
-    cmp eax, edx
-    jne .ea_fail
-    mov eax, 1
-    ret
-.ea_fail:
-    xor eax, eax
-    ret
+    do
+        let expected @ abi.arg2, res @ abi.ret0
+        frame save abi.lr, align 16
+            invoke keys.keys_lookup_action
+            if res:32 == expected:32 then
+                res = 1
+            else
+                res = 0
+            end
+        end
+        ret
+    end
 
 align 16
 expect_pty:
-    push rbx
-    push r12
-    sub rsp, 8
-    mov rbx, rcx
-    mov r12, r8
-    lea rcx, [out_buf]
-    call keys.keys_encode_pty
-    cmp rax, r12
-    jne .ep_fail
-    test r12, r12
-    jz .ep_ok
-    lea rdi, [out_buf]
-    mov rsi, rbx
-    mov rdx, r12
-    call linux.mem_eq
-    cmp rax, 1
-    jne .ep_fail
-.ep_ok:
-    mov eax, 1
-    jmp .ep_done
-.ep_fail:
-    xor eax, eax
-.ep_done:
-    add rsp, 8
-    pop r12
-    pop rbx
-    ret
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let exp_ptr @ abi.s0, exp_len @ abi.s1, res @ abi.ret0
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            exp_ptr = a3
+            exp_len = a4
+            addr.near @a3, out_buf
+            invoke keys.keys_encode_pty
+            if res == exp_len then
+                if exp_len == 0 then
+                    res = 1
+                else
+                    addr.near @a0, out_buf
+                    a1 = exp_ptr
+                    a2 = exp_len
+                    invoke linux.mem_eq
+                    if res ~= 1 then
+                        res = 0
+                    end
+                end
+            else
+                res = 0
+            end
+        end
+        ret
+    end
 
 align 16
 expect_xkb:
-    push rbx
-    push r12
-    sub rsp, 8
-    mov rbx, r8                             // expected_ptr
-    mov r12, r9                             // expected_len
-    mov r8d, ecx                            // xkb_sym
-    lea rcx, [out_buf]
-    call keys.keys_encode_xkb
-    cmp rax, r12
-    jne .ex_fail
-    test r12, r12
-    jz .ex_ok
-    lea rdi, [out_buf]
-    mov rsi, rbx
-    mov rdx, r12
-    call linux.mem_eq
-    cmp rax, 1
-    jne .ex_fail
-.ex_ok:
-    mov eax, 1
-    jmp .ex_done
-.ex_fail:
-    xor eax, eax
-.ex_done:
-    add rsp, 8
-    pop r12
-    pop rbx
-    ret
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let exp_ptr @ abi.s0, exp_len @ abi.s1, res @ abi.ret0
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            exp_ptr = a4
+            exp_len = a5
+            a4:32 = a3:32
+            addr.near @a3, out_buf
+            invoke keys.keys_encode_xkb
+            if res == exp_len then
+                if exp_len == 0 then
+                    res = 1
+                else
+                    addr.near @a0, out_buf
+                    a1 = exp_ptr
+                    a2 = exp_len
+                    invoke linux.mem_eq
+                    if res ~= 1 then
+                        res = 0
+                    end
+                end
+            else
+                res = 0
+            end
+        end
+        ret
+    end
 
 align 16
 _start:
-    // ========================================================================
-    // 1. Keybinding shortcuts (keys_lookup_action)
-    // ========================================================================
-
-    // Ctrl+Shift shortcuts
-    mov edi, 20                             // T
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_TAB_NEW
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    // CapsLock must be ignored for shortcuts
-    mov edi, 20                             // T + CapsLock
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT | abi.MOD_CAPS
-    mov edx, abi.ACT_TAB_NEW
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 17                             // W
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_PANE_CLOSE
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 32                             // D
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_SPLIT_RIGHT
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 18                             // E
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_SPLIT_DOWN
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 105                            // LEFT
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_FOCUS_LEFT
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 106                            // RIGHT
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_FOCUS_RIGHT
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 103                            // UP
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_FOCUS_UP
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 108                            // DOWN
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_FOCUS_DOWN
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 44                             // Z
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_PANE_ZOOM
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 15                             // TAB
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_TAB_PREV
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 27                             // ]
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_ALPHA_INC
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 26                             // [
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_ALPHA_DEC
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 13                             // =
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_SCALE_INC
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 78                             // KPPLUS
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_SCALE_INC
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 12                             // -
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_SCALE_DEC
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 74                             // KPMINUS
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_SCALE_DEC
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 11                             // 0
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_SCALE_RESET
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 31                             // S
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    mov edx, abi.ACT_STYLE_CYCLE
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    // Ctrl+Alt resize shortcuts
-    mov edi, 105                            // LEFT
-    mov esi, abi.MOD_CTRL | abi.MOD_ALT
-    mov edx, abi.ACT_RESIZE_LEFT
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 106                            // RIGHT
-    mov esi, abi.MOD_CTRL | abi.MOD_ALT
-    mov edx, abi.ACT_RESIZE_RIGHT
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 103                            // UP
-    mov esi, abi.MOD_CTRL | abi.MOD_ALT
-    mov edx, abi.ACT_RESIZE_UP
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 108                            // DOWN
-    mov esi, abi.MOD_CTRL | abi.MOD_ALT
-    mov edx, abi.ACT_RESIZE_DOWN
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    // Ctrl+Tab
-    mov edi, 15
-    mov esi, abi.MOD_CTRL
-    mov edx, abi.ACT_TAB_NEXT
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    // Alt+1..9 -> ACT_TAB_SELECT_BASE + (0..8)
-    mov ebx, 2
-.alt_tab_loop:
-    mov edi, ebx
-    mov esi, abi.MOD_ALT
-    lea edx, [ebx + (abi.ACT_TAB_SELECT_BASE - 2)]
-    call expect_action
-    test eax, eax
-    jz .fail
-    add ebx, 1
-    cmp ebx, 10
-    jbe .alt_tab_loop
-
-    // Shift+PageUp / Shift+PageDown
-    mov edi, 104
-    mov esi, abi.MOD_SHIFT
-    mov edx, abi.ACT_SCROLL_UP
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 109
-    mov esi, abi.MOD_SHIFT
-    mov edx, abi.ACT_SCROLL_DOWN
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    // Non-shortcut keys -> ACT_NONE
-    mov edi, 20                             // plain T
-    xor esi, esi
-    mov edx, abi.ACT_NONE
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 20                             // Ctrl+T (no Shift)
-    mov esi, abi.MOD_CTRL
-    mov edx, abi.ACT_NONE
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 20                             // Ctrl+Shift+Super+T
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT | abi.MOD_SUPER
-    mov edx, abi.ACT_NONE
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 11                             // Alt+0
-    mov esi, abi.MOD_ALT
-    mov edx, abi.ACT_NONE
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    mov edi, 104                            // PageUp without Shift
-    xor esi, esi
-    mov edx, abi.ACT_NONE
-    call expect_action
-    test eax, eax
-    jz .fail
-
-    // ========================================================================
-    // 2. Printable ASCII, Shift, CapsLock, Ctrl, Alt, Enter, BS, Tab, Esc
-    // ========================================================================
-
-    // Plain 'a'
-    mov edi, 30
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_a]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Shift + 'a' -> 'A'
-    mov edi, 30
-    mov esi, abi.MOD_SHIFT
-    xor edx, edx
-    lea rcx, [seq_A]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // CapsLock + 'a' -> 'A'
-    mov edi, 30
-    mov esi, abi.MOD_CAPS
-    xor edx, edx
-    lea rcx, [seq_A]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Shift + CapsLock + 'a' -> 'a'
-    mov edi, 30
-    mov esi, abi.MOD_SHIFT | abi.MOD_CAPS
-    xor edx, edx
-    lea rcx, [seq_a]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // CapsLock + '1' -> '1' (NOT '!')
-    mov edi, 2
-    mov esi, abi.MOD_CAPS
-    xor edx, edx
-    lea rcx, [seq_1]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Shift + '1' -> '!'
-    mov edi, 2
-    mov esi, abi.MOD_SHIFT
-    xor edx, edx
-    lea rcx, [seq_bang]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // CapsLock + ';' -> ';' (NOT ':')
-    mov edi, 39
-    mov esi, abi.MOD_CAPS
-    xor edx, edx
-    lea rcx, [seq_semi]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Ctrl+C -> 0x03
-    mov edi, 46
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_ctrl_c]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Ctrl+D -> 0x04
-    mov edi, 32
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_ctrl_d]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Ctrl+Space -> 0x00
-    mov edi, 57
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_nul]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Ctrl+2 -> 0x00
-    mov edi, 3
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_nul]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Ctrl+[ -> 0x1B, Ctrl+\ -> 0x1C, Ctrl+] -> 0x1D, Ctrl+6 -> 0x1E, Ctrl+- -> 0x1F, Ctrl+/ -> 0x1F
-    mov edi, 26
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_esc]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 43
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_1c]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 27
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_1d]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 7
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_1e]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 12
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_1f]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 53
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_1f]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Alt+B -> "\x1bb"
-    mov edi, 48
-    mov esi, abi.MOD_ALT
-    xor edx, edx
-    lea rcx, [seq_alt_b]
-    mov r8d, 2
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Enter -> "\r"
-    mov edi, 28
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_cr]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // KPEnter + Alt -> "\x1b\r"
-    mov edi, 96
-    mov esi, abi.MOD_ALT
-    xor edx, edx
-    lea rcx, [seq_alt_cr]
-    mov r8d, 2
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Backspace -> "\x7f"
-    mov edi, 14
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_del_char]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Ctrl+Backspace -> "\x08"
-    mov edi, 14
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_bs]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Alt+Backspace -> "\x1b\x7f"
-    mov edi, 14
-    mov esi, abi.MOD_ALT
-    xor edx, edx
-    lea rcx, [seq_alt_del]
-    mov r8d, 2
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Tab -> "\t"
-    mov edi, 15
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_tab]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Shift+Tab -> "\x1b[Z"
-    mov edi, 15
-    mov esi, abi.MOD_SHIFT
-    xor edx, edx
-    lea rcx, [seq_shift_tab]
-    mov r8d, 3
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Esc -> "\x1b"
-    mov edi, 1
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_esc]
-    mov r8d, 1
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // ========================================================================
-    // 3. Arrows, Home/End, F1..F4, Tilde keys
-    // ========================================================================
-
-    // UP normal (app_cursor=0) -> "\x1b[A"
-    mov edi, 103
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_up_norm]
-    mov r8d, 3
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // UP app_cursor=1 -> "\x1bOA"
-    mov edi, 103
-    xor esi, esi
-    mov edx, 1
-    lea rcx, [seq_up_app]
-    mov r8d, 3
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Ctrl+LEFT -> "\x1b[1;5D" (even when app_cursor=1)
-    mov edi, 105
-    mov esi, abi.MOD_CTRL
-    mov edx, 1
-    lea rcx, [seq_ctrl_left]
-    mov r8d, 6
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // HOME normal -> "\x1b[H", END app_cursor=1 -> "\x1bOF"
-    mov edi, 102
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_home_norm]
-    mov r8d, 3
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 107
-    xor esi, esi
-    mov edx, 1
-    lea rcx, [seq_end_app]
-    mov r8d, 3
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Delete -> "\x1b[3~"
-    mov edi, 111
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_delete]
-    mov r8d, 4
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Ctrl+F5 -> "\x1b[15;5~"
-    mov edi, 63
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    lea rcx, [seq_ctrl_f5]
-    mov r8d, 7
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // F1 -> "\x1bOP"
-    mov edi, 59
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_f1]
-    mov r8d, 3
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Shift+F1 -> "\x1b[1;2P"
-    mov edi, 59
-    mov esi, abi.MOD_SHIFT
-    xor edx, edx
-    lea rcx, [seq_shift_f1]
-    mov r8d, 6
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // F12 -> "\x1b[24~"
-    mov edi, 88
-    xor esi, esi
-    xor edx, edx
-    lea rcx, [seq_f12]
-    mov r8d, 5
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // Alt+F12 -> "\x1b[24;3~"
-    mov edi, 88
-    mov esi, abi.MOD_ALT
-    xor edx, edx
-    lea rcx, [seq_alt_f12]
-    mov r8d, 7
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // ========================================================================
-    // 4. Modifier-only & unknown keys return 0
-    // ========================================================================
-
-    mov edi, 42                             // LShift
-    mov esi, abi.MOD_SHIFT
-    xor edx, edx
-    xor ecx, ecx
-    xor r8d, r8d
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 29                             // LCtrl
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    xor ecx, ecx
-    xor r8d, r8d
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 56                             // LAlt
-    mov esi, abi.MOD_ALT
-    xor edx, edx
-    xor ecx, ecx
-    xor r8d, r8d
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 125                            // LSuper
-    mov esi, abi.MOD_SUPER
-    xor edx, edx
-    xor ecx, ecx
-    xor r8d, r8d
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 58                             // CapsLock
-    mov esi, abi.MOD_CAPS
-    xor edx, edx
-    xor ecx, ecx
-    xor r8d, r8d
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    mov edi, 200                            // Unknown keycode >= 128
-    xor esi, esi
-    xor edx, edx
-    xor ecx, ecx
-    xor r8d, r8d
-    call expect_pty
-    test eax, eax
-    jz .fail
-
-    // ========================================================================
-    // 5. XKB PTY encoder (keys_encode_xkb): fallback, special, UTF-8, Ctrl/Alt
-    // ========================================================================
-
-    // xkb_sym == 0 falls back to keys_encode_pty (evdev 30 -> 'a')
-    mov edi, 30
-    xor esi, esi
-    xor edx, edx
-    xor ecx, ecx
-    lea r8, [seq_a]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // xkb_sym == 0 falls back to keys_encode_pty (evdev 103 -> "\x1b[A")
-    mov edi, 103
-    xor esi, esi
-    xor edx, edx
-    xor ecx, ecx
-    lea r8, [seq_up_norm]
-    mov r9d, 3
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // XKB_MOD_ONLY_FLAG -> 0 bytes
-    mov edi, 30
-    mov esi, abi.MOD_SHIFT
-    xor edx, edx
-    mov ecx, keys.XKB_MOD_ONLY_FLAG
-    xor r8d, r8d
-    xor r9d, r9d
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // XKB_SP_FLAG | 28 (Return) with synthetic wtype keycode 99 -> "\r"
-    mov edi, 99
-    xor esi, esi
-    xor edx, edx
-    mov ecx, keys.XKB_SP_FLAG | 28
-    lea r8, [seq_cr]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // XKB_SP_FLAG | 103 (Up) with app_cursor=1 -> "\x1bOA"
-    mov edi, 99
-    xor esi, esi
-    mov edx, 1
-    mov ecx, keys.XKB_SP_FLAG | 103
-    lea r8, [seq_up_app]
-    mov r9d, 3
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // XKB_SP_FLAG | 105 (Left) with MOD_CTRL -> "\x1b[1;5D"
-    mov edi, 99
-    mov esi, abi.MOD_CTRL
-    mov edx, 1
-    mov ecx, keys.XKB_SP_FLAG | 105
-    lea r8, [seq_ctrl_left]
-    mov r9d, 6
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // 1-byte ASCII 'z' on QWERTZ Y evdev (21) -> "z"
-    mov edi, 21
-    xor esi, esi
-    xor edx, edx
-    mov ecx, 'z'
-    lea r8, [seq_z]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // 1-byte ASCII 'z' + Alt -> "\x1bz"
-    mov edi, 21
-    mov esi, abi.MOD_ALT
-    xor edx, edx
-    mov ecx, 'z'
-    lea r8, [seq_alt_z]
-    mov r9d, 2
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // 2-byte UTF-8 'é' (U+00E9) -> C3 A9
-    mov edi, 99
-    xor esi, esi
-    xor edx, edx
-    mov ecx, 0x00E9
-    lea r8, [seq_utf8_eacute]
-    mov r9d, 2
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // 2-byte UTF-8 'é' + Alt -> 1B C3 A9
-    mov edi, 99
-    mov esi, abi.MOD_ALT
-    xor edx, edx
-    mov ecx, 0x00E9
-    lea r8, [seq_alt_eacute]
-    mov r9d, 3
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // 3-byte UTF-8 '╭' (U+256D) -> E2 95 AD
-    mov edi, 99
-    xor esi, esi
-    xor edx, edx
-    mov ecx, 0x256D
-    lea r8, [seq_utf8_arc]
-    mov r9d, 3
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // 3-byte UTF-8 '─' (U+2500) -> E2 94 80
-    mov edi, 99
-    xor esi, esi
-    xor edx, edx
-    mov ecx, 0x2500
-    lea r8, [seq_utf8_hline]
-    mov r9d, 3
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // 4-byte UTF-8 U+1F680 -> F0 9F 9A 80
-    mov edi, 99
-    xor esi, esi
-    xor edx, edx
-    mov ecx, 0x1F680
-    lea r8, [seq_utf8_rocket]
-    mov r9d, 4
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // Ctrl + 'c' -> 0x03, Ctrl + 'D' -> 0x04
-    mov edi, 99
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    mov ecx, 'c'
-    lea r8, [seq_ctrl_c]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    mov edi, 99
-    mov esi, abi.MOD_CTRL | abi.MOD_SHIFT
-    xor edx, edx
-    mov ecx, 'D'
-    lea r8, [seq_ctrl_d]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // Ctrl + ' ' -> 0x00, '[' -> 0x1B, '\\' -> 0x1C, ']' -> 0x1D, '^' -> 0x1E, '_' -> 0x1F
-    mov edi, 99
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    mov ecx, ' '
-    lea r8, [seq_nul]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    mov edi, 99
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    mov ecx, '['
-    lea r8, [seq_esc]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    mov edi, 99
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    mov ecx, 0x5C
-    lea r8, [seq_1c]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    mov edi, 99
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    mov ecx, ']'
-    lea r8, [seq_1d]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    mov edi, 99
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    mov ecx, '^'
-    lea r8, [seq_1e]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    mov edi, 99
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    mov ecx, '_'
-    lea r8, [seq_1f]
-    mov r9d, 1
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // Ctrl + Alt + 'c' -> 0x1B, 0x03
-    mov edi, 99
-    mov esi, abi.MOD_CTRL | abi.MOD_ALT
-    xor edx, edx
-    mov ecx, 'c'
-    lea r8, [seq_ctrl_alt_c]
-    mov r9d, 2
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // Ctrl + non-ASCII (0x256D) -> 0 bytes
-    mov edi, 99
-    mov esi, abi.MOD_CTRL
-    xor edx, edx
-    mov ecx, 0x256D
-    xor r8d, r8d
-    xor r9d, r9d
-    call expect_xkb
-    test eax, eax
-    jz .fail
-
-    // Print PASS and exit 0
-    mov edi, abi.STDOUT
-    lea rsi, [msg_pass]
-    mov rdx, msg_pass_end - msg_pass
-    call linux.sys_write_all
-
-    xor edi, edi
-    call linux.sys_exit_group
-
-.fail:
-    mov edi, abi.STDERR
-    lea rsi, [msg_fail]
-    mov rdx, msg_fail_end - msg_fail
-    call linux.sys_write_all
-    mov edi, 1
-    call linux.sys_exit_group
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let idx @ abi.s0, res @ abi.ret0
+
+        // ========================================================================
+        // 1. Keybinding shortcuts (keys_lookup_action)
+        // ========================================================================
+
+        // Ctrl+Shift shortcuts
+        a0 = 20                             // T
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_TAB_NEW
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // CapsLock must be ignored for shortcuts
+        a0 = 20                             // T + CapsLock
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT | abi.MOD_CAPS
+        a2 = abi.ACT_TAB_NEW
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 17                             // W
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_PANE_CLOSE
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 32                             // D
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_SPLIT_RIGHT
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 18                             // E
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_SPLIT_DOWN
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 105                            // LEFT
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_FOCUS_LEFT
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 106                            // RIGHT
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_FOCUS_RIGHT
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 103                            // UP
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_FOCUS_UP
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 108                            // DOWN
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_FOCUS_DOWN
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 44                             // Z
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_PANE_ZOOM
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 15                             // TAB
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_TAB_PREV
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 27                             // ]
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_ALPHA_INC
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 26                             // [
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_ALPHA_DEC
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 13                             // =
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_SCALE_INC
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 78                             // KPPLUS
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_SCALE_INC
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 12                             // -
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_SCALE_DEC
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 74                             // KPMINUS
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_SCALE_DEC
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 11                             // 0
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_SCALE_RESET
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 31                             // S
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = abi.ACT_STYLE_CYCLE
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+Alt resize shortcuts
+        a0 = 105                            // LEFT
+        a1 = abi.MOD_CTRL | abi.MOD_ALT
+        a2 = abi.ACT_RESIZE_LEFT
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 106                            // RIGHT
+        a1 = abi.MOD_CTRL | abi.MOD_ALT
+        a2 = abi.ACT_RESIZE_RIGHT
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 103                            // UP
+        a1 = abi.MOD_CTRL | abi.MOD_ALT
+        a2 = abi.ACT_RESIZE_UP
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 108                            // DOWN
+        a1 = abi.MOD_CTRL | abi.MOD_ALT
+        a2 = abi.ACT_RESIZE_DOWN
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+Tab
+        a0 = 15
+        a1 = abi.MOD_CTRL
+        a2 = abi.ACT_TAB_NEXT
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Alt+1..9 -> ACT_TAB_SELECT_BASE + (0..8)
+        idx = 2
+        repeat
+            a0:32 = idx:32
+            a1 = abi.MOD_ALT
+            a2:32 = idx:32
+            a2:32 += ALT_TAB_DELTA
+            invoke expect_action
+            if res:32 == 0 then
+                goto .fail
+            end
+            idx:32 += 1
+        until idx:32 >u 10
+
+        // Shift+PageUp / Shift+PageDown
+        a0 = 104
+        a1 = abi.MOD_SHIFT
+        a2 = abi.ACT_SCROLL_UP
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 109
+        a1 = abi.MOD_SHIFT
+        a2 = abi.ACT_SCROLL_DOWN
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Non-shortcut keys -> ACT_NONE
+        a0 = 20                             // plain T
+        a1 = 0
+        a2 = abi.ACT_NONE
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 20                             // Ctrl+T (no Shift)
+        a1 = abi.MOD_CTRL
+        a2 = abi.ACT_NONE
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 20                             // Ctrl+Shift+Super+T
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT | abi.MOD_SUPER
+        a2 = abi.ACT_NONE
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 11                             // Alt+0
+        a1 = abi.MOD_ALT
+        a2 = abi.ACT_NONE
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 104                            // PageUp without Shift
+        a1 = 0
+        a2 = abi.ACT_NONE
+        invoke expect_action
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // ========================================================================
+        // 2. Printable ASCII, Shift, CapsLock, Ctrl, Alt, Enter, BS, Tab, Esc
+        // ========================================================================
+
+        // Plain 'a'
+        a0 = 30
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_a
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Shift + 'a' -> 'A'
+        a0 = 30
+        a1 = abi.MOD_SHIFT
+        a2 = 0
+        addr.near @a3, seq_A
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // CapsLock + 'a' -> 'A'
+        a0 = 30
+        a1 = abi.MOD_CAPS
+        a2 = 0
+        addr.near @a3, seq_A
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Shift + CapsLock + 'a' -> 'a'
+        a0 = 30
+        a1 = abi.MOD_SHIFT | abi.MOD_CAPS
+        a2 = 0
+        addr.near @a3, seq_a
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // CapsLock + '1' -> '1' (NOT '!')
+        a0 = 2
+        a1 = abi.MOD_CAPS
+        a2 = 0
+        addr.near @a3, seq_1
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Shift + '1' -> '!'
+        a0 = 2
+        a1 = abi.MOD_SHIFT
+        a2 = 0
+        addr.near @a3, seq_bang
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // CapsLock + ';' -> ';' (NOT ':')
+        a0 = 39
+        a1 = abi.MOD_CAPS
+        a2 = 0
+        addr.near @a3, seq_semi
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+C -> 0x03
+        a0 = 46
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_ctrl_c
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+D -> 0x04
+        a0 = 32
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_ctrl_d
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+Space -> 0x00
+        a0 = 57
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_nul
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+2 -> 0x00
+        a0 = 3
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_nul
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+[ -> 0x1B, Ctrl+\ -> 0x1C, Ctrl+] -> 0x1D, Ctrl+6 -> 0x1E, Ctrl+- -> 0x1F, Ctrl+/ -> 0x1F
+        a0 = 26
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_esc
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 43
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_1c
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 27
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_1d
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 7
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_1e
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 12
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_1f
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 53
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_1f
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Alt+B -> "\x1bb"
+        a0 = 48
+        a1 = abi.MOD_ALT
+        a2 = 0
+        addr.near @a3, seq_alt_b
+        a4 = 2
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Enter -> "\r"
+        a0 = 28
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_cr
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // KPEnter + Alt -> "\x1b\r"
+        a0 = 96
+        a1 = abi.MOD_ALT
+        a2 = 0
+        addr.near @a3, seq_alt_cr
+        a4 = 2
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Backspace -> "\x7f"
+        a0 = 14
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_del_char
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+Backspace -> "\x08"
+        a0 = 14
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_bs
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Alt+Backspace -> "\x1b\x7f"
+        a0 = 14
+        a1 = abi.MOD_ALT
+        a2 = 0
+        addr.near @a3, seq_alt_del
+        a4 = 2
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Tab -> "\t"
+        a0 = 15
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_tab
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Shift+Tab -> "\x1b[Z"
+        a0 = 15
+        a1 = abi.MOD_SHIFT
+        a2 = 0
+        addr.near @a3, seq_shift_tab
+        a4 = 3
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Esc -> "\x1b"
+        a0 = 1
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_esc
+        a4 = 1
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // ========================================================================
+        // 3. Arrows, Home/End, F1..F4, Tilde keys
+        // ========================================================================
+
+        // UP normal (app_cursor=0) -> "\x1b[A"
+        a0 = 103
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_up_norm
+        a4 = 3
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // UP app_cursor=1 -> "\x1bOA"
+        a0 = 103
+        a1 = 0
+        a2 = 1
+        addr.near @a3, seq_up_app
+        a4 = 3
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+LEFT -> "\x1b[1;5D" (even when app_cursor=1)
+        a0 = 105
+        a1 = abi.MOD_CTRL
+        a2 = 1
+        addr.near @a3, seq_ctrl_left
+        a4 = 6
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // HOME normal -> "\x1b[H", END app_cursor=1 -> "\x1bOF"
+        a0 = 102
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_home_norm
+        a4 = 3
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 107
+        a1 = 0
+        a2 = 1
+        addr.near @a3, seq_end_app
+        a4 = 3
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Delete -> "\x1b[3~"
+        a0 = 111
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_delete
+        a4 = 4
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl+F5 -> "\x1b[15;5~"
+        a0 = 63
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        addr.near @a3, seq_ctrl_f5
+        a4 = 7
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // F1 -> "\x1bOP"
+        a0 = 59
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_f1
+        a4 = 3
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Shift+F1 -> "\x1b[1;2P"
+        a0 = 59
+        a1 = abi.MOD_SHIFT
+        a2 = 0
+        addr.near @a3, seq_shift_f1
+        a4 = 6
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // F12 -> "\x1b[24~"
+        a0 = 88
+        a1 = 0
+        a2 = 0
+        addr.near @a3, seq_f12
+        a4 = 5
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Alt+F12 -> "\x1b[24;3~"
+        a0 = 88
+        a1 = abi.MOD_ALT
+        a2 = 0
+        addr.near @a3, seq_alt_f12
+        a4 = 7
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // ========================================================================
+        // 4. Modifier-only & unknown keys return 0
+        // ========================================================================
+
+        a0 = 42                             // LShift
+        a1 = abi.MOD_SHIFT
+        a2 = 0
+        a3 = 0
+        a4 = 0
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 29                             // LCtrl
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        a3 = 0
+        a4 = 0
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 56                             // LAlt
+        a1 = abi.MOD_ALT
+        a2 = 0
+        a3 = 0
+        a4 = 0
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 125                            // LSuper
+        a1 = abi.MOD_SUPER
+        a2 = 0
+        a3 = 0
+        a4 = 0
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 58                             // CapsLock
+        a1 = abi.MOD_CAPS
+        a2 = 0
+        a3 = 0
+        a4 = 0
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 200                            // Unknown keycode >= 128
+        a1 = 0
+        a2 = 0
+        a3 = 0
+        a4 = 0
+        invoke expect_pty
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // ========================================================================
+        // 5. XKB PTY encoder (keys_encode_xkb): fallback, special, UTF-8, Ctrl/Alt
+        // ========================================================================
+
+        // xkb_sym == 0 falls back to keys_encode_pty (evdev 30 -> 'a')
+        a0 = 30
+        a1 = 0
+        a2 = 0
+        a3 = 0
+        addr.near @a4, seq_a
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // xkb_sym == 0 falls back to keys_encode_pty (evdev 103 -> "\x1b[A")
+        a0 = 103
+        a1 = 0
+        a2 = 0
+        a3 = 0
+        addr.near @a4, seq_up_norm
+        a5 = 3
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // XKB_MOD_ONLY_FLAG -> 0 bytes
+        a0 = 30
+        a1 = abi.MOD_SHIFT
+        a2 = 0
+        movi @a3, keys.XKB_MOD_ONLY_FLAG
+        a4 = 0
+        a5 = 0
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // XKB_SP_FLAG | 28 (Return) with synthetic wtype keycode 99 -> "\r"
+        a0 = 99
+        a1 = 0
+        a2 = 0
+        movi @a3, keys.XKB_SP_FLAG | 28
+        addr.near @a4, seq_cr
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // XKB_SP_FLAG | 103 (Up) with app_cursor=1 -> "\x1bOA"
+        a0 = 99
+        a1 = 0
+        a2 = 1
+        movi @a3, keys.XKB_SP_FLAG | 103
+        addr.near @a4, seq_up_app
+        a5 = 3
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // XKB_SP_FLAG | 105 (Left) with MOD_CTRL -> "\x1b[1;5D"
+        a0 = 99
+        a1 = abi.MOD_CTRL
+        a2 = 1
+        movi @a3, keys.XKB_SP_FLAG | 105
+        addr.near @a4, seq_ctrl_left
+        a5 = 6
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // 1-byte ASCII 'z' on QWERTZ Y evdev (21) -> "z"
+        a0 = 21
+        a1 = 0
+        a2 = 0
+        a3 = 'z'
+        addr.near @a4, seq_z
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // 1-byte ASCII 'z' + Alt -> "\x1bz"
+        a0 = 21
+        a1 = abi.MOD_ALT
+        a2 = 0
+        a3 = 'z'
+        addr.near @a4, seq_alt_z
+        a5 = 2
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // 2-byte UTF-8 'é' (U+00E9) -> C3 A9
+        a0 = 99
+        a1 = 0
+        a2 = 0
+        a3 = 0x00E9
+        addr.near @a4, seq_utf8_eacute
+        a5 = 2
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // 2-byte UTF-8 'é' + Alt -> 1B C3 A9
+        a0 = 99
+        a1 = abi.MOD_ALT
+        a2 = 0
+        a3 = 0x00E9
+        addr.near @a4, seq_alt_eacute
+        a5 = 3
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // 3-byte UTF-8 '╭' (U+256D) -> E2 95 AD
+        a0 = 99
+        a1 = 0
+        a2 = 0
+        a3 = 0x256D
+        addr.near @a4, seq_utf8_arc
+        a5 = 3
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // 3-byte UTF-8 '─' (U+2500) -> E2 94 80
+        a0 = 99
+        a1 = 0
+        a2 = 0
+        a3 = 0x2500
+        addr.near @a4, seq_utf8_hline
+        a5 = 3
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // 4-byte UTF-8 U+1F680 -> F0 9F 9A 80
+        a0 = 99
+        a1 = 0
+        a2 = 0
+        movi @a3, 0x1F680
+        addr.near @a4, seq_utf8_rocket
+        a5 = 4
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl + 'c' -> 0x03, Ctrl + 'D' -> 0x04
+        a0 = 99
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        a3 = 'c'
+        addr.near @a4, seq_ctrl_c
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 99
+        a1 = abi.MOD_CTRL | abi.MOD_SHIFT
+        a2 = 0
+        a3 = 'D'
+        addr.near @a4, seq_ctrl_d
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl + ' ' -> 0x00, '[' -> 0x1B, '\\' -> 0x1C, ']' -> 0x1D, '^' -> 0x1E, '_' -> 0x1F
+        a0 = 99
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        a3 = ' '
+        addr.near @a4, seq_nul
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 99
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        a3 = '['
+        addr.near @a4, seq_esc
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 99
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        a3 = 0x5C
+        addr.near @a4, seq_1c
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 99
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        a3 = ']'
+        addr.near @a4, seq_1d
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 99
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        a3 = '^'
+        addr.near @a4, seq_1e
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        a0 = 99
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        a3 = '_'
+        addr.near @a4, seq_1f
+        a5 = 1
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl + Alt + 'c' -> 0x1B, 0x03
+        a0 = 99
+        a1 = abi.MOD_CTRL | abi.MOD_ALT
+        a2 = 0
+        a3 = 'c'
+        addr.near @a4, seq_ctrl_alt_c
+        a5 = 2
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Ctrl + non-ASCII (0x256D) -> 0 bytes
+        a0 = 99
+        a1 = abi.MOD_CTRL
+        a2 = 0
+        a3 = 0x256D
+        a4 = 0
+        a5 = 0
+        invoke expect_xkb
+        if res:32 == 0 then
+            goto .fail
+        end
+
+        // Print PASS and exit 0
+        a0 = abi.STDOUT
+        addr.near @a1, msg_pass
+        addr.near @a2, msg_pass_end
+        a2 -= a1
+        invoke linux.sys_write_all
+
+        a0 = 0
+        invoke linux.sys_exit_group
+
+    .fail:
+        a0 = abi.STDERR
+        addr.near @a1, msg_fail
+        addr.near @a2, msg_fail_end
+        a2 -= a1
+        invoke linux.sys_write_all
+        a0 = 1
+        invoke linux.sys_exit_group
+    end
 
 emit linux.text
 emit keys.text
