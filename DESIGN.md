@@ -24,6 +24,10 @@ Synthesized from Apple macOS 27 Golden Gate HIG (`github/awesome-copilot`), `ceo
 
 ## 3. Token & Measurement Reference
 
+- **Adaptive opacity (`ALPHA_AUTO`)**:
+  - Compositor blur confirmed (`has_blur = 1` — Hyprland `HYPRLAND_INSTANCE_SIGNATURE`, KDE Wayland `org_kde_kwin_blur_manager`, future Win32 Acrylic/Mica & macOS `NSVisualEffectView`): **`FROST_BG_ALPHA = 186`** (~73%) + etched vertical header sheen + brighter Liquid Glass active tab capsule + `2px` frosted top inner bevel rim.
+  - No confirmed backdrop blur (`has_blur = 0` — Sway, Weston, generic X11, while still setting `_KDE_NET_WM_BLUR_BEHIND_REGION` on X11): **`OPAQUE_BG_ALPHA = 244`** (~96% high-legibility dark glass) + calm matte chrome.
+  - Explicit `--alpha <0..255>` and live `Ctrl+Shift+[` / `]` always override.
 - **Header height**: `40px` (`TABBAR_H = 40`), `TRAFFIC_LIGHT_W = 78` (`12px` discs at `x = 22, 42, 62`, `y = 20`)
 - **Outer window radius**: `12px` (`tahoe`/`minimal`), `10px` (`classic`), `0px` (tiled/maximized/fullscreen/24-bit)
 - **Inner control radius**: `6px` (concentric with `12px - 6px` inset)

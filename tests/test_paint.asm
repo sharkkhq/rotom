@@ -943,6 +943,127 @@ _start:
     cmp eax, 1
     jne .fail8
 
+    // ========================================================================
+    // 8. Heavy Frosted-Glass Material (STYLE_TAHOE + PAINT_CHROME_FROST + PAINT_FRAME_FROST @ FROST_BG_ALPHA)
+    // ========================================================================
+    // 8a. 1-tab STYLE_TAHOE header with PAINT_CHROME_FROST:
+    //     Etched top sheen makes row y=2 visibly brighter than row y=30 (and y=35 untouched)
+    lea rdi, [surf]
+    mov esi, abi.FROST_BG_ALPHA
+    call paint.paint_test_card
+
+    lea rdi, [surf]
+    lea rsi, [lstate1]
+    mov edx, abi.FROST_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_FROST | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
+    call paint.paint_header_bar
+
+    // Compare (150, 2) vs (150, 30): y=2 has sheen_a=16, y=30 has sheen_a=1 -> B(y=2) > B(y=30) && A(y=2) > A(y=30)
+    mov eax, dword [fb + (2 * SURF_W + 150) * 4]
+    mov edx, dword [fb + (30 * SURF_W + 150) * 4]
+    mov ecx, eax
+    shr ecx, 24
+    mov r8d, edx
+    shr r8d, 24
+    cmp ecx, r8d
+    jbe .fail9
+    and eax, 0xFF                       // B at y=2
+    and edx, 0xFF                       // B at y=30
+    cmp eax, edx
+    jbe .fail9
+
+    // Row y=35 is below the 0..31 sheen band -> exact FROST_BG_ALPHA glass
+    mov edi, paint.COLOR_BG_TAHOE
+    mov esi, abi.FROST_BG_ALPHA
+    call paint.paint_premul_rgb
+    cmp dword [fb + (35 * SURF_W + 150) * 4], eax
+    jne .fail9
+
+    // 8b. 2-tab STYLE_TAHOE with PAINT_CHROME_FROST: active capsule gleams brighter than non-frost
+    lea rdi, [lstate]
+    mov esi, abi.STYLE_TAHOE
+    call layout.layout_set_style
+
+    lea rdi, [surf]
+    lea rsi, [lstate]
+    mov edx, abi.FROST_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
+    call paint.paint_header_bar
+    mov r12d, dword [fb + (8 * SURF_W + 600) * 4]   // non-frost active capsule interior
+    and r12d, 0xFF                                  // non-frost B
+
+    lea rdi, [surf]
+    lea rsi, [lstate]
+    mov edx, abi.FROST_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_FROST | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
+    call paint.paint_header_bar
+    mov eax, dword [fb + (8 * SURF_W + 600) * 4]    // frost active capsule interior
+    and eax, 0xFF                                   // frost B
+    cmp eax, r12d
+    jbe .fail9
+
+    // Apply PAINT_FRAME_FROST over frosted header + surface and run 480k sweep
+    lea rdi, [surf]
+    mov esi, abi.FROST_BG_ALPHA
+    mov edx, abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
+    mov ecx, 1 | (abi.STYLE_TAHOE << paint.PAINT_FRAME_STYLE_SHIFT) | paint.PAINT_FRAME_FROST
+    call paint.paint_window_frame
+
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
+    jne .fail9
+
+    // 8c. Isolated 2px frosted top inner bevel check on uniform FROST_BG_ALPHA surface:
+    //     y=1 (bright specular white @ 64) > y=2 (soft frost diffusion 0xE8F0FF @ 22) > y=3 (untouched FROST_BG_ALPHA)
+    lea rdi, [surf]
+    mov esi, abi.FROST_BG_ALPHA
+    call paint.paint_test_card
+
+    lea rdi, [surf]
+    mov esi, abi.FROST_BG_ALPHA
+    mov edx, abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
+    mov ecx, 1 | (abi.STYLE_TAHOE << paint.PAINT_FRAME_STYLE_SHIFT) | paint.PAINT_FRAME_FROST
+    call paint.paint_window_frame
+
+    // y=3 at x=400 is untouched FROST_BG_ALPHA
+    mov eax, dword [fb + (3 * SURF_W + 400) * 4]
+    mov ecx, eax
+    shr ecx, 24
+    cmp ecx, abi.FROST_BG_ALPHA
+    jne .fail9
+    mov r12d, eax
+    and r12d, 0xFF                      // r12d = B at y=3
+
+    // y=2 at x=400 has soft frost diffusion bevel (A > FROST_BG_ALPHA, B(y=2) > B(y=3))
+    mov eax, dword [fb + (2 * SURF_W + 400) * 4]
+    mov ecx, eax
+    shr ecx, 24
+    cmp ecx, abi.FROST_BG_ALPHA
+    jbe .fail9
+    mov r13d, eax
+    and r13d, 0xFF                      // r13d = B at y=2
+    cmp r13d, r12d
+    jbe .fail9
+
+    // y=1 at x=400 has bright specular bevel (A > FROST_BG_ALPHA, B(y=1) > B(y=2))
+    mov eax, dword [fb + (1 * SURF_W + 400) * 4]
+    mov ecx, eax
+    shr ecx, 24
+    cmp ecx, abi.FROST_BG_ALPHA
+    jbe .fail9
+    and eax, 0xFF                       // B at y=1
+    cmp eax, r13d
+    jbe .fail9
+
+    // Full 480,000-pixel premultiplied invariant sweep
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
+    jne .fail9
+
     // All tests passed!
     mov edi, abi.STDOUT
     lea rsi, [msg_pass]
@@ -974,6 +1095,9 @@ _start:
     jmp .fail_exit
 .fail8:
     mov edi, 8
+    jmp .fail_exit
+.fail9:
+    mov edi, 9
 .fail_exit:
     push rdi
     mov edi, abi.STDERR
@@ -998,7 +1122,7 @@ str_smart_title_end:
 str_long_title:
               byte "sky@sky-home:~/Projects/rotom/very/long/path/that/must/truncate/cleanly", 0
 str_long_title_end:
-msg_pass:     byte "PASS test_paint (colors + premul + tahoe_1tab + tahoe_2tab + classic + minimal + smart_title + 12px/10px_corners + tiled + dividers + panes + 480k sweep)\n"
+msg_pass:     byte "PASS test_paint (colors + premul + tahoe_1tab + tahoe_2tab + frost_glass + classic + minimal + smart_title + 12px/10px_corners + tiled + dividers + panes + 480k sweep)\n"
 msg_pass_end:
 msg_fail:     byte "FAIL test_paint\n"
 msg_fail_end:

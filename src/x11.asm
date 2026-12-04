@@ -73,6 +73,7 @@ assert X11_CW_MASK_ARGB32 == 0x280A
 assert X11_CW_MASK_FALLBACK == 0x0802
 
 X11_ATOM_ATOM           = 4
+X11_ATOM_CARDINAL       = 6
 X11_ATOM_STRING         = 31
 X11_ATOM_WM_NAME        = 39
 X11_ATOM_WM_CLASS       = 67
@@ -149,7 +150,8 @@ struct X11Display
     atom_net_state:    u32              // +4248 _NET_WM_STATE atom
     atom_max_vert:     u32              // +4252 _NET_WM_STATE_MAXIMIZED_VERT atom
     atom_max_horz:     u32              // +4256 _NET_WM_STATE_MAXIMIZED_HORZ atom
-    _csd_pad:          u8[12]           // +4260..4271 pad to 16-byte alignment
+    has_blur:          u32              // +4260 1 if compositor backdrop blur confirmed, else 0
+    _csd_pad:          u8[8]            // +4264..4271 pad to 16-byte alignment
 end
 assert X11Display.SIZE == 4272
 assert X11Display.width == 4
@@ -267,6 +269,14 @@ contract x11_close
 end
 
 contract x11_win_state
+    inputs    rdi
+    outputs   rax
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract x11_has_blur
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -1503,7 +1513,7 @@ x11_open:
         call x11_intern_atom
         mov [rbx + X11Display.atom_motif], eax
         test eax, eax
-        jz .do_map
+        jz .do_blur
 
         // ChangeProperty _MOTIF_WM_HINTS = [MWM_HINTS_DECORATIONS(2), 0, 0, 0, 0] (44B = 11 dwords)
         mov byte [rsp + frame.tx + 0], X11_REQ_CHANGE_PROPERTY
@@ -1528,10 +1538,40 @@ x11_open:
         call linux.sys_write_all
         test rax, rax
         jl .fail_close
-        jmp .do_map
+        jmp .do_blur
 
     .use_ssd:
         mov dword [rbx + X11Display.win_state], abi.WIN_STATE_FOCUSED
+
+    .do_blur:
+        // 9c. Request compositor backdrop blur when 32-bit ARGB is active
+        //     (keep has_blur = 0 conservatively: X11 doesn't guarantee compositor honors blur)
+        cmp dword [rbx + X11Display.has_alpha], 0
+        je .do_map
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rel .s_kde_blur]
+        mov edx, 30
+        call x11_intern_atom
+        test eax, eax
+        jz .do_map
+        mov byte [rsp + frame.tx + 0], X11_REQ_CHANGE_PROPERTY
+        mov byte [rsp + frame.tx + 1], X11_PROP_MODE_REPLACE
+        mov word [rsp + frame.tx + 2], 7
+        mov ecx, [rbx + X11Display.wid]
+        mov [rsp + frame.tx + 4], ecx
+        mov [rsp + frame.tx + 8], eax
+        mov dword [rsp + frame.tx + 12], X11_ATOM_CARDINAL
+        mov byte [rsp + frame.tx + 16], 32
+        mov byte [rsp + frame.tx + 17], 0
+        mov word [rsp + frame.tx + 18], 0
+        mov dword [rsp + frame.tx + 20], 1
+        mov dword [rsp + frame.tx + 24], 0
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 28
+        call linux.sys_write_all
+        test rax, rax
+        jl .fail_close
 
     .do_map:
         // 10. Query live X11 keyboard mapping (GetKeyboardMapping) before MapWindow
@@ -1605,6 +1645,7 @@ x11_open:
 .s_net_state:      byte "_NET_WM_STATE", 0
 .s_net_max_vert:   byte "_NET_WM_STATE_MAXIMIZED_VERT", 0
 .s_net_max_horz:   byte "_NET_WM_STATE_MAXIMIZED_HORZ", 0
+.s_kde_blur:       byte "_KDE_NET_WM_BLUR_BEHIND_REGION", 0
 
 // x11_fd(rdi=X11Display*) -> eax=i32 (-1 if null/closed)
 x11_fd:
@@ -2175,6 +2216,16 @@ x11_win_state:
     test rdi, rdi
     jz .zero
     mov eax, [rdi + X11Display.win_state]
+    ret
+.zero:
+    xor eax, eax
+    ret
+
+// x11_has_blur(rdi=X11Display*) -> eax=u32 (1 if compositor backdrop blur confirmed, else 0)
+x11_has_blur:
+    test rdi, rdi
+    jz .zero
+    mov eax, [rdi + X11Display.has_blur]
     ret
 .zero:
     xor eax, eax

@@ -306,7 +306,10 @@ STYLE_COUNT      = 3
 
 DEFAULT_WIN_W    = 1080
 DEFAULT_WIN_H    = 680
-DEFAULT_BG_ALPHA = 218          // ~85.5% opacity (macOS Terminal glass look)
+ALPHA_AUTO       = 0xFFFFFFFF   // auto-adapt: FROST_BG_ALPHA with blur, OPAQUE_BG_ALPHA without
+FROST_BG_ALPHA   = 186          // ~73% heavy frosted glass when compositor blurs (Hyprland/KWin)
+OPAQUE_BG_ALPHA  = 244          // ~96% high-legibility dark glass when no backdrop blur exists
+DEFAULT_BG_ALPHA = 218          // fallback / test default (~85.5%)
 MIN_BG_ALPHA     = 64
 MAX_BG_ALPHA     = 255
 

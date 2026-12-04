@@ -88,6 +88,8 @@ struct AppState
     hover_chrome:        u32
     last_cursor:         u32
     ui_style:            u32
+    has_blur:            u32
+    _pad_app:            u32
     last_blink_ms:       u64
     last_title_click_ms: u64
     read_buf:            u8[APP_READ_BUF_CAP]
@@ -1768,6 +1770,13 @@ _app_paint_and_present:
         mov eax, [rbx + AppState.ui_style]
         shl eax, paint.PAINT_CHROME_STYLE_SHIFT
         or ecx, eax
+        cmp dword [rbx + AppState.has_blur], 0
+        jne .hc_frost
+        cmp dword [rbx + AppState.bg_alpha], 215
+        ja .hc_call
+    .hc_frost:
+        or ecx, paint.PAINT_CHROME_FROST
+    .hc_call:
         lea rdi, [rbx + AppState.surf]
         lea rsi, [rbx + AppState.layout]
         mov edx, [rbx + AppState.bg_alpha]
@@ -1869,7 +1878,7 @@ _app_paint_and_present:
         jmp .pane_lp
 
     .paint_frame:
-        // 4. Rounded corners + frosted-glass 1px specular rim (wraps full frame cleanly)
+        // 4. Rounded corners + frosted-glass specular rim (2px bevel when frosted)
         lea rdi, [rbx + AppState.surf]
         mov esi, [rbx + AppState.bg_alpha]
         mov edx, [rbx + AppState.win_state]
@@ -1877,6 +1886,13 @@ _app_paint_and_present:
         mov eax, [rbx + AppState.ui_style]
         shl eax, paint.PAINT_FRAME_STYLE_SHIFT
         or ecx, eax
+        cmp dword [rbx + AppState.has_blur], 0
+        jne .pf_frost
+        cmp dword [rbx + AppState.bg_alpha], 215
+        ja .pf_call
+    .pf_frost:
+        or ecx, paint.PAINT_FRAME_FROST
+    .pf_call:
         call paint.paint_window_frame
 
     .present:
@@ -1928,10 +1944,12 @@ app_run:
         mov [rbx + AppState.opt_cmd], rax
 
         mov eax, [r12 + AppConfig.bg_alpha]
+        cmp eax, abi.ALPHA_AUTO
+        je .alpha_store_raw
         cmp eax, 255
-        jbe .alpha_ok
+        jbe .alpha_store_raw
         mov eax, 255
-    .alpha_ok:
+    .alpha_store_raw:
         mov [rbx + AppState.bg_alpha], eax
 
         mov eax, [r12 + AppConfig.scale]
@@ -2017,10 +2035,30 @@ app_run:
         test rax, rax
         js .cleanup
 
-        // Query initial window state (CSD, tiled/maximized, focus)
+        // Query initial window state (CSD, tiled/maximized, focus) & compositor blur capability
         lea rdi, [rbx + AppState.disp]
         call disp.disp_win_state
         mov [rbx + AppState.win_state], eax
+
+        lea rdi, [rbx + AppState.disp]
+        call disp.disp_has_blur
+        mov [rbx + AppState.has_blur], eax
+
+        // Resolve ALPHA_AUTO: heavy frost (186) when compositor blurs, crisp opaque (244) when not
+        cmp dword [rbx + AppState.bg_alpha], abi.ALPHA_AUTO
+        jne .alpha_resolved
+        test eax, eax
+        jnz .alpha_use_frost
+        cmp dword [rbx + AppState.disp + disp.Display.has_alpha], 0
+        je .alpha_use_solid
+        mov dword [rbx + AppState.bg_alpha], abi.OPAQUE_BG_ALPHA
+        jmp .alpha_resolved
+    .alpha_use_solid:
+        mov dword [rbx + AppState.bg_alpha], 255
+        jmp .alpha_resolved
+    .alpha_use_frost:
+        mov dword [rbx + AppState.bg_alpha], abi.FROST_BG_ALPHA
+    .alpha_resolved:
 
         // Query initial key repeat info
         lea rdi, [rbx + AppState.disp]

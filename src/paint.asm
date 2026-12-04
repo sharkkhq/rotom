@@ -34,6 +34,9 @@ COLOR_TABBAR_BG          = 0x00131315
 COLOR_HDR_CLASSIC        = 0x00131315
 COLOR_FRAME_HAIRLINE     = 0xFF262A38
 COLOR_FRAME_DARK_STROKE  = 0x00050608
+COLOR_FRAME_DARK_FROST   = 0x00040508
+COLOR_FROST_SHEEN        = 0x00E8F0FF
+COLOR_FROST_CAPSULE      = 0x00EEF3FF
 // Pre-blended idempotent translucent divider: rgba(255,255,255,24) over smoked glass (#14151B @ 218)
 COLOR_DIVIDER_GLASS_ARGB = 0xDD27282D
 
@@ -60,11 +63,16 @@ PAINT_CHROME_HOVER_TL        = 1 << 2
 PAINT_CHROME_HOVER_NEW       = 1 << 3
 PAINT_CHROME_STYLE_SHIFT     = 4            // bits 4..5: 0=TAHOE, 1=CLASSIC, 2=MINIMAL
 PAINT_CHROME_STYLE_MASK      = 0x30
+PAINT_CHROME_FROST           = 1 << 6       // bit 6: compositor backdrop blur active (heavier frost)
 PAINT_CHROME_HOVER_TAB_SHIFT = 8
 
-// paint_window_frame style packing in ecx (bit 0 = has_alpha, bits 8..9 = style)
+// paint_window_frame style packing in ecx (bit 0 = has_alpha, bits 8..9 = style, bit 10 = frost)
 PAINT_FRAME_STYLE_SHIFT      = 8
 PAINT_FRAME_STYLE_MASK       = 0x300
+PAINT_FRAME_FROST            = 1 << 10
+
+// _paint_blend_pill6 flag in r9d bit 24: use cool frosted white (0xEEF3FF) for capsule fill
+PILL6_FLAG_FROST_TINT        = 1 << 24
 
 // Title & tab colors across styles
 COLOR_TAHOE_SINGLE_FOC  = 0x00C8CDD8
@@ -611,13 +619,13 @@ _paint_blend_white_rect:
 // ----------------------------------------------------------------------------
 // Internal: _paint_blend_pill6(
 //     rdi=abi.Surface*, esi=x, edx=y, ecx=w, r8d=h,
-//     r9d=(rim_alpha << 16) | (top_alpha << 8) | fill_alpha
+//     r9d=(frost_flag << 24) | (rim_alpha << 16) | (top_alpha << 8) | fill_alpha
 // )
 // Blends a 6px-radius Liquid Glass rounded capsule over existing glass pixels.
 // Requires w >= 12 and h >= 12. Preserves R,G,B <= A <= 255 everywhere.
 // ----------------------------------------------------------------------------
 _paint_blend_pill6:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(surf: u64, x: i32, y: i32, w: i32, h: i32, fill_a: u32, top_a: u32, rim_a: u32, dy: i32, dx: i32, c_cov: u32, r_cov: u32, surf_w: i32, surf_h: i32, stride: u32), align 16
+    frame save rbx, rbp, r12, r13, r14, r15, locals(surf: u64, x: i32, y: i32, w: i32, h: i32, fill_a: u32, top_a: u32, rim_a: u32, fill_rgb: u32, dy: i32, dx: i32, c_cov: u32, r_cov: u32, surf_w: i32, surf_h: i32, stride: u32), align 16
         test rdi, rdi
         jz .done
         cmp qword [rdi + abi.Surface.pixels], 0
@@ -644,6 +652,12 @@ _paint_blend_pill6:
         shr eax, 16
         and eax, 0xFF
         mov dword [rsp + frame.rim_a], eax
+        mov eax, 0x00FFFFFF
+        test r9d, PILL6_FLAG_FROST_TINT
+        jz .fill_rgb_ok
+        mov eax, COLOR_FROST_CAPSULE
+.fill_rgb_ok:
+        mov dword [rsp + frame.fill_rgb], eax
 
         mov eax, dword [rdi + abi.Surface.width]
         mov dword [rsp + frame.surf_w], eax
@@ -667,7 +681,9 @@ _paint_blend_pill6:
         add edx, 6
         mov ecx, dword [rsp + frame.w]
         mov r9d, dword [rsp + frame.fill_a]
-        call _paint_blend_white_rect
+        shl r9d, 24
+        or r9d, dword [rsp + frame.fill_rgb]
+        call _paint_blend_color_rect
 
 .fill_top_band:
         // Top middle strip: [x+6, y, w-12, 6)
@@ -680,7 +696,9 @@ _paint_blend_pill6:
         mov edx, dword [rsp + frame.y]
         mov r8d, 6
         mov r9d, dword [rsp + frame.fill_a]
-        call _paint_blend_white_rect
+        shl r9d, 24
+        or r9d, dword [rsp + frame.fill_rgb]
+        call _paint_blend_color_rect
 
         // Bottom middle strip: [x+6, y+h-6, w-12, 6)
         mov rdi, qword [rsp + frame.surf]
@@ -693,7 +711,9 @@ _paint_blend_pill6:
         sub ecx, 12
         mov r8d, 6
         mov r9d, dword [rsp + frame.fill_a]
-        call _paint_blend_white_rect
+        shl r9d, 24
+        or r9d, dword [rsp + frame.fill_rgb]
+        call _paint_blend_color_rect
 
 .corners_start:
         // 2. 6x6 AA rounded corners (TL, TR, BL, BR)
@@ -786,7 +806,7 @@ _paint_blend_pill6:
         cmp r14d, dword [rsp + frame.surf_w]
         jge .do_tr
         mov edi, dword [rbx + r14 * 4]
-        mov esi, 0x00FFFFFF
+        mov esi, dword [rsp + frame.fill_rgb]
         mov edx, dword [rsp + frame.c_cov]
         call _paint_blend_over
         mov dword [rbx + r14 * 4], eax
@@ -797,7 +817,7 @@ _paint_blend_pill6:
         cmp r15d, dword [rsp + frame.surf_w]
         jge .do_bl
         mov edi, dword [rbx + r15 * 4]
-        mov esi, 0x00FFFFFF
+        mov esi, dword [rsp + frame.fill_rgb]
         mov edx, dword [rsp + frame.c_cov]
         call _paint_blend_over
         mov dword [rbx + r15 * 4], eax
@@ -810,7 +830,7 @@ _paint_blend_pill6:
         cmp r14d, dword [rsp + frame.surf_w]
         jge .do_br
         mov edi, dword [rbp + r14 * 4]
-        mov esi, 0x00FFFFFF
+        mov esi, dword [rsp + frame.fill_rgb]
         mov edx, dword [rsp + frame.c_cov]
         call _paint_blend_over
         mov dword [rbp + r14 * 4], eax
@@ -821,7 +841,7 @@ _paint_blend_pill6:
         cmp r15d, dword [rsp + frame.surf_w]
         jge .cx_next
         mov edi, dword [rbp + r15 * 4]
-        mov esi, 0x00FFFFFF
+        mov esi, dword [rsp + frame.fill_rgb]
         mov edx, dword [rsp + frame.c_cov]
         call _paint_blend_over
         mov dword [rbp + r15 * 4], eax
@@ -1823,7 +1843,7 @@ paint_header_bar:
 
         // Subtle rgba(255,255,255,14) bottom hairline ONLY when tab_count >= 2
         cmp dword [rsp + frame.layout_tab_cnt], 2
-        jb .draw_tl
+        jb .frost_sheen
         mov rdi, rbx
         xor esi, esi
         mov edx, abi.TABBAR_H - 1
@@ -1831,7 +1851,7 @@ paint_header_bar:
         mov r8d, 1
         mov r9d, 14
         call _paint_blend_white_rect
-        jmp .draw_tl
+        jmp .frost_sheen
 
 .bg_classic:
         // STYLE_CLASSIC: recessed #131315 at min(bg_alpha + 16, 242)
@@ -1858,7 +1878,7 @@ paint_header_bar:
         mov r8d, 1
         mov r9d, 22
         call _paint_blend_white_rect
-        jmp .draw_tl
+        jmp .frost_sheen
 
 .bg_minimal:
         // STYLE_MINIMAL: seamless obsidian #0F1117 at bg_alpha
@@ -1881,6 +1901,33 @@ paint_header_bar:
         mov r8d, 1
         mov r9d, 14
         call _paint_blend_white_rect
+
+.frost_sheen:
+        // 1b. Etched frosted-glass top sheen (y = 0..31) when compositor blur is active
+        test dword [rsp + frame.chrome_flags], PAINT_CHROME_FROST
+        jz .draw_tl
+        xor r13d, r13d                      // y = 0..31
+.sheen_lp:
+        cmp r13d, 32
+        jae .draw_tl
+        mov eax, 32
+        sub eax, r13d
+        imul eax, eax, 18
+        shr eax, 5                          // sheen_a = ((32 - y) * 18) >> 5
+        test eax, eax
+        jz .sheen_next
+        shl eax, 24
+        or eax, COLOR_FROST_SHEEN
+        mov rdi, rbx
+        xor esi, esi
+        mov edx, r13d
+        mov ecx, dword [rbx + abi.Surface.width]
+        mov r8d, 1
+        mov r9d, eax
+        call _paint_blend_color_rect
+.sheen_next:
+        add r13d, 1
+        jmp .sheen_lp
 
 .draw_tl:
         // 2. macOS Traffic-light CSD controls centered at (22, 20), (42, 20), (62, 20)
@@ -2057,12 +2104,17 @@ paint_header_bar:
         jz .tahoe_inact
 
         // Active tab: elevated 6px concentric Liquid Glass capsule
+        // Richer gleaming frosted capsule (fill=36 0xEEF3FF, top=54 0xFFFFFF) when blur is active
+        mov r9d, (18 << 16) | (34 << 8) | 24
+        test dword [rsp + frame.chrome_flags], PAINT_CHROME_FROST
+        jz .tahoe_act_pill
+        mov r9d, PILL6_FLAG_FROST_TINT | (18 << 16) | (54 << 8) | 36
+.tahoe_act_pill:
         mov rdi, rbx
         mov esi, dword [rsp + frame.tx]
         mov edx, 6
         mov ecx, dword [rsp + frame.tw]
         mov r8d, 28
-        mov r9d, (18 << 16) | (34 << 8) | 24
         call _paint_blend_pill6
         jmp .tab_title_common
 
@@ -2480,13 +2532,14 @@ paint_tabbar:
 
 // ============================================================================
 // 5c. paint_window_frame(rdi=abi.Surface*, esi=bg_alpha_u32, edx=win_state_u32, ecx=has_alpha_and_style_u32)
-// ecx bit 0 = has_alpha; ecx bits 8..9 = style (0=TAHOE, 1=CLASSIC, 2=MINIMAL).
+// ecx bit 0 = has_alpha; ecx bits 8..9 = style (0=TAHOE, 1=CLASSIC, 2=MINIMAL); bit 10 = PAINT_FRAME_FROST.
 // Applies 12px (TAHOE/MINIMAL) or 10px (CLASSIC) SSAA rounded corners + dual-contrast
-// Golden Gate glass rim (outer 1px dark contrast stroke + inner 1px specular key-light)
+// Golden Gate glass rim (outer 1px dark contrast stroke + inner 1px specular key-light,
+// upgraded to 2px frosted inner bevel rim when PAINT_FRAME_FROST is set)
 // when floating CSD + ARGB alpha, or flattens cleanly to a 1px 0xFF262A38 square hairline.
 // ============================================================================
 paint_window_frame:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(surf: u64, pixels: u64, mask_tbl: u64, dark_tbl: u64, rim_tbl: u64, w: i32, h: i32, stride: u32, rad: i32, dy: i32, dx: i32, mask_cov: u32, dark_cov: u32, rim_cov: u32, bot_rim: u32), align 16
+    frame save rbx, rbp, r12, r13, r14, r15, locals(surf: u64, pixels: u64, mask_tbl: u64, dark_tbl: u64, rim_tbl: u64, w: i32, h: i32, stride: u32, rad: i32, dy: i32, dx: i32, mask_cov: u32, dark_cov: u32, rim_cov: u32, bot_rim: u32, is_frost: u32), align 16
         test rdi, rdi
         jz .done
         mov rax, qword [rdi + abi.Surface.pixels]
@@ -2518,6 +2571,12 @@ paint_window_frame:
         jl .square_frame
         cmp r13d, 32
         jl .square_frame
+
+        // Unpack frost bit (bit 10)
+        xor eax, eax
+        test ecx, PAINT_FRAME_FROST
+        setnz al
+        mov dword [rsp + frame.is_frost], eax
 
         // Select 10px tables for STYLE_CLASSIC, 12px tables for STYLE_TAHOE / STYLE_MINIMAL
         mov eax, ecx
@@ -2551,47 +2610,74 @@ paint_window_frame:
         sub r15d, r14d
         sub r15d, r14d                      // r15d = horiz_w
 
+        // ebp = outer dark contrast stroke (normal: #050608 @ 110; frost: #040508 @ 132)
+        mov ebp, (110 << 24) | COLOR_FRAME_DARK_STROKE
+        cmp dword [rsp + frame.is_frost], 0
+        je .dark_set
+        mov ebp, (132 << 24) | COLOR_FRAME_DARK_FROST
+.dark_set:
+
         // 1. Top straight edges (x = rad..w-rad-1):
-        //    y=0: dark outer contrast stroke (#050608 @ alpha 110)
-        //    y=1: bright inner specular key-light (white @ alpha 46)
+        //    y=0: dark outer contrast stroke
+        //    y=1: bright inner specular key-light (46 normal, 64 frost)
+        //    y=2 (frost only): soft frost diffusion rgba(232,240,255,22)
         mov rdi, qword [rsp + frame.surf]
         mov esi, r14d
         xor edx, edx
         mov ecx, r15d
         mov r8d, 1
-        mov r9d, (110 << 24) | COLOR_FRAME_DARK_STROKE
+        mov r9d, ebp
         call _paint_blend_color_rect
 
+        mov r9d, 46
+        cmp dword [rsp + frame.is_frost], 0
+        je .top_rim_draw
+        mov r9d, 64
+.top_rim_draw:
         mov rdi, qword [rsp + frame.surf]
         mov esi, r14d
         mov edx, 1
         mov ecx, r15d
         mov r8d, 1
-        mov r9d, 46
         call _paint_blend_white_rect
 
+        cmp dword [rsp + frame.is_frost], 0
+        je .bot_edges
+        mov rdi, qword [rsp + frame.surf]
+        mov esi, r14d
+        mov edx, 2
+        mov ecx, r15d
+        mov r8d, 1
+        mov r9d, (22 << 24) | COLOR_FROST_SHEEN
+        call _paint_blend_color_rect
+
+.bot_edges:
         // 2. Bottom straight edges (x = rad..w-rad-1):
-        //    y=h-1: dark outer contrast stroke (#050608 @ alpha 110)
-        //    y=h-2: subtle inner specular rim (white @ alpha 14)
+        //    y=h-1: dark outer contrast stroke
+        //    y=h-2: subtle inner specular rim (14 normal, 20 frost)
         mov rdi, qword [rsp + frame.surf]
         mov esi, r14d
         lea edx, [r13d - 1]
         mov ecx, r15d
         mov r8d, 1
-        mov r9d, (110 << 24) | COLOR_FRAME_DARK_STROKE
+        mov r9d, ebp
         call _paint_blend_color_rect
 
+        mov r9d, 14
+        cmp dword [rsp + frame.is_frost], 0
+        je .bot_rim_draw
+        mov r9d, 20
+.bot_rim_draw:
         mov rdi, qword [rsp + frame.surf]
         mov esi, r14d
         lea edx, [r13d - 2]
         mov ecx, r15d
         mov r8d, 1
-        mov r9d, 14
         call _paint_blend_white_rect
 
         // 3. Left & Right straight edges (y = rad..h-rad-1):
-        //    x=0, x=w-1: dark outer contrast stroke (#050608 @ alpha 110)
-        //    x=1, x=w-2: inner specular rim (white @ alpha 22)
+        //    x=0, x=w-1: dark outer contrast stroke
+        //    x=1, x=w-2: inner specular rim (22 normal, 32 frost)
         mov r15d, r13d
         sub r15d, r14d
         sub r15d, r14d                      // r15d = vert_h
@@ -2601,7 +2687,7 @@ paint_window_frame:
         mov edx, r14d
         mov ecx, 1
         mov r8d, r15d
-        mov r9d, (110 << 24) | COLOR_FRAME_DARK_STROKE
+        mov r9d, ebp
         call _paint_blend_color_rect
 
         mov rdi, qword [rsp + frame.surf]
@@ -2609,23 +2695,31 @@ paint_window_frame:
         mov edx, r14d
         mov ecx, 1
         mov r8d, r15d
-        mov r9d, (110 << 24) | COLOR_FRAME_DARK_STROKE
+        mov r9d, ebp
         call _paint_blend_color_rect
 
+        mov r9d, 22
+        cmp dword [rsp + frame.is_frost], 0
+        je .side_l_draw
+        mov r9d, 32
+.side_l_draw:
         mov rdi, qword [rsp + frame.surf]
         mov esi, 1
         mov edx, r14d
         mov ecx, 1
         mov r8d, r15d
-        mov r9d, 22
         call _paint_blend_white_rect
 
+        mov r9d, 22
+        cmp dword [rsp + frame.is_frost], 0
+        je .side_r_draw
+        mov r9d, 32
+.side_r_draw:
         mov rdi, qword [rsp + frame.surf]
         lea esi, [r12d - 2]
         mov edx, r14d
         mov ecx, 1
         mov r8d, r15d
-        mov r9d, 22
         call _paint_blend_white_rect
 
         // 4. rad x rad AA rounded corner mask + dual-contrast rim mirrored to TL, TR, BL, BR
@@ -2673,6 +2767,14 @@ paint_window_frame:
         jz .cx_next
 
 .do_corner_px:
+        cmp dword [rsp + frame.is_frost], 0
+        je .corner_cov_ok
+        // Boost corner dark & rim coverage to match frosted straight edges (110->132, 40->60)
+        imul r8d, r8d, 307
+        shr r8d, 8
+        lea edx, [edx + edx * 2]
+        shr edx, 1
+.corner_cov_ok:
         mov dword [rsp + frame.mask_cov], esi
         mov dword [rsp + frame.dark_cov], r8d
         mov dword [rsp + frame.rim_cov], edx

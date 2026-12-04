@@ -10,16 +10,16 @@ import "wayland.asm" as wl
 import "x11.asm" as x11
 
 // Unified caller-owned display handle (embeds WlDisplay or X11Display union storage)
-// Note: WlDisplay.SIZE (21792) > X11Display.SIZE (4272) -> Display.SIZE == 21808
+// Note: WlDisplay.SIZE (21808) > X11Display.SIZE (4272) -> Display.SIZE == 21824
 struct Display
     backend:   u32                   // +0   DISP_WAYLAND (1) or DISP_X11 (2), 0 if closed
     width:     u32                   // +4   current width in pixels
     height:    u32                   // +8   current height in pixels
     has_alpha: u32                   // +12  1 if transparent ARGB active, else 0
-    storage:   u8[wl.WlDisplay.SIZE] // +16..21807
+    storage:   u8[wl.WlDisplay.SIZE] // +16..21823
 end
 assert Display.SIZE == 16 + wl.WlDisplay.SIZE
-assert Display.SIZE == 21808
+assert Display.SIZE == 21824
 assert Display.storage == 16
 assert wl.WlDisplay.SIZE >= x11.X11Display.SIZE
 
@@ -92,6 +92,14 @@ contract disp_close
 end
 
 contract disp_win_state
+    inputs    rdi
+    outputs   rax
+    clobbers  rdi, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract disp_has_blur
     inputs    rdi
     outputs   rax
     clobbers  rdi, flags
@@ -342,6 +350,22 @@ disp_win_state:
 .x11:
     add rdi, Display.storage
     jmp x11.x11_win_state
+
+// disp_has_blur(rdi=Display*) -> eax=1 if compositor backdrop blur is confirmed, else 0
+disp_has_blur:
+    mov eax, [rdi + Display.backend]
+    cmp eax, abi.DISP_WAYLAND
+    je .wl
+    cmp eax, abi.DISP_X11
+    je .x11
+    xor eax, eax
+    ret
+.wl:
+    add rdi, Display.storage
+    jmp wl.wl_has_blur
+.x11:
+    add rdi, Display.storage
+    jmp x11.x11_has_blur
 
 // disp_window_op(rdi=Display*, esi=op_u32, edx=arg_u32) -> rax=0 or -errno
 disp_window_op:

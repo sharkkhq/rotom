@@ -101,11 +101,12 @@ main_entry:
         mov dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_AUTO
         mov dword [rsp + frame.cfg + app.AppConfig.width], abi.DEFAULT_WIN_W
         mov dword [rsp + frame.cfg + app.AppConfig.height], abi.DEFAULT_WIN_H
-        mov dword [rsp + frame.cfg + app.AppConfig.bg_alpha], abi.DEFAULT_BG_ALPHA
+        mov dword [rsp + frame.cfg + app.AppConfig.bg_alpha], abi.ALPHA_AUTO
         mov dword [rsp + frame.cfg + app.AppConfig.scale], 1
         mov dword [rsp + frame.cfg + app.AppConfig.test_card], 0
         mov qword [rsp + frame.cfg + app.AppConfig.opt_cmd], 0
-        mov qword [rsp + frame.cfg + app.AppConfig._pad], 0
+        mov dword [rsp + frame.cfg + app.AppConfig.ui_style], abi.STYLE_TAHOE
+        mov dword [rsp + frame.cfg + app.AppConfig._pad], 0
 
         // Iterate argv[1..argc-1]
         mov r15d, 1
@@ -409,7 +410,7 @@ msg_usage:
     byte "  --x11                    Force native X11 backend", 10
     byte "  --ssd                    Request server-side window decorations (disable CSD)", 10
     byte "  --style <tahoe|classic|minimal>  UI theme style (default: tahoe; Ctrl+Shift+S cycles)", 10
-    byte "  --alpha <0..255>         Background opacity (default: 218)", 10
+    byte "  --alpha <0..255>         Background opacity (default: auto: 186 frosted w/ blur, 244 opaque without)", 10
     byte "  --width <px>             Initial window width (default: 1080)", 10
     byte "  --height <px>            Initial window height (default: 680)", 10
     byte "  --scale <1|2>            UI/glyph integer scale factor (default: 1)", 10

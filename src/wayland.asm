@@ -108,6 +108,12 @@ WP_CURSOR_SHAPE_MGR_REQ_GET_POINTER = 1
 WP_CURSOR_SHAPE_DEV_REQ_DESTROY     = 0
 WP_CURSOR_SHAPE_DEV_REQ_SET_SHAPE   = 1
 
+// org_kde_kwin_blur_manager / org_kde_kwin_blur
+KWIN_BLUR_MGR_REQ_CREATE            = 0
+KWIN_BLUR_REQ_COMMIT                = 0
+KWIN_BLUR_REQ_SET_REGION            = 1
+KWIN_BLUR_REQ_RELEASE               = 2
+
 // Official wp_cursor_shape_device_v1::shape values (cursor-shape-v1.xml)
 WP_CURSOR_SHAPE_DEFAULT             = 1
 WP_CURSOR_SHAPE_POINTER             = 4
@@ -252,9 +258,15 @@ struct WlDisplay
     cshape_mgr_id:    u32            // +10512 bound wp_cursor_shape_manager_v1 id (0 if absent)
     cshape_dev_id:    u32            // +10516 bound wp_cursor_shape_device_v1 id (0 if none)
 
-    xkb_map:          xkb.XkbKeymap  // +10520..21791 compiled XKB keymap (11272B)
+    // Compositor backdrop blur (org_kde_kwin_blur_manager + Hyprland)
+    blur_mgr_name:    u32            // +10520 global name for org_kde_kwin_blur_manager
+    blur_mgr_id:      u32            // +10524 bound org_kde_kwin_blur_manager id (0 if absent)
+    blur_id:          u32            // +10528 created org_kde_kwin_blur id (0 if none)
+    has_blur:         u32            // +10532 1 if KWin blur active or Hyprland detected, else 0
+
+    xkb_map:          xkb.XkbKeymap  // +10536..21807 compiled XKB keymap (11272B)
 end
-assert WlDisplay.SIZE == 21792
+assert WlDisplay.SIZE == 21808
 assert WlDisplay.width == 0
 assert WlDisplay.height == 4
 assert WlDisplay.repeat_rate == 8
@@ -391,6 +403,14 @@ contract wl_window_op
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
     stack_max 288
+    stack_net 0
+end
+
+contract wl_has_blur
+    inputs    rdi
+    outputs   rax
+    clobbers  flags
+    stack_max 0
     stack_net 0
 end
 
@@ -646,7 +666,7 @@ wl_dispatch_one:
     .chk_decor:
         // Match "zxdg_decoration_manager_v1" (27B) or "wp_cursor_shape_manager_v1" (27B)
         cmp r11d, 27
-        jne .ok
+        jne .chk_blur
         lea rsi, [rel wl_s_decor]
         mov edx, 27
         call linux.mem_eq
@@ -664,6 +684,18 @@ wl_dispatch_one:
         test rax, rax
         jz .ok
         mov [rbx + WlDisplay.cshape_mgr_name], r14d
+        jmp .ok
+
+    .chk_blur:
+        // Match "org_kde_kwin_blur_manager" (26B incl. NUL)
+        cmp r11d, 26
+        jne .ok
+        lea rsi, [rel wl_s_kwin_blur]
+        mov edx, 26
+        call linux.mem_eq
+        test rax, rax
+        jz .ok
+        mov [rbx + WlDisplay.blur_mgr_name], r14d
         jmp .ok
 
     .chk_cb:
@@ -1272,13 +1304,15 @@ wl_dispatch_one:
     end
     ret
 
-wl_s_comp:   byte "wl_compositor", 0
-wl_s_shm:    byte "wl_shm", 0
-wl_s_xdg:    byte "xdg_wm_base", 0
-wl_s_seat:   byte "wl_seat", 0
-wl_s_decor:  byte "zxdg_decoration_manager_v1", 0
-wl_s_cshape: byte "wp_cursor_shape_manager_v1", 0
-wl_s_memfd:  byte "rotom-shm", 0
+wl_s_comp:      byte "wl_compositor", 0
+wl_s_shm:       byte "wl_shm", 0
+wl_s_xdg:       byte "xdg_wm_base", 0
+wl_s_seat:      byte "wl_seat", 0
+wl_s_decor:     byte "zxdg_decoration_manager_v1", 0
+wl_s_cshape:    byte "wp_cursor_shape_manager_v1", 0
+wl_s_kwin_blur: byte "org_kde_kwin_blur_manager", 0
+wl_s_hypr_sig:  byte "HYPRLAND_INSTANCE_SIGNATURE=", 0
+wl_s_memfd:     byte "rotom-shm", 0
 
 // Internal: wl_poll_internal(rdi=WlDisplay*, esi=timeout_ms) -> rax=0 ok / -errno
 // When timeout_ms > 0, waits with poll(POLLIN); always drains non-blockingly with MSG_DONTWAIT|MSG_CMSG_CLOEXEC
@@ -1690,6 +1724,17 @@ wl_open:
     .init_win_state:
         mov [rbx + WlDisplay.win_state], eax
 
+        // Detect Hyprland compositor for native backdrop blur
+        mov rdi, r13
+        lea rsi, [rel wl_s_hypr_sig]
+        call linux.env_lookup
+        test rax, rax
+        jz .chk_wl_env
+        cmp byte [rax], 0
+        je .chk_wl_env
+        mov dword [rbx + WlDisplay.has_blur], 1
+    .chk_wl_env:
+
         // 1. Socket discovery: WAYLAND_DISPLAY (+ XDG_RUNTIME_DIR if relative)
         mov rdi, r13
         lea rsi, [rel .s_env_wl]
@@ -1925,7 +1970,7 @@ wl_open:
         // 6b. Optional wp_cursor_shape_manager_v1 bind (version 1)
         mov eax, [rbx + WlDisplay.cshape_mgr_name]
         test eax, eax
-        jz .bind_seat
+        jz .bind_blur
         mov r12d, [rbx + WlDisplay.next_id]
         mov [rbx + WlDisplay.cshape_mgr_id], r12d
         add dword [rbx + WlDisplay.next_id], 1
@@ -1944,6 +1989,51 @@ wl_open:
         call wl_send_raw
         test rax, rax
         jnz .fail_close
+
+    .bind_blur:
+        // 6c. Optional org_kde_kwin_blur_manager bind (version 1) + create + set_region(0) + commit
+        mov eax, [rbx + WlDisplay.blur_mgr_name]
+        test eax, eax
+        jz .bind_seat
+        mov r12d, [rbx + WlDisplay.next_id]
+        mov [rbx + WlDisplay.blur_mgr_id], r12d
+        add dword [rbx + WlDisplay.next_id], 1
+        mov dword [rsp + frame.tx + 0], WL_ID_REGISTRY
+        mov dword [rsp + frame.tx + 4], (52 << 16) | WL_REGISTRY_REQ_BIND
+        mov [rsp + frame.tx + 8], eax
+        lea rdi, [rsp + frame.tx + 12]
+        lea rsi, [rel wl_s_kwin_blur]
+        call wl_append_str          // 32B (12..43)
+        mov dword [rsp + frame.tx + 44], 1
+        mov [rsp + frame.tx + 48], r12d
+        mov edi, [rbx + WlDisplay.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 52
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .fail_close
+
+        mov eax, [rbx + WlDisplay.next_id]
+        mov [rbx + WlDisplay.blur_id], eax
+        add dword [rbx + WlDisplay.next_id], 1
+        mov [rsp + frame.tx + 0], r12d
+        mov dword [rsp + frame.tx + 4], (16 << 16) | KWIN_BLUR_MGR_REQ_CREATE
+        mov [rsp + frame.tx + 8], eax
+        mov dword [rsp + frame.tx + 12], WL_ID_SURFACE
+        mov [rsp + frame.tx + 16], eax
+        mov dword [rsp + frame.tx + 20], (12 << 16) | KWIN_BLUR_REQ_SET_REGION
+        mov dword [rsp + frame.tx + 24], 0
+        mov [rsp + frame.tx + 28], eax
+        mov dword [rsp + frame.tx + 32], (8 << 16) | KWIN_BLUR_REQ_COMMIT
+        mov edi, [rbx + WlDisplay.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 36
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .fail_close
+        mov dword [rbx + WlDisplay.has_blur], 1
 
     .bind_seat:
         // 7. Optional wl_seat bind (version min(seat_ver, 5))
@@ -2433,6 +2523,16 @@ wl_win_state:
     test rdi, rdi
     jz .zero
     mov eax, [rdi + WlDisplay.win_state]
+    ret
+.zero:
+    xor eax, eax
+    ret
+
+// wl_has_blur(rdi=WlDisplay*) -> eax=u32 (1 if compositor backdrop blur active, else 0)
+wl_has_blur:
+    test rdi, rdi
+    jz .zero
+    mov eax, [rdi + WlDisplay.has_blur]
     ret
 .zero:
     xor eax, eax
