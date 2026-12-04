@@ -9,6 +9,7 @@ bits 64
 
 import "abi.asm" as abi
 import "linux.asm" as linux
+import "xkb.asm" as xkb
 
 // ============================================================================
 // X11 Core Binary Wire Protocol Constants
@@ -23,6 +24,7 @@ X11_REQ_CREATE_GC       = 55
 X11_REQ_FREE_GC         = 60
 X11_REQ_PUT_IMAGE       = 72
 X11_REQ_CREATE_COLORMAP = 78
+X11_REQ_GET_KEYBOARD_MAPPING = 101
 
 X11_CLASS_INPUT_OUTPUT  = 1
 X11_VISUAL_TRUE_COLOR   = 4
@@ -67,6 +69,8 @@ X11_EVENT_FOCUS_OUT      = 10
 X11_EVENT_EXPOSE         = 12
 X11_EVENT_CONFIGURE      = 22
 X11_EVENT_CLIENT_MESSAGE = 33
+X11_EVENT_MAPPING_NOTIFY = 34
+X11_MAPPING_KEYBOARD     = 1
 
 X11_EVDEV_KEYCODE_OFFSET = 8
 
@@ -82,7 +86,7 @@ X11_EV_RING_MASK         = 63
 X11_EV_RING_BYTES        = X11_EV_RING_CAP * abi.InputEvent.SIZE
 
 // ============================================================================
-// X11Display State Struct (2176 bytes, caller-owned, zero globals)
+// X11Display State Struct (4224 bytes, caller-owned, zero globals)
 // ============================================================================
 
 struct X11Display
@@ -107,16 +111,21 @@ struct X11Display
     ev_head:     u32                    // +72  event ring consumer index (0..63)
     ev_tail:     u32                    // +76  event ring producer index (0..63)
     ev_count:    u32                    // +80  queued event count (0..64)
-    _pad0:       u32                    // +84
+    min_kc:      u8                     // +84  min_keycode from X11 Setup Reply (+34)
+    max_kc:      u8                     // +85  max_keycode from X11 Setup Reply (+35)
+    keymap_valid: u8                    // +86  1 if km_syms populated via GetKeyboardMapping
+    _kpad:       u8                     // +87
     rx_ev:       u8[32]                 // +88..119 partial 32-byte wire event buffer
     _pad1:       u8[8]                  // +120..127 align ev_ring to 16 bytes
     ev_ring:     u8[X11_EV_RING_BYTES]  // +128..2175 64 x 32-byte InputEvent FIFO
+    km_syms:     u32[512]               // +2176..4223 [kc*2 + 0/1] normal/shift Rotom xkb_sym
 end
-assert X11Display.SIZE == 2176
+assert X11Display.SIZE == 4224
 assert X11Display.width == 4
 assert X11Display.height == 8
 assert X11Display.has_alpha == 12
 assert X11Display.ev_ring == 128
+assert X11Display.km_syms == 2176
 
 // ============================================================================
 // Machine-Checkable Contracts (SysV AMD64)
@@ -154,6 +163,22 @@ contract x11_push_ev
     stack_net 0
 end
 
+contract x11_keysym_to_rotom
+    inputs    rdi
+    outputs   rax
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract x11_refresh_keymap
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 448
+    stack_net 0
+end
+
 contract x11_open
     inputs    rdi, rsi, rdx
     outputs   rax
@@ -174,7 +199,7 @@ contract x11_pump
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 176
+    stack_max 640
     stack_net 0
 end
 
@@ -539,6 +564,377 @@ x11_push_ev:
 .full:
     ret
 
+// Internal: x11_keysym_to_rotom(edi=x11_keysym_u32) -> eax=rotom_sym
+// Converts numeric X11 keysym into Rotom's decoded xkb_sym format:
+//   0                       -> unmapped
+//   1..0x10FFFF             -> Unicode scalar value
+//   XKB_SP_FLAG | evdev     -> special key (canonical Linux evdev code)
+//   XKB_MOD_ONLY_FLAG       -> modifier key
+x11_keysym_to_rotom:
+    mov eax, edi
+    test eax, eax
+    jz .zero
+
+    // ASCII / Latin-1: 0x0020..0x00FF -> return directly
+    cmp eax, 0x0020
+    jb .zero
+    cmp eax, 0x00FF
+    jbe .done
+
+    // X11 Unicode keysym: 0x01000000..0x0110FFFF -> edi & 0x00FFFFFF
+    cmp eax, 0x01000000
+    jb .chk_special
+    cmp eax, 0x0110FFFF
+    ja .zero
+    and eax, 0x00FFFFFF
+    ret
+
+.chk_special:
+    cmp eax, 0xFF0D                     // Return
+    je .sp_ret
+    cmp eax, 0xFF8D                     // KP_Enter
+    je .sp_ret
+    cmp eax, 0xFF1B                     // Escape
+    je .sp_esc
+    cmp eax, 0xFF09                     // Tab
+    je .sp_tab
+    cmp eax, 0xFE20                     // ISO_Left_Tab
+    je .sp_tab
+    cmp eax, 0xFF08                     // BackSpace
+    je .sp_bs
+    cmp eax, 0xFFFF                     // Delete
+    je .sp_del
+    cmp eax, 0xFF9F                     // KP_Delete
+    je .sp_del
+    cmp eax, 0xFF63                     // Insert
+    je .sp_ins
+    cmp eax, 0xFF9E                     // KP_Insert
+    je .sp_ins
+    cmp eax, 0xFF50                     // Home
+    je .sp_home
+    cmp eax, 0xFF95                     // KP_Home
+    je .sp_home
+    cmp eax, 0xFF51                     // Left
+    je .sp_left
+    cmp eax, 0xFF96                     // KP_Left
+    je .sp_left
+    cmp eax, 0xFF52                     // Up
+    je .sp_up
+    cmp eax, 0xFF97                     // KP_Up
+    je .sp_up
+    cmp eax, 0xFF53                     // Right
+    je .sp_right
+    cmp eax, 0xFF98                     // KP_Right
+    je .sp_right
+    cmp eax, 0xFF54                     // Down
+    je .sp_down
+    cmp eax, 0xFF99                     // KP_Down
+    je .sp_down
+    cmp eax, 0xFF55                     // Prior / Page_Up
+    je .sp_pgup
+    cmp eax, 0xFF9A                     // KP_Prior
+    je .sp_pgup
+    cmp eax, 0xFF56                     // Next / Page_Down
+    je .sp_pgdn
+    cmp eax, 0xFF9B                     // KP_Next
+    je .sp_pgdn
+    cmp eax, 0xFF57                     // End
+    je .sp_end
+    cmp eax, 0xFF9C                     // KP_End
+    je .sp_end
+
+    // F1..F10: 0xFFBE..0xFFC7 -> 59..68
+    cmp eax, 0xFFBE
+    jb .chk_kp
+    cmp eax, 0xFFC7
+    ja .chk_f11
+    sub eax, 0xFFBE - 59
+    or eax, xkb.XKB_SP_FLAG
+    ret
+.chk_f11:
+    cmp eax, 0xFFC8                     // F11
+    je .sp_f11
+    cmp eax, 0xFFC9                     // F12
+    je .sp_f12
+
+    // Modifiers: 0xFFE1..0xFFEE
+    cmp eax, 0xFFE1
+    jb .zero
+    cmp eax, 0xFFEE
+    ja .zero
+    mov eax, xkb.XKB_MOD_ONLY_FLAG
+    ret
+
+.chk_kp:
+    // Keypad digits & operators: 0xFFAA..0xFFB9
+    cmp eax, 0xFFB0
+    jb .chk_kp_op
+    cmp eax, 0xFFB9
+    ja .zero
+    sub eax, 0xFFB0 - '0'
+    ret
+.chk_kp_op:
+    cmp eax, 0xFFAB                     // KP_Add
+    je .kp_plus
+    cmp eax, 0xFFAD                     // KP_Subtract
+    je .kp_minus
+    cmp eax, 0xFFAA                     // KP_Multiply
+    je .kp_mul
+    cmp eax, 0xFFAF                     // KP_Divide
+    je .kp_div
+    cmp eax, 0xFFAE                     // KP_Decimal
+    je .kp_dot
+    cmp eax, 0xFE03                     // ISO_Level3_Shift
+    je .is_mod
+    cmp eax, 0xFE11                     // ISO_Level5_Shift
+    je .is_mod
+    cmp eax, 0xFF7E                     // Mode_switch
+    je .is_mod
+    jmp .zero
+
+.is_mod:
+    mov eax, xkb.XKB_MOD_ONLY_FLAG
+    ret
+.kp_plus:
+    mov eax, '+'
+    ret
+.kp_minus:
+    mov eax, '-'
+    ret
+.kp_mul:
+    mov eax, '*'
+    ret
+.kp_div:
+    mov eax, '/'
+    ret
+.kp_dot:
+    mov eax, '.'
+    ret
+.sp_ret:
+    mov eax, xkb.XKB_SP_FLAG | 28
+    ret
+.sp_esc:
+    mov eax, xkb.XKB_SP_FLAG | 1
+    ret
+.sp_tab:
+    mov eax, xkb.XKB_SP_FLAG | 15
+    ret
+.sp_bs:
+    mov eax, xkb.XKB_SP_FLAG | 14
+    ret
+.sp_del:
+    mov eax, xkb.XKB_SP_FLAG | 111
+    ret
+.sp_ins:
+    mov eax, xkb.XKB_SP_FLAG | 110
+    ret
+.sp_home:
+    mov eax, xkb.XKB_SP_FLAG | 102
+    ret
+.sp_left:
+    mov eax, xkb.XKB_SP_FLAG | 105
+    ret
+.sp_up:
+    mov eax, xkb.XKB_SP_FLAG | 103
+    ret
+.sp_right:
+    mov eax, xkb.XKB_SP_FLAG | 106
+    ret
+.sp_down:
+    mov eax, xkb.XKB_SP_FLAG | 108
+    ret
+.sp_pgup:
+    mov eax, xkb.XKB_SP_FLAG | 104
+    ret
+.sp_pgdn:
+    mov eax, xkb.XKB_SP_FLAG | 109
+    ret
+.sp_end:
+    mov eax, xkb.XKB_SP_FLAG | 107
+    ret
+.sp_f11:
+    mov eax, xkb.XKB_SP_FLAG | 87
+    ret
+.sp_f12:
+    mov eax, xkb.XKB_SP_FLAG | 88
+    ret
+.zero:
+    xor eax, eax
+.done:
+    ret
+
+// Internal: x11_refresh_keymap(rdi=X11Display*)
+// Queries GetKeyboardMapping (opcode 101) for [min_kc..max_kc] and populates km_syms[512].
+x11_refresh_keymap:
+    frame save rbx, r12, r13, r14, r15, locals(tx: u8[8], rx: u8[32], row_buf: u8[256], kpk: u32, col1_raw: u32, need_dw: u32), align 16
+        mov rbx, rdi
+        cmp dword [rbx + X11Display.fd], 0
+        jl .done
+        movzx r12d, byte [rbx + X11Display.min_kc]
+        movzx r13d, byte [rbx + X11Display.max_kc]
+        cmp r12d, 8
+        jb .done
+        cmp r12d, r13d
+        ja .done
+
+        // Build 8-byte GetKeyboardMapping request
+        mov eax, r13d
+        sub eax, r12d
+        add eax, 1                          // count = max_kc - min_kc + 1 (1..248)
+        mov byte [rsp + frame.tx + 0], X11_REQ_GET_KEYBOARD_MAPPING
+        mov byte [rsp + frame.tx + 1], 0
+        mov word [rsp + frame.tx + 2], 2    // 2 dwords = 8 bytes
+        mov [rsp + frame.tx + 4], r12b      // first_keycode
+        mov [rsp + frame.tx + 5], al        // count
+        mov word [rsp + frame.tx + 6], 0
+
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 8
+        call linux.sys_write_all
+        test rax, rax
+        jl .done
+
+        // Read 32-byte reply (skipping any interleaved events until reply byte == 1)
+    .rd_hdr:
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.rx]
+        mov edx, 32
+        call x11_read_exact
+        test rax, rax
+        jnz .done
+        movzx eax, byte [rsp + frame.rx + 0]
+        cmp eax, 1
+        je .got_hdr
+        test eax, eax
+        jz .done                            // X11 error
+        jmp .rd_hdr
+
+    .got_hdr:
+        movzx eax, byte [rsp + frame.rx + 1] // keysyms_per_keycode (kpk)
+        mov [rsp + frame.kpk], eax
+        mov r15d, [rsp + frame.rx + 4]       // remaining reply dwords
+
+        // Zero km_syms[512] (2048 bytes)
+        lea rdi, [rbx + X11Display.km_syms]
+        mov esi, 2048
+        call linux.mem_zero
+
+        cmp dword [rsp + frame.kpk], 0
+        je .drain_extra
+
+        // Read and decode each keycode kc = r12d .. r13d
+    .kc_lp:
+        cmp r12d, r13d
+        ja .drain_extra
+        test r15d, r15d
+        jz .mark_valid
+
+        // need_dw = min(kpk, rem_dwords)
+        mov eax, [rsp + frame.kpk]
+        cmp eax, r15d
+        jbe .have_need
+        mov eax, r15d
+    .have_need:
+        mov [rsp + frame.need_dw], eax
+
+        // Read first chunk (up to 64 dwords = 256 bytes) into row_buf
+        mov r14d, eax
+        cmp r14d, 64
+        jbe .have_first
+        mov r14d, 64
+    .have_first:
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.row_buf]
+        mov edx, r14d
+        shl edx, 2
+        call x11_read_exact
+        test rax, rax
+        jnz .done
+        sub r15d, r14d
+        sub [rsp + frame.need_dw], r14d
+
+        // Extract col 0 and col 1 from first chunk
+        mov edi, [rsp + frame.row_buf + 0]
+        xor ecx, ecx
+        cmp r14d, 2
+        jb .got_cols
+        mov ecx, [rsp + frame.row_buf + 4]
+    .got_cols:
+        mov [rsp + frame.col1_raw], ecx
+
+        // Convert col 0 -> r14d (sym0)
+        call x11_keysym_to_rotom
+        mov r14d, eax
+
+        // Convert col 1 -> eax (sym1); if 0, uppercase 'a'..'z' or copy sym0
+        mov edi, [rsp + frame.col1_raw]
+        call x11_keysym_to_rotom
+        test eax, eax
+        jnz .store_syms
+        mov eax, r14d
+        cmp eax, 'a'
+        jb .store_syms
+        cmp eax, 'z'
+        ja .store_syms
+        sub eax, 32
+    .store_syms:
+        mov ecx, r12d
+        shl ecx, 1
+        mov [rbx + X11Display.km_syms + rcx * 4], r14d
+        mov [rbx + X11Display.km_syms + rcx * 4 + 4], eax
+
+        // Drain any remaining dwords for this keycode if kpk > 64
+    .drain_kc:
+        mov r14d, [rsp + frame.need_dw]
+        test r14d, r14d
+        jz .kc_next
+        cmp r14d, 64
+        jbe .dk_rd
+        mov r14d, 64
+    .dk_rd:
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.row_buf]
+        mov edx, r14d
+        shl edx, 2
+        call x11_read_exact
+        test rax, rax
+        jnz .done
+        sub r15d, r14d
+        sub [rsp + frame.need_dw], r14d
+        jmp .drain_kc
+
+    .kc_next:
+        add r12d, 1
+        jmp .kc_lp
+
+        // Drain any trailing reply dwords so socket stream stays synchronized
+    .drain_extra:
+        test r15d, r15d
+        jz .mark_valid
+        mov r14d, r15d
+        cmp r14d, 64
+        jbe .de_rd
+        mov r14d, 64
+    .de_rd:
+        mov edi, [rbx + X11Display.fd]
+        lea rsi, [rsp + frame.row_buf]
+        mov edx, r14d
+        shl edx, 2
+        call x11_read_exact
+        test rax, rax
+        jnz .done
+        sub r15d, r14d
+        jmp .drain_extra
+
+    .mark_valid:
+        cmp dword [rsp + frame.kpk], 0
+        je .done
+        mov byte [rbx + X11Display.keymap_valid], 1
+    .done:
+    end
+    ret
+
 // ============================================================================
 // Public API
 // ============================================================================
@@ -700,6 +1096,8 @@ x11_open:
         //   +24 (body+16): vendor_len (u16)
         //   +26 (body+18): max_req_len (u16, in 4-byte dwords)
         //   +29 (body+21): num_formats (u8)
+        //   +34 (body+26): min_keycode (u8)
+        //   +35 (body+27): max_keycode (u8)
         mov eax, [rsp + frame.setup + 12]
         mov [rbx + X11Display.rid_base], eax
         lea ecx, [eax + 1]
@@ -709,6 +1107,11 @@ x11_open:
 
         mov eax, [rsp + frame.setup + 16]
         mov [rbx + X11Display.rid_mask], eax
+
+        mov al, [rsp + frame.setup + 34]
+        mov [rbx + X11Display.min_kc], al
+        mov al, [rsp + frame.setup + 35]
+        mov [rbx + X11Display.max_kc], al
 
         movzx eax, word [rsp + frame.setup + 26]
         cmp eax, 4096
@@ -1009,6 +1412,10 @@ x11_open:
         jl .fail_close
 
     .do_map:
+        // 10. Query live X11 keyboard mapping (GetKeyboardMapping) before MapWindow
+        mov rdi, rbx
+        call x11_refresh_keymap
+
         xor edx, edx
         cmp dword [rbx + X11Display.wm_proto], 0
         je .map_win
@@ -1159,6 +1566,15 @@ x11_pump:
         je .ev_cfg
         cmp eax, X11_EVENT_CLIENT_MESSAGE
         je .ev_cmsg
+        cmp eax, X11_EVENT_MAPPING_NOTIFY
+        je .ev_mapping
+        jmp .drain_lp
+
+    .ev_mapping:
+        cmp byte [rbx + X11Display.rx_ev + 4], X11_MAPPING_KEYBOARD
+        jne .drain_lp
+        mov rdi, rbx
+        call x11_refresh_keymap
         jmp .drain_lp
 
     .ev_key_press:
@@ -1168,10 +1584,11 @@ x11_pump:
         mov dword [rsp + frame.ev + abi.InputEvent.flags], abi.EVF_RELEASE
     .ev_key_common:
         movzx ecx, byte [rbx + X11Display.rx_ev + 1]
-        sub ecx, X11_EVDEV_KEYCODE_OFFSET
+        mov r8d, ecx
+        sub r8d, X11_EVDEV_KEYCODE_OFFSET
         jl .drain_lp                        // ignore invalid keycode < 8
         mov dword [rsp + frame.ev + abi.InputEvent.kind], abi.EV_KEY
-        mov [rsp + frame.ev + abi.InputEvent.a], ecx
+        mov [rsp + frame.ev + abi.InputEvent.a], r8d
         movzx eax, word [rbx + X11Display.rx_ev + 28]
         mov edx, eax
         and eax, 0x0F                       // Shift(1)|Caps(2)|Ctrl(4)|Alt(8)
@@ -1179,8 +1596,58 @@ x11_pump:
         shr edx, 2                          // -> MOD_SUPER (1<<4 = 16)
         or eax, edx
         mov [rsp + frame.ev + abi.InputEvent.b], eax
-        mov eax, [rbx + X11Display.rx_ev + 4]
-        mov [rsp + frame.ev + abi.InputEvent.time_ms], rax
+        mov r9d, [rbx + X11Display.rx_ev + 4]
+        mov [rsp + frame.ev + abi.InputEvent.time_ms], r9
+
+        cmp byte [rbx + X11Display.keymap_valid], 0
+        je .push_it
+
+        // Resolve via live X11 keyboard mapping: km_syms[kc * 2 + 0/1]
+        shl ecx, 1
+        mov r8d, [rbx + X11Display.km_syms + rcx * 4]       // base_sym
+        mov r9d, [rbx + X11Display.km_syms + rcx * 4 + 4]   // shift_sym
+
+        // Select level: shift = (mods & MOD_SHIFT) ? 1 : 0; CapsLock XORs alphabetic base keys
+        xor edx, edx
+        test eax, abi.MOD_SHIFT
+        jz .key_chk_caps
+        mov edx, 1
+    .key_chk_caps:
+        test eax, abi.MOD_CAPS
+        jz .key_sel_sym
+        cmp r8d, 'a'
+        jb .key_sel_sym
+        cmp r8d, 'z'
+        jbe .key_toggle_caps
+        cmp r8d, 0x00E0
+        jb .key_sel_sym
+        cmp r8d, 0x00FE
+        ja .key_sel_sym
+        cmp r8d, 0x00F7
+        je .key_sel_sym
+    .key_toggle_caps:
+        xor edx, 1
+    .key_sel_sym:
+        mov r10d, r8d
+        test edx, edx
+        jz .key_have_sym
+        test r9d, r9d
+        jz .key_have_sym
+        mov r10d, r9d
+    .key_have_sym:
+        mov [rsp + frame.ev + abi.InputEvent.c], r10d
+
+        // Canonical QWERTY evdev for layout-independent shortcuts
+        mov edi, r8d
+        call xkb.xkb_sym_to_canon_evdev
+        test eax, eax
+        jnz .key_set_canon
+        test r10d, xkb.XKB_SP_FLAG
+        jz .push_it
+        mov eax, r10d
+        and eax, 0xFF
+    .key_set_canon:
+        mov [rsp + frame.ev + abi.InputEvent.a], eax
         jmp .push_it
 
     .ev_btn_press:
