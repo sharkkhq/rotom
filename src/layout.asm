@@ -19,13 +19,16 @@ RATIO_DEFAULT  = 500
 RATIO_MIN      = 150
 RATIO_MAX      = 850
 
-TAB_NEW_W      = 36
-TAB_RIGHT_W    = 40
-TAB_MIN_W      = 90
+TAB_RIGHT_W    = 44
+TAB_MIN_W      = 96
 TAB_MAX_W      = 220
-TAB_GAP        = 4
-TAB_PAD_Y      = 5
-TAB_CLOSE_W    = 20
+TAB_GAP        = 0
+TAB_TOP_Y      = 6
+TAB_CLOSE_W    = 22
+TAB_NEW_W      = 26
+TAB_NEW_H      = 26
+TAB_NEW_Y      = 7
+TAB_NEW_GAP    = 6
 
 TRAV_STACK_CAP = 32
 
@@ -232,6 +235,14 @@ contract layout_compute_tabs
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, r8, r9, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract layout_new_tab_btn_rect
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, r8, r9, flags
     stack_max 0
     stack_net 0
 end
@@ -1494,31 +1505,26 @@ layout_compute_tabs:
     test r8d, r8d
     jz .done
 
-    // Guard against narrow windows without underflow (left traffic lights + right '+' reserve + margin)
-    cmp esi, abi.TRAFFIC_LIGHT_W + 44
+    // Guard against narrow windows without underflow (left traffic lights + right '+' reserve)
+    cmp esi, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
     jbe .done
     mov eax, esi
-    sub eax, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W  // eax = avail_w inside [TRAFFIC_LIGHT_W, win_w - 40)
+    sub eax, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W  // eax = avail_w
 
-    // pill_w = (avail_w - TAB_GAP * tab_count) / tab_count, clamped to [TAB_MIN_W, TAB_MAX_W]
-    mov r9d, r8d
-    shl r9d, 2                      // 4 * tab_count
-    sub eax, r9d
-    jle .use_min
+    // tab_w = clamp(avail_w / tab_count, TAB_MIN_W, TAB_MAX_W)
     mov r9, rdx                     // save out ptr
     xor edx, edx
-    div r8d                         // eax = pill_w
+    div r8d                         // eax = tab_w
     mov rdx, r9
     cmp eax, TAB_MIN_W
     jge .chk_max
-.use_min:
     mov eax, TAB_MIN_W
 .chk_max:
     cmp eax, TAB_MAX_W
     jle .w_ok
     mov eax, TAB_MAX_W
 .w_ok:
-    mov r9d, eax                    // r9d = pill_w
+    mov r9d, eax                    // r9d = tab_w
 
     // limit = min(tab_count, max_out)
     cmp r8d, ecx
@@ -1540,17 +1546,62 @@ layout_compute_tabs:
     sete al
     mov [r11 + abi.TabPlacement.is_active], eax
     mov [r11 + abi.TabPlacement.rect + abi.Rect.x], esi
-    mov dword [r11 + abi.TabPlacement.rect + abi.Rect.y], TAB_PAD_Y
+    mov dword [r11 + abi.TabPlacement.rect + abi.Rect.y], TAB_TOP_Y
     mov [r11 + abi.TabPlacement.rect + abi.Rect.w], r9d
-    mov dword [r11 + abi.TabPlacement.rect + abi.Rect.h], abi.TABBAR_H - (TAB_PAD_Y * 2)
+    mov dword [r11 + abi.TabPlacement.rect + abi.Rect.h], abi.TABBAR_H - TAB_TOP_Y
 
     add esi, r9d
-    add esi, TAB_GAP
     add ecx, 1
     jmp .lp
 
 .ret_n:
     mov eax, r8d
+.done:
+    ret
+
+// 16b. layout_new_tab_btn_rect(rdi=LayoutState*, esi=win_w_u32, rdx=abi.Rect* out)
+layout_new_tab_btn_rect:
+    mov r9, rdx
+    test r9, r9
+    jz .done
+
+    mov r8d, abi.TRAFFIC_LIGHT_W    // default right_edge when 0 tabs or narrow window
+    test rdi, rdi
+    jz .have_edge
+    mov ecx, [rdi + LayoutState.tab_count]
+    test ecx, ecx
+    jz .have_edge
+    cmp esi, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
+    jbe .have_edge
+
+    mov eax, esi
+    sub eax, abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
+    xor edx, edx
+    div ecx                         // eax = avail / tab_count
+    cmp eax, TAB_MIN_W
+    jge .chk_max
+    mov eax, TAB_MIN_W
+.chk_max:
+    cmp eax, TAB_MAX_W
+    jle .w_ok
+    mov eax, TAB_MAX_W
+.w_ok:
+    imul eax, ecx
+    lea r8d, [eax + abi.TRAFFIC_LIGHT_W]
+
+.have_edge:
+    add r8d, TAB_NEW_GAP            // btn_x = right_edge + 6
+    cmp esi, 38
+    jb .store
+    lea eax, [esi - 32]             // max btn_x so btn_x + 26 <= win_w - 6
+    cmp r8d, eax
+    jle .store
+    mov r8d, eax
+.store:
+    mov dword [r9 + abi.Rect.x], r8d
+    mov dword [r9 + abi.Rect.y], TAB_NEW_Y
+    mov dword [r9 + abi.Rect.w], TAB_NEW_W
+    mov dword [r9 + abi.Rect.h], TAB_NEW_H
 .done:
     ret
 
@@ -1586,24 +1637,24 @@ layout_hit_test:
         cmp r12d, esi
         jge .hit_none
 
-        // Check traffic lights (py in [10, 26])
+        // 1. Check traffic lights (py in [10, 26])
         cmp r13d, 10
-        jl .check_tab_new
+        jl .check_tab_pills
         cmp r13d, 26
-        jg .check_tab_new
+        jg .check_tab_pills
         cmp r12d, 12
-        jl .check_tab_new
+        jl .check_tab_pills
         cmp r12d, 28
         jle .ret_win_close
         cmp r12d, 32
-        jl .check_tab_new
+        jl .check_tab_pills
         cmp r12d, 48
         jle .ret_win_min
         cmp r12d, 52
-        jl .check_tab_new
+        jl .check_tab_pills
         cmp r12d, 68
         jle .ret_win_max
-        jmp .check_tab_new
+        jmp .check_tab_pills
 
     .ret_win_close:
         mov eax, abi.HIT_WIN_CLOSE
@@ -1615,15 +1666,8 @@ layout_hit_test:
         mov eax, abi.HIT_WIN_MAX
         jmp .done
 
-    .check_tab_new:
-        mov eax, esi
-        sub eax, TAB_NEW_W
-        cmp r12d, eax
-        jl .check_tab_pills
-        mov eax, abi.HIT_TAB_NEW
-        jmp .done
-
     .check_tab_pills:
+        // 2. Check tab rects from layout_compute_tabs
         mov rdi, rbx
         // esi already = win_w
         lea rdx, [rsp + frame.buf]
@@ -1633,7 +1677,7 @@ layout_hit_test:
         xor edx, edx                    // i = 0
     .tab_lp:
         cmp edx, ecx
-        jae .ret_title_drag
+        jae .check_tab_new
         mov eax, edx
         imul rax, rax, abi.TabPlacement.SIZE
         lea r8, [rsp + frame.buf + rax]
@@ -1654,13 +1698,13 @@ layout_hit_test:
         cmp r13d, r9d
         jge .tab_next
 
-        // Hit tab pill! Write tab_idx to *out_id
+        // Hit tab! Write tab_idx to *out_id
         mov eax, [r8 + abi.TabPlacement.tab_idx]
         test r15, r15
         jz .chk_close
         mov [r15], eax
     .chk_close:
-        // Rightmost TAB_CLOSE_W pixels -> HIT_TAB_CLOSE
+        // Rightmost TAB_CLOSE_W (22) pixels -> HIT_TAB_CLOSE
         sub r11d, TAB_CLOSE_W
         cmp r12d, r11d
         jl .ret_tab_item
@@ -1674,7 +1718,35 @@ layout_hit_test:
         add edx, 1
         jmp .tab_lp
 
+    .check_tab_new:
+        // 3. Check '+' button rect from layout_new_tab_btn_rect
+        mov rdi, rbx
+        mov esi, [r14 + abi.Rect.x]
+        add esi, [r14 + abi.Rect.w]     // win_w
+        lea rdx, [rsp + frame.buf]
+        call layout_new_tab_btn_rect
+
+        mov r9d,  [rsp + frame.buf + abi.Rect.x]
+        mov r10d, [rsp + frame.buf + abi.Rect.w]
+        cmp r12d, r9d
+        jl .ret_title_drag
+        add r9d, r10d
+        cmp r12d, r9d
+        jge .ret_title_drag
+
+        mov r9d,  [rsp + frame.buf + abi.Rect.y]
+        mov r10d, [rsp + frame.buf + abi.Rect.h]
+        cmp r13d, r9d
+        jl .ret_title_drag
+        add r9d, r10d
+        cmp r13d, r9d
+        jge .ret_title_drag
+
+        mov eax, abi.HIT_TAB_NEW
+        jmp .done
+
     .ret_title_drag:
+        // 4. Open header space -> HIT_TITLE_DRAG
         mov eax, abi.HIT_TITLE_DRAG
         jmp .done
 

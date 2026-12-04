@@ -20,11 +20,7 @@ COLOR_FG_DEFAULT   = 0x00E6E9EF
 COLOR_ACCENT       = 0x007AA2F7
 COLOR_ACCENT_ARGB  = 0xFF7AA2F7
 
-COLOR_TABBAR_BG       = 0x000D0F14
-COLOR_TAB_ACTIVE      = 0x00222634
-COLOR_TAB_INACT       = 0x00161923
-COLOR_TAB_HAIRLINE    = 0xFF282D3E
-COLOR_HEADER_HAIRLINE = 0xFF262B3B
+COLOR_TABBAR_BG       = 0x000B0D13
 COLOR_FRAME_HAIRLINE  = 0xFF282D3E
 COLOR_DIVIDER_ARGB    = 0xFF2A2F40
 
@@ -43,14 +39,21 @@ TL_GLYPH_MASK_MIN     = (0x1F << 10)
 TL_GLYPH_MASK_MAX     = (0x04) | (0x04 << 5) | (0x1F << 10) | (0x04 << 15) | (0x04 << 20)
 
 // paint_header_bar chrome_flags (ecx)
-PAINT_CHROME_FOCUSED  = 1 << 0
-PAINT_CHROME_CSD      = 1 << 1
-PAINT_CHROME_HOVER_TL = 1 << 2
+PAINT_CHROME_FOCUSED         = 1 << 0
+PAINT_CHROME_CSD             = 1 << 1
+PAINT_CHROME_HOVER_TL        = 1 << 2
+PAINT_CHROME_HOVER_NEW       = 1 << 3
+PAINT_CHROME_HOVER_TAB_SHIFT = 8
 
-COLOR_TAB_FG_ACT   = 0x00E6E9EF
-COLOR_TAB_FG_INACT = 0x008A93B2
-COLOR_TAB_CLOSE    = 0x006C7596
-COLOR_TAB_NEW_FG   = 0x00C0CAF5
+COLOR_TAB_FG_ACT        = 0x00E6E9EF
+COLOR_TAB_FG_INACT      = 0x007A84A2
+COLOR_TAB_FG_INACT_HOV  = 0x00B8C2DC
+COLOR_TAB_CLOSE_ACT     = 0x007A84A2
+COLOR_TAB_CLOSE_ACT_HOV = 0x00C8D0E4
+COLOR_TAB_CLOSE_INACT   = 0x004B5268
+COLOR_TAB_CLOSE_HOV     = 0x008C96B4
+COLOR_TAB_NEW_ARGB      = 0xFF8A94B2
+COLOR_TAB_NEW_HOV_ARGB  = 0xFFE6E9EF
 
 COLOR_CURSOR_ARGB  = 0xFFE6E9EF
 COLOR_CURSOR_TEXT  = 0x0012141B
@@ -71,6 +74,22 @@ contract _paint_blend_over
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
     stack_max 0
+    stack_net 0
+end
+
+contract _paint_lerp_premul
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _paint_blend_white_rect
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    stack_max 96
     stack_net 0
 end
 
@@ -309,6 +328,206 @@ _paint_blend_over:
     mov eax, esi
     and eax, 0x00FFFFFF
     or eax, 0xFF000000
+    ret
+
+// ----------------------------------------------------------------------------
+// Internal: _paint_lerp_premul(edi=bg_premul, esi=fg_premul, edx=cov_u8) -> eax=premul_argb
+// Channel-wise linear interpolation between two premultiplied ARGB8888 pixels.
+// Since mul255 is monotone in its first argument, guarantees out_r,g,b <= out_a <= 255.
+// ----------------------------------------------------------------------------
+_paint_lerp_premul:
+    and edx, 0xFF
+    jz .ret_bg
+    cmp edx, 255
+    je .ret_fg
+
+    mov r8d, 255
+    sub r8d, edx                        // r8d = inv = 255 - cov
+
+    // out_a = mul255(fg_a, cov) + mul255(bg_a, inv)
+    mov eax, esi
+    shr eax, 24
+    imul eax, edx
+    add eax, 128
+    mov ecx, eax
+    shr ecx, 8
+    add eax, ecx
+    shr eax, 8
+    mov r10d, eax
+
+    mov eax, edi
+    shr eax, 24
+    imul eax, r8d
+    add eax, 128
+    mov ecx, eax
+    shr ecx, 8
+    add eax, ecx
+    shr eax, 8
+    add eax, r10d
+    shl eax, 24
+    mov r9d, eax
+
+    // out_r = mul255(fg_r, cov) + mul255(bg_r, inv)
+    mov eax, esi
+    shr eax, 16
+    and eax, 0xFF
+    imul eax, edx
+    add eax, 128
+    mov ecx, eax
+    shr ecx, 8
+    add eax, ecx
+    shr eax, 8
+    mov r10d, eax
+
+    mov eax, edi
+    shr eax, 16
+    and eax, 0xFF
+    imul eax, r8d
+    add eax, 128
+    mov ecx, eax
+    shr ecx, 8
+    add eax, ecx
+    shr eax, 8
+    add eax, r10d
+    shl eax, 16
+    or r9d, eax
+
+    // out_g = mul255(fg_g, cov) + mul255(bg_g, inv)
+    mov eax, esi
+    shr eax, 8
+    and eax, 0xFF
+    imul eax, edx
+    add eax, 128
+    mov ecx, eax
+    shr ecx, 8
+    add eax, ecx
+    shr eax, 8
+    mov r10d, eax
+
+    mov eax, edi
+    shr eax, 8
+    and eax, 0xFF
+    imul eax, r8d
+    add eax, 128
+    mov ecx, eax
+    shr ecx, 8
+    add eax, ecx
+    shr eax, 8
+    add eax, r10d
+    shl eax, 8
+    or r9d, eax
+
+    // out_b = mul255(fg_b, cov) + mul255(bg_b, inv)
+    mov eax, esi
+    and eax, 0xFF
+    imul eax, edx
+    add eax, 128
+    mov ecx, eax
+    shr ecx, 8
+    add eax, ecx
+    shr eax, 8
+    mov r10d, eax
+
+    mov eax, edi
+    and eax, 0xFF
+    imul eax, r8d
+    add eax, 128
+    mov ecx, eax
+    shr ecx, 8
+    add eax, ecx
+    shr eax, 8
+    add eax, r10d
+    or eax, r9d
+    ret
+
+.ret_bg:
+    mov eax, edi
+    ret
+
+.ret_fg:
+    mov eax, esi
+    ret
+
+// ----------------------------------------------------------------------------
+// Internal: _paint_blend_white_rect(rdi=abi.Surface*, esi=x, edx=y, ecx=w, r8d=h, r9d=alpha_u8)
+// Blends translucent white rgba(255, 255, 255, alpha_u8) over clipped rect [x, x+w) x [y, y+h).
+// ----------------------------------------------------------------------------
+_paint_blend_white_rect:
+    frame save rbx, rbp, r12, r13, r14, r15, align 16
+        test rdi, rdi
+        jz .done
+        mov rbx, qword [rdi + abi.Surface.pixels]
+        test rbx, rbx
+        jz .done
+        test ecx, ecx
+        jle .done
+        test r8d, r8d
+        jle .done
+        and r9d, 0xFF
+        jz .done
+
+        // Clip X: [esi, r10d)
+        lea r10d, [esi + ecx]
+        test esi, esi
+        jns .x0_ok
+        xor esi, esi
+.x0_ok:
+        mov eax, dword [rdi + abi.Surface.width]
+        cmp r10d, eax
+        jle .x1_ok
+        mov r10d, eax
+.x1_ok:
+        cmp esi, r10d
+        jge .done
+        sub r10d, esi                       // r10d = cw (> 0)
+
+        // Clip Y: [edx, r8d)
+        add r8d, edx
+        test edx, edx
+        jns .y0_ok
+        xor edx, edx
+.y0_ok:
+        mov eax, dword [rdi + abi.Surface.height]
+        cmp r8d, eax
+        jle .y1_ok
+        mov r8d, eax
+.y1_ok:
+        cmp edx, r8d
+        jge .done
+        sub r8d, edx                        // r8d = ch (> 0)
+
+        mov ebp, dword [rdi + abi.Surface.stride_bytes]
+        mov eax, edx
+        imul rax, rbp
+        add rbx, rax
+        mov eax, esi
+        shl rax, 2
+        add rbx, rax                        // rbx = row start pixel ptr
+
+        mov r12d, r10d                      // r12d = cw
+        mov r13d, r8d                       // r13d = ch
+        mov r14d, r9d                       // r14d = alpha_u8
+
+.row_lp:
+        xor r15d, r15d                      // col = 0..cw-1
+.col_lp:
+        cmp r15d, r12d
+        jae .next_row
+        mov edi, dword [rbx + r15 * 4]
+        mov esi, 0x00FFFFFF
+        mov edx, r14d
+        call _paint_blend_over
+        mov dword [rbx + r15 * 4], eax
+        add r15d, 1
+        jmp .col_lp
+
+.next_row:
+        add rbx, rbp
+        sub r13d, 1
+        jnz .row_lp
+
+.done:
+    end
     ret
 
 // ----------------------------------------------------------------------------
@@ -1012,11 +1231,13 @@ paint_draw_text_line:
 
 // ============================================================================
 // 5a. paint_header_bar(rdi=abi.Surface*, rsi=layout.LayoutState*, edx=bg_alpha_u32, ecx=chrome_flags_u32)
-// Renders Rotom's unified 36px macOS-inspired smoked-glass CSD header bar:
-// anti-aliased 12px traffic lights (with optional hover glyphs), tab pills, and '+' button.
+// Renders Rotom's seamless smoked-glass CSD header + integrated Safari/Ghostty-style tabs:
+// recessed header strip, whisper-thin bottom hairline, traffic lights, continuous active tab
+// with 6px rounded top corners & glass rim, open inactive tabs with hover glow & separators,
+// and a minimal '+' button right after the last tab.
 // ============================================================================
 paint_header_bar:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(tabs: abi.TabPlacement[abi.MAX_TABS], act_argb: u32, inact_argb: u32, tab_cnt: u32, chrome_flags: u32), align 16
+    frame save rbx, rbp, r12, r13, r14, r15, locals(tabs: abi.TabPlacement[abi.MAX_TABS], btn_rect: abi.Rect, act_argb: u32, tab_cnt: u32, chrome_flags: u32, hover_tab: u32, tab_hov: u32, tx: i32, ty: i32, tw: i32, cdy: i32, cdx: i32, c_cov: u32, c_rim: u32), align 16
         test rdi, rdi
         jz .done
         cmp qword [rdi + abi.Surface.pixels], 0
@@ -1026,6 +1247,10 @@ paint_header_bar:
         mov rbp, rsi                        // LayoutState*
         mov r12d, edx                       // bg_alpha
         mov dword [rsp + frame.chrome_flags], ecx
+        mov eax, ecx
+        shr eax, PAINT_CHROME_HOVER_TAB_SHIFT
+        and eax, 0xFF
+        mov dword [rsp + frame.hover_tab], eax
 
         // Clamp bg_alpha to [0, 255]
         test r12d, r12d
@@ -1036,11 +1261,11 @@ paint_header_bar:
         jle .ba_ok
         mov r12d, 255
 .ba_ok:
-        // Header bar smoked-glass background: 0x0D0F14 at min(bg_alpha + 24, 244)
-        lea esi, [r12d + 24]
-        cmp esi, 244
+        // 1. Recessed smoked-glass header strip: #0B0D13 at min(bg_alpha + 14, 240)
+        lea esi, [r12d + 14]
+        cmp esi, 240
         jle .tba_ok
-        mov esi, 244
+        mov esi, 240
 .tba_ok:
         mov edi, COLOR_TABBAR_BG
         call paint_premul_rgb
@@ -1049,21 +1274,21 @@ paint_header_bar:
         xor esi, esi
         xor edx, edx
         mov ecx, dword [rbx + abi.Surface.width]
-        mov r8d, abi.TABBAR_H - 1
+        mov r8d, abi.TABBAR_H
         call paint_fill_rect
 
-        // 1px bottom hairline: 0xFF262B3B
+        // 2. Whisper-thin bottom hairline: blend rgba(255, 255, 255, 22) across y = TABBAR_H - 1
         mov rdi, rbx
         xor esi, esi
         mov edx, abi.TABBAR_H - 1
         mov ecx, dword [rbx + abi.Surface.width]
         mov r8d, 1
-        mov r9d, COLOR_HEADER_HAIRLINE
-        call paint_fill_rect
+        mov r9d, 22
+        call _paint_blend_white_rect
 
-        // Traffic-light CSD controls (Close/Min/Max at x=20,40,60, y=18)
+        // 3. macOS Traffic-light CSD controls (Close/Min/Max at x=20,40,60, y=18)
         test dword [rsp + frame.chrome_flags], PAINT_CHROME_CSD
-        jz .prep_pills
+        jz .prep_tabs
 
         mov r13d, COLOR_TL_MUTED
         mov r14d, COLOR_TL_MUTED
@@ -1095,7 +1320,7 @@ paint_header_bar:
 
         // Hover glyphs (x / - / +) when pointer hovers over traffic-light zone
         test dword [rsp + frame.chrome_flags], PAINT_CHROME_HOVER_TL
-        jz .prep_pills
+        jz .prep_tabs
 
         mov rdi, rbx
         mov esi, 20
@@ -1118,28 +1343,14 @@ paint_header_bar:
         mov r8d, COLOR_TL_GLYPH_MAX
         call _paint_draw_glyph5
 
-.prep_pills:
-        // Active pill: 0x222634 at min(bg_alpha + 32, 252)
-        lea esi, [r12d + 32]
-        cmp esi, 252
-        jle .aa_ok
-        mov esi, 252
-.aa_ok:
-        mov edi, COLOR_TAB_ACTIVE
+.prep_tabs:
+        // Active tab glass: exact terminal body color (#12141B) premultiplied at bg_alpha
+        mov edi, COLOR_BG_DEFAULT
+        mov esi, r12d
         call paint_premul_rgb
         mov dword [rsp + frame.act_argb], eax
 
-        // Inactive pill: 0x161923 at min(bg_alpha + 16, 236)
-        lea esi, [r12d + 16]
-        cmp esi, 236
-        jle .ia_ok
-        mov esi, 236
-.ia_ok:
-        mov edi, COLOR_TAB_INACT
-        call paint_premul_rgb
-        mov dword [rsp + frame.inact_argb], eax
-
-        // Render tab pills if LayoutState* != 0
+        // 4. Integrated tabs (when LayoutState* != 0)
         test rbp, rbp
         jz .draw_new_btn
 
@@ -1159,31 +1370,192 @@ paint_header_bar:
         imul rax, rax, abi.TabPlacement.SIZE
         lea r14, [rsp + frame.tabs + rax]   // r14 = &tabs[i]
 
+        mov eax, dword [r14 + abi.TabPlacement.rect + abi.Rect.x]
+        mov dword [rsp + frame.tx], eax
+        mov eax, dword [r14 + abi.TabPlacement.rect + abi.Rect.y]
+        mov dword [rsp + frame.ty], eax
+        mov eax, dword [r14 + abi.TabPlacement.rect + abi.Rect.w]
+        mov dword [rsp + frame.tw], eax
+
+        // tab_hov = (hover_tab == i + 1)
+        xor eax, eax
+        lea ecx, [r13d + 1]
+        cmp ecx, dword [rsp + frame.hover_tab]
+        sete al
+        mov dword [rsp + frame.tab_hov], eax
+
         mov r15d, dword [r14 + abi.TabPlacement.is_active]
-        mov r9d, dword [rsp + frame.inact_argb]
         test r15d, r15d
-        jz .pill_fill
-        mov r9d, dword [rsp + frame.act_argb]
-.pill_fill:
+        jz .tab_inactive
+
+        // --- Active Tab: continuous smoked glass rising from terminal body ---
+        // Lower body [tx, ty+6, tw, th-6) -> y = 12..35 (erases bottom hairline)
         mov rdi, rbx
-        mov esi, dword [r14 + abi.TabPlacement.rect + abi.Rect.x]
-        mov edx, dword [r14 + abi.TabPlacement.rect + abi.Rect.y]
-        mov ecx, dword [r14 + abi.TabPlacement.rect + abi.Rect.w]
+        mov esi, dword [rsp + frame.tx]
+        mov edx, dword [rsp + frame.ty]
+        add edx, 6
+        mov ecx, dword [rsp + frame.tw]
         mov r8d, dword [r14 + abi.TabPlacement.rect + abi.Rect.h]
+        sub r8d, 6
+        mov r9d, dword [rsp + frame.act_argb]
         call paint_fill_rect
 
-        // Active tab 2px accent bar along bottom of pill
-        test r15d, r15d
-        jz .tab_title
+        // Top middle strip [tx+6, ty, tw-12, 6) -> y = 6..11
         mov rdi, rbx
-        mov esi, dword [r14 + abi.TabPlacement.rect + abi.Rect.x]
-        mov edx, dword [r14 + abi.TabPlacement.rect + abi.Rect.y]
-        add edx, dword [r14 + abi.TabPlacement.rect + abi.Rect.h]
-        sub edx, 2
-        mov ecx, dword [r14 + abi.TabPlacement.rect + abi.Rect.w]
-        mov r8d, 2
-        mov r9d, COLOR_ACCENT_ARGB
+        mov esi, dword [rsp + frame.tx]
+        add esi, 6
+        mov edx, dword [rsp + frame.ty]
+        mov ecx, dword [rsp + frame.tw]
+        sub ecx, 12
+        mov r8d, 6
+        mov r9d, dword [rsp + frame.act_argb]
         call paint_fill_rect
+
+        // 6x6 AA rounded top-left & top-right corners + specular glass rim
+        mov dword [rsp + frame.cdy], 0
+.tc_y:
+        mov eax, dword [rsp + frame.cdy]
+        cmp eax, 6
+        jae .tc_done
+        add eax, dword [rsp + frame.ty]     // py = ty + cdy
+        test eax, eax
+        js .tc_ynext
+        cmp eax, dword [rbx + abi.Surface.height]
+        jge .tc_ynext
+
+        // r15 = row pixel ptr at py
+        mov ecx, dword [rbx + abi.Surface.stride_bytes]
+        imul rax, rcx
+        mov r15, qword [rbx + abi.Surface.pixels]
+        add r15, rax
+
+        mov dword [rsp + frame.cdx], 0
+.tc_x:
+        mov ecx, dword [rsp + frame.cdx]
+        cmp ecx, 6
+        jae .tc_ynext
+
+        mov eax, dword [rsp + frame.cdy]
+        imul eax, eax, 6
+        add eax, ecx
+        lea rdx, [paint_tab_corner_mask]
+        movzx esi, byte [rdx + rax]
+        mov dword [rsp + frame.c_cov], esi
+        lea rdx, [paint_tab_corner_rim]
+        movzx edx, byte [rdx + rax]
+        mov dword [rsp + frame.c_rim], edx
+
+        // Top-left corner pixel: px = tx + cdx
+        mov eax, dword [rsp + frame.tx]
+        add eax, dword [rsp + frame.cdx]
+        test eax, eax
+        js .tc_right
+        cmp eax, dword [rbx + abi.Surface.width]
+        jge .tc_right
+
+        mov edi, dword [r15 + rax * 4]
+        mov esi, dword [rsp + frame.act_argb]
+        mov edx, dword [rsp + frame.c_cov]
+        call _paint_lerp_premul
+        mov edx, dword [rsp + frame.c_rim]
+        test edx, edx
+        jz .tc_store_l
+        mov edi, eax
+        mov esi, 0x00FFFFFF
+        call _paint_blend_over
+.tc_store_l:
+        mov ecx, dword [rsp + frame.tx]
+        add ecx, dword [rsp + frame.cdx]
+        mov dword [r15 + rcx * 4], eax
+
+.tc_right:
+        // Top-right corner pixel: px = tx + tw - 1 - cdx
+        mov eax, dword [rsp + frame.tx]
+        add eax, dword [rsp + frame.tw]
+        sub eax, 1
+        sub eax, dword [rsp + frame.cdx]
+        test eax, eax
+        js .tc_xnext
+        cmp eax, dword [rbx + abi.Surface.width]
+        jge .tc_xnext
+
+        mov edi, dword [r15 + rax * 4]
+        mov esi, dword [rsp + frame.act_argb]
+        mov edx, dword [rsp + frame.c_cov]
+        call _paint_lerp_premul
+        mov edx, dword [rsp + frame.c_rim]
+        test edx, edx
+        jz .tc_store_r
+        mov edi, eax
+        mov esi, 0x00FFFFFF
+        call _paint_blend_over
+.tc_store_r:
+        mov ecx, dword [rsp + frame.tx]
+        add ecx, dword [rsp + frame.tw]
+        sub ecx, 1
+        sub ecx, dword [rsp + frame.cdx]
+        mov dword [r15 + rcx * 4], eax
+
+.tc_xnext:
+        add dword [rsp + frame.cdx], 1
+        jmp .tc_x
+.tc_ynext:
+        add dword [rsp + frame.cdy], 1
+        jmp .tc_y
+
+.tc_done:
+        mov r15d, 1                         // restore is_active = 1
+
+        // Delicate 1px translucent white glass highlight (rgba(255,255,255,30)):
+        // Left edge: x = tx, y = 12..35
+        mov rdi, rbx
+        mov esi, dword [rsp + frame.tx]
+        mov edx, dword [rsp + frame.ty]
+        add edx, 6
+        mov ecx, 1
+        mov r8d, dword [r14 + abi.TabPlacement.rect + abi.Rect.h]
+        sub r8d, 6
+        mov r9d, 30
+        call _paint_blend_white_rect
+
+        // Top edge: y = 6, x = tx+6..tx+tw-7
+        mov rdi, rbx
+        mov esi, dword [rsp + frame.tx]
+        add esi, 6
+        mov edx, dword [rsp + frame.ty]
+        mov ecx, dword [rsp + frame.tw]
+        sub ecx, 12
+        mov r8d, 1
+        mov r9d, 30
+        call _paint_blend_white_rect
+
+        // Right edge: x = tx+tw-1, y = 12..35 (NO bottom edge!)
+        mov rdi, rbx
+        mov esi, dword [rsp + frame.tx]
+        add esi, dword [rsp + frame.tw]
+        sub esi, 1
+        mov edx, dword [rsp + frame.ty]
+        add edx, 6
+        mov ecx, 1
+        mov r8d, dword [r14 + abi.TabPlacement.rect + abi.Rect.h]
+        sub r8d, 6
+        mov r9d, 30
+        call _paint_blend_white_rect
+        jmp .tab_title
+
+.tab_inactive:
+        // --- Inactive Tab: open on recessed header glass, soft hover glow ---
+        cmp dword [rsp + frame.tab_hov], 0
+        je .tab_title
+        mov rdi, rbx
+        mov esi, dword [rsp + frame.tx]
+        add esi, 2
+        mov edx, 7
+        mov ecx, dword [rsp + frame.tw]
+        sub ecx, 4
+        mov r8d, 26
+        mov r9d, 12
+        call _paint_blend_white_rect
 
 .tab_title:
         mov rdi, rbp
@@ -1193,9 +1565,9 @@ paint_header_bar:
         jz .tab_close
         mov rcx, rax                        // title_cstr
 
-        // max_chars = (pill_w - 28) / GLYPH_W
-        mov eax, dword [r14 + abi.TabPlacement.rect + abi.Rect.w]
-        sub eax, 28
+        // max_chars = (tw - 34) / GLYPH_W
+        mov eax, dword [rsp + frame.tw]
+        sub eax, 34
         jle .tab_close
         xor edx, edx
         mov r8d, abi.GLYPH_W
@@ -1205,58 +1577,121 @@ paint_header_bar:
         mov r8d, eax                        // max_chars
 
         mov rdi, rbx
-        mov esi, dword [r14 + abi.TabPlacement.rect + abi.Rect.x]
-        add esi, 8
-        mov edx, dword [r14 + abi.TabPlacement.rect + abi.Rect.y]
-        add edx, 4                          // vertically centered: (26 - 18)/2 = 4
-        mov r9d, COLOR_TAB_FG_INACT
-        test r15d, r15d
-        jz .draw_title
+        mov esi, dword [rsp + frame.tx]
+        add esi, 12
+        mov edx, 12
         mov r9d, COLOR_TAB_FG_ACT
+        test r15d, r15d
+        jnz .draw_title
+        mov r9d, COLOR_TAB_FG_INACT
+        cmp dword [rsp + frame.tab_hov], 0
+        je .draw_title
+        mov r9d, COLOR_TAB_FG_INACT_HOV
 .draw_title:
         call paint_draw_text_line
 
 .tab_close:
-        // Subtle 'x' close button on right side of pill
-        mov eax, dword [r14 + abi.TabPlacement.rect + abi.Rect.w]
+        // Subtle 'x' close button at (tx + tw - 18, 12)
+        mov eax, dword [rsp + frame.tw]
         cmp eax, 24
-        jl .next_tab
+        jl .tab_sep
         mov rdi, rbx
-        mov esi, dword [r14 + abi.TabPlacement.rect + abi.Rect.x]
+        mov esi, dword [rsp + frame.tx]
         add esi, eax
-        sub esi, 15
-        mov edx, dword [r14 + abi.TabPlacement.rect + abi.Rect.y]
-        add edx, 4
+        sub esi, 18
+        mov edx, 12
         lea rcx, [str_close_x]
         mov r8d, 1
-        mov r9d, COLOR_TAB_CLOSE
+        test r15d, r15d
+        jz .close_inact
+        mov r9d, COLOR_TAB_CLOSE_ACT
+        cmp dword [rsp + frame.tab_hov], 0
+        je .draw_close
+        mov r9d, COLOR_TAB_CLOSE_ACT_HOV
+        jmp .draw_close
+.close_inact:
+        mov r9d, COLOR_TAB_CLOSE_INACT
+        cmp dword [rsp + frame.tab_hov], 0
+        je .draw_close
+        mov r9d, COLOR_TAB_CLOSE_HOV
+.draw_close:
         call paint_draw_text_line
+
+.tab_sep:
+        // Inactive tab vertical separator at x = tx + tw - 1, y = 12..28
+        // ONLY when i + 1 < tab_cnt AND tabs[i + 1].is_active == 0
+        test r15d, r15d
+        jnz .next_tab
+        lea eax, [r13d + 1]
+        cmp eax, dword [rsp + frame.tab_cnt]
+        jae .next_tab
+        imul rax, rax, abi.TabPlacement.SIZE
+        cmp dword [rsp + frame.tabs + rax + abi.TabPlacement.is_active], 0
+        jne .next_tab
+
+        mov rdi, rbx
+        mov esi, dword [rsp + frame.tx]
+        add esi, dword [rsp + frame.tw]
+        sub esi, 1
+        mov edx, 12
+        mov ecx, 1
+        mov r8d, 17
+        mov r9d, 18
+        call _paint_blend_white_rect
 
 .next_tab:
         add r13d, 1
         jmp .tab_lp
 
 .draw_new_btn:
-        // '+' new-tab button on far right: [win_w - 34, 5, 28, 26)
-        mov eax, dword [rbx + abi.Surface.width]
-        cmp eax, 38
+        // 5. Minimal '+' new-tab button right after the last tab
+        cmp dword [rbx + abi.Surface.width], 38
         jl .done
-        lea esi, [eax - 34]
+
+        mov rdi, rbp
+        mov esi, dword [rbx + abi.Surface.width]
+        lea rdx, [rsp + frame.btn_rect]
+        call layout.layout_new_tab_btn_rect
+
+        mov r13d, COLOR_TAB_NEW_ARGB
+        test dword [rsp + frame.chrome_flags], PAINT_CHROME_HOVER_NEW
+        jz .draw_plus_cross
+
+        // Soft hover glow across centered 22x22 area
         mov rdi, rbx
-        mov edx, 5
-        mov ecx, 28
-        mov r8d, 26
-        mov r9d, dword [rsp + frame.inact_argb]
+        mov esi, dword [rsp + frame.btn_rect + abi.Rect.x]
+        add esi, 2
+        mov edx, dword [rsp + frame.btn_rect + abi.Rect.y]
+        add edx, 2
+        mov ecx, 22
+        mov r8d, 22
+        mov r9d, 20
+        call _paint_blend_white_rect
+        mov r13d, COLOR_TAB_NEW_HOV_ARGB
+
+.draw_plus_cross:
+        // Pixel-centered 9x9 '+' cross at (btn.x + 13, btn.y + 13)
+        // Horizontal bar: [cx-4..cx+4, cy]
+        mov rdi, rbx
+        mov esi, dword [rsp + frame.btn_rect + abi.Rect.x]
+        add esi, 9                          // (btn.x + 13) - 4
+        mov edx, dword [rsp + frame.btn_rect + abi.Rect.y]
+        add edx, 13
+        mov ecx, 9
+        mov r8d, 1
+        mov r9d, r13d
         call paint_fill_rect
 
+        // Vertical bar: [cx, cy-4..cy+4]
         mov rdi, rbx
-        mov esi, dword [rbx + abi.Surface.width]
-        sub esi, 25                         // (win_w - 34) + (28 - 9)/2
-        mov edx, 9                          // 5 + (26 - 18)/2
-        lea rcx, [str_plus]
-        mov r8d, 1
-        mov r9d, COLOR_TAB_NEW_FG
-        call paint_draw_text_line
+        mov esi, dword [rsp + frame.btn_rect + abi.Rect.x]
+        add esi, 13
+        mov edx, dword [rsp + frame.btn_rect + abi.Rect.y]
+        add edx, 9                          // (btn.y + 13) - 4
+        mov ecx, 1
+        mov r8d, 9
+        mov r9d, r13d
+        call paint_fill_rect
 
 .done:
     end
@@ -2190,9 +2625,6 @@ paint_test_swatches:
 str_close_x:
     byte "x", 0
 
-str_plus:
-    byte "+", 0
-
 str_alpha_test:
     byte "ROTOM ALPHA TEST", 0
 
@@ -2239,5 +2671,25 @@ paint_corner_rim:
     byte  23,  12,   0,   0,   0,   0,   0,   0,   0,   0
     byte  30,   4,   0,   0,   0,   0,   0,   0,   0,   0
     byte  34,   1,   0,   0,   0,   0,   0,   0,   0,   0
+
+// 6x6 (36-byte) precomputed 8-bit AA rounded top-corner coverage table (radius 6px, 16x16 SSAA)
+align 16
+paint_tab_corner_mask:
+    byte   0,   0,   8, 114, 205, 249
+    byte   0,  28, 212, 255, 255, 255
+    byte   8, 212, 255, 255, 255, 255
+    byte 114, 255, 255, 255, 255, 255
+    byte 205, 255, 255, 255, 255, 255
+    byte 249, 255, 255, 255, 255, 255
+
+// 6x6 (36-byte) precomputed 1px inner glass highlight for active tab top corners (max alpha 30, 16x16 SSAA)
+align 16
+paint_tab_corner_rim:
+    byte   0,   0,   1,  13,  24,  29
+    byte   0,   3,  25,  21,   7,   1
+    byte   1,  25,  13,   0,   0,   0
+    byte  13,  21,   0,   0,   0,   0
+    byte  24,   7,   0,   0,   0,   0
+    byte  29,   1,   0,   0,   0,   0
 
 end

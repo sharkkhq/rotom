@@ -83,7 +83,7 @@ struct AppState
     rep_delay_ms:  u32
     rr_cursor:           u32
     win_state:           u32
-    hover_tl:            u32
+    hover_chrome:        u32
     last_cursor:         u32
     last_blink_ms:       u64
     last_title_click_ms: u64
@@ -1078,7 +1078,7 @@ _app_handle_action:
 
 // _app_handle_event(rdi=AppState*, rsi=abi.InputEvent*)
 _app_handle_event:
-    frame save rbx, r12, locals(crect: abi.Rect, hit_id: u32), align 16
+    frame save rbx, r12, locals(crect: abi.Rect, hit_id: u32, hit_kind: u32, new_hover: u32), align 16
         mov rbx, rdi
         mov r12, rsi
 
@@ -1165,25 +1165,69 @@ _app_handle_event:
         jmp .done
 
     .ev_motion:
-        // 1. Traffic-light hover zone: [8..72] x [4..32] (when CSD is active)
-        xor eax, eax
-        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
-        jz .mot_cmp_hover
+        // 1. Compute hover_chrome (traffic lights, hovered tab, '+' button)
+        mov dword [rsp + frame.new_hover], 0
+        mov dword [rsp + frame.hit_kind], abi.HIT_NONE
+
         mov ecx, [r12 + abi.InputEvent.a]
         mov edx, [r12 + abi.InputEvent.b]
+        test ecx, ecx
+        js .mot_cmp_hover
+        test edx, edx
+        js .mot_cmp_hover
+        cmp edx, abi.TABBAR_H
+        jge .mot_cmp_hover
+        cmp dword [rbx + AppState.test_card], 0
+        jne .mot_cmp_hover
+
+        // Traffic-light hover cluster: [8..72] x [4..32] when CSD is active
+        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
+        jz .mot_hit_header
         cmp ecx, 8
-        jl .mot_cmp_hover
+        jl .mot_hit_header
         cmp ecx, 72
-        jg .mot_cmp_hover
+        jg .mot_hit_header
         cmp edx, 4
-        jl .mot_cmp_hover
+        jl .mot_hit_header
         cmp edx, 32
-        jg .mot_cmp_hover
-        mov eax, 1
+        jg .mot_hit_header
+        or dword [rsp + frame.new_hover], paint.PAINT_CHROME_HOVER_TL
+
+    .mot_hit_header:
+        mov rdi, rbx
+        lea rsi, [rsp + frame.crect]
+        call _app_content_rect
+        lea rdi, [rbx + AppState.layout]
+        mov esi, [r12 + abi.InputEvent.a]
+        mov edx, [r12 + abi.InputEvent.b]
+        lea rcx, [rsp + frame.crect]
+        lea r8, [rsp + frame.hit_id]
+        call lay.layout_hit_test
+        mov [rsp + frame.hit_kind], eax
+
+        cmp eax, abi.HIT_TAB_ITEM
+        je .mot_hov_tab
+        cmp eax, abi.HIT_TAB_CLOSE
+        je .mot_hov_tab
+        cmp eax, abi.HIT_TAB_NEW
+        je .mot_hov_new
+        jmp .mot_cmp_hover
+
+    .mot_hov_tab:
+        mov ecx, [rsp + frame.hit_id]
+        add ecx, 1
+        shl ecx, paint.PAINT_CHROME_HOVER_TAB_SHIFT
+        or [rsp + frame.new_hover], ecx
+        jmp .mot_cmp_hover
+
+    .mot_hov_new:
+        or dword [rsp + frame.new_hover], paint.PAINT_CHROME_HOVER_NEW
+
     .mot_cmp_hover:
-        cmp eax, [rbx + AppState.hover_tl]
+        mov eax, [rsp + frame.new_hover]
+        cmp eax, [rbx + AppState.hover_chrome]
         je .mot_cursor
-        mov [rbx + AppState.hover_tl], eax
+        mov [rbx + AppState.hover_chrome], eax
         mov dword [rbx + AppState.full_repaint], 1
         mov dword [rbx + AppState.need_paint], 1
 
@@ -1228,16 +1272,8 @@ _app_handle_event:
         cmp dword [rbx + AppState.test_card], 0
         jne .cur_default
 
-        // In header bar: pointer over buttons/tabs, default over empty drag space
-        mov rdi, rbx
-        lea rsi, [rsp + frame.crect]
-        call _app_content_rect
-        lea rdi, [rbx + AppState.layout]
-        mov esi, [r12 + abi.InputEvent.a]
-        mov edx, [r12 + abi.InputEvent.b]
-        lea rcx, [rsp + frame.crect]
-        lea r8, [rsp + frame.hit_id]
-        call lay.layout_hit_test
+        // In header bar: reuse hit_kind computed above
+        mov eax, [rsp + frame.hit_kind]
         cmp eax, abi.HIT_TAB_ITEM
         je .cur_pointer
         cmp eax, abi.HIT_TAB_CLOSE
@@ -1707,10 +1743,7 @@ _app_paint_and_present:
         jz .hc_hov
         or ecx, paint.PAINT_CHROME_CSD
     .hc_hov:
-        cmp dword [rbx + AppState.hover_tl], 0
-        je .hc_call
-        or ecx, paint.PAINT_CHROME_HOVER_TL
-    .hc_call:
+        or ecx, dword [rbx + AppState.hover_chrome]
         lea rdi, [rbx + AppState.surf]
         lea rsi, [rbx + AppState.layout]
         mov edx, [rbx + AppState.bg_alpha]

@@ -562,7 +562,7 @@ _start:
     jz .fail5
 
     // ========================================================================
-    // 5. paint_header_bar: focused+hover (traffic lights + 5x5 glyphs) & unfocused
+    // 5. paint_header_bar: seamless integrated tabs, hover states & traffic lights
     // ========================================================================
     lea rdi, [surf]
     lea rsi, [lstate]
@@ -570,9 +570,30 @@ _start:
     mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_TL
     call paint.paint_header_bar
 
-    // Bottom hairline at (100, TABBAR_H - 1) == 0xFF262B3B
-    mov eax, dword [fb + ((abi.TABBAR_H - 1) * SURF_W + 100) * 4]
-    cmp eax, 0xFF262B3B
+    // Open header bottom hairline at (600, TABBAR_H - 1): translucent white blend over recessed header
+    mov eax, dword [fb + ((abi.TABBAR_H - 1) * SURF_W + 600) * 4]
+    shr eax, 24
+    mov ecx, dword [fb + (18 * SURF_W + 600) * 4]
+    shr ecx, 24
+    cmp eax, ecx                        // hairline alpha > recessed header alpha
+    jbe .fail6
+    cmp eax, 255                        // still translucent (not a solid opaque bar)
+    jae .fail6
+
+    // Active tab 1 (x=296..515, y=6..35) erases bottom hairline with exact terminal body glass!
+    mov edi, paint.COLOR_BG_DEFAULT
+    mov esi, abi.DEFAULT_BG_ALPHA
+    call paint.paint_premul_rgb
+    cmp dword [fb + ((abi.TABBAR_H - 1) * SURF_W + 400) * 4], eax
+    jne .fail6
+
+    // Active tab top-left 6px rounded outer corner (296, 6) stays recessed header glass
+    mov ecx, dword [fb + (18 * SURF_W + 600) * 4]
+    cmp dword [fb + (6 * SURF_W + 296) * 4], ecx
+    jne .fail6
+
+    // '+' button idle center at (522 + 13 = 535, 7 + 13 = 20) == 0xFF8A94B2
+    cmp dword [fb + (20 * SURF_W + 535) * 4], paint.COLOR_TAB_NEW_ARGB
     jne .fail6
 
     // Traffic lights focused + hover:
@@ -599,6 +620,31 @@ _start:
     mov eax, dword [fb + (16 * SURF_W + 58) * 4]
     cmp eax, 0xFF27C93F
     jne .fail6
+
+    lea rdi, [fb]
+    mov esi, SURF_PIXELS
+    call _sweep_premul
+    cmp eax, 1
+    jne .fail6
+
+    // Hover inactive tab 0 (1 << 8) + '+' button (PAINT_CHROME_HOVER_NEW)
+    lea rdi, [surf]
+    lea rsi, [lstate]
+    mov edx, abi.DEFAULT_BG_ALPHA
+    mov ecx, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_NEW | (1 << paint.PAINT_CHROME_HOVER_TAB_SHIFT)
+    call paint.paint_header_bar
+
+    // '+' button hovered center (535, 20) brightens to 0xFFE6E9EF
+    cmp dword [fb + (20 * SURF_W + 535) * 4], paint.COLOR_TAB_NEW_HOV_ARGB
+    jne .fail6
+
+    // Inactive tab 0 hover glow at (200, 10) has higher alpha than recessed header (600, 10)
+    mov eax, dword [fb + (10 * SURF_W + 200) * 4]
+    shr eax, 24
+    mov ecx, dword [fb + (10 * SURF_W + 600) * 4]
+    shr ecx, 24
+    cmp eax, ecx
+    jbe .fail6
 
     lea rdi, [fb]
     mov esi, SURF_PIXELS

@@ -576,30 +576,46 @@ _start:
     cmp eax, 2
     jne .fail8
 
-    // Tab 0: x=76 (TRAFFIC_LIGHT_W), y=5, w=220, h=26, active=1
+    // Tab 0: x=76 (TRAFFIC_LIGHT_W), y=6, w=220, h=30, active=1
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 0
     jne .fail8
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 1
     jne .fail8
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], abi.TRAFFIC_LIGHT_W
     jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 5
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
     jne .fail8
     cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 220
     jne .fail8
-    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 26
+    cmp dword [tabs_out + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 30
     jne .fail8
 
-    // Tab 1: x=300 (76 + 220 + 4), y=5, w=220, h=26, active=0
+    // Tab 1: x=296 (76 + 220, flush gap=0), y=6, w=220, h=30, active=0
     cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx], 1
     jne .fail8
     cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active], 0
     jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 300
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x], 296
     jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 5
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y], 6
     jne .fail8
-    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 26
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w], 220
+    jne .fail8
+    cmp dword [tabs_out + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h], 30
+    jne .fail8
+
+    // '+' button sits right after last tab: x = 76 + 2*220 + 6 = 522, y = 7, w = 26, h = 26
+    lea rdi, [state]
+    mov esi, 1080
+    lea rdx, [btn_rect]
+    call layout.layout_new_tab_btn_rect
+    cmp dword [btn_rect + abi.Rect.x], 522
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.y], 7
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.w], 26
+    jne .fail8
+    cmp dword [btn_rect + abi.Rect.h], 26
     jne .fail8
 
     // Hit test traffic-light Close (px=20, py=18) -> HIT_WIN_CLOSE
@@ -632,10 +648,10 @@ _start:
     cmp eax, abi.HIT_WIN_MAX
     jne .fail8
 
-    // Hit test tab 0 body (px=120, py=18) -> HIT_TAB_ITEM, id=0
+    // Hit test tab 0 body (px=120, py=35, bottom-most row of tab) -> HIT_TAB_ITEM, id=0
     lea rdi, [state]
     mov esi, 120
-    mov edx, 18
+    mov edx, 35
     lea rcx, [content_rect]
     lea r8, [hit_id]
     call layout.layout_hit_test
@@ -668,9 +684,29 @@ _start:
     cmp dword [hit_id], 1
     jne .fail8
 
+    // Hit test '+' new tab button right next to last tab (px=530, py=18) -> HIT_TAB_NEW
+    lea rdi, [state]
+    mov esi, 530
+    mov edx, 18
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TAB_NEW
+    jne .fail8
+
     // Hit test empty header bar drag space (px=700, py=18) -> HIT_TITLE_DRAG
     lea rdi, [state]
     mov esi, 700
+    mov edx, 18
+    lea rcx, [content_rect]
+    lea r8, [hit_id]
+    call layout.layout_hit_test
+    cmp eax, abi.HIT_TITLE_DRAG
+    jne .fail8
+
+    // Hit test far-right empty header drag space (px=1060, py=18) -> HIT_TITLE_DRAG
+    lea rdi, [state]
+    mov esi, 1060
     mov edx, 18
     lea rcx, [content_rect]
     lea r8, [hit_id]
@@ -686,16 +722,6 @@ _start:
     lea r8, [hit_id]
     call layout.layout_hit_test
     cmp eax, abi.HIT_TITLE_DRAG
-    jne .fail8
-
-    // Hit test '+' new tab button (px=1060, py=18) -> HIT_TAB_NEW
-    lea rdi, [state]
-    mov esi, 1060
-    mov edx, 18
-    lea rcx, [content_rect]
-    lea r8, [hit_id]
-    call layout.layout_hit_test
-    cmp eax, abi.HIT_TAB_NEW
     jne .fail8
 
     // Hit test left pane 20 (px=100, py=100) -> HIT_PANE, id=20
@@ -924,6 +950,7 @@ text_end:
 region bss, address=text_end
 state:        reserve layout.LayoutState, align=16
 content_rect: reserve abi.Rect, align=16
+btn_rect:     reserve abi.Rect, align=16
 panes_out:    reserve abi.PanePlacement[abi.MAX_LEAVES_TAB], align=16
 divs_out:     reserve abi.Rect[abi.MAX_LEAVES_TAB], align=16
 tabs_out:     reserve abi.TabPlacement[abi.MAX_TABS], align=16
