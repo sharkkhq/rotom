@@ -20,6 +20,22 @@ contract font_ascii_glyph
     stack_net 0
 end
 
+contract font_ascii_glyph_atlas
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rdi, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract font_synthesize_bold
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract font_gamma_apply
     inputs    rdi
     outputs   rax
@@ -82,6 +98,66 @@ font_ascii_glyph:
     ret
 .fallback:
     lea rax, [font_fallback_glyph]
+    ret
+
+// ----------------------------------------------------------------------------
+// font_ascii_glyph_atlas(edi=cp_u32, esi=is_bold_u32, rdx=abi.FontAtlas* or 0) -> rax=u8* (9x18)
+// Uses runtime FontAtlas when rdx != 0 and atlas.loaded != 0; otherwise falls back
+// to the embedded JetBrains Mono atlas.
+// ----------------------------------------------------------------------------
+font_ascii_glyph_atlas:
+    test rdx, rdx
+    jz font_ascii_glyph
+    cmp dword [rdx + abi.FontAtlas.loaded], 0
+    je font_ascii_glyph
+    sub edi, 0x20
+    cmp edi, abi.FONT_ATLAS_GLYPHS
+    jae .fb
+    imul eax, edi, abi.FONT_GLYPH_BYTES
+    lea rcx, [rdx + abi.FontAtlas.regular]
+    lea rdx, [rdx + abi.FontAtlas.bold]
+    test esi, esi
+    cmovnz rcx, rdx
+    lea rax, [rcx + rax]
+    ret
+.fb:
+    lea rax, [font_fallback_glyph]
+    ret
+
+// ----------------------------------------------------------------------------
+// font_synthesize_bold(rdi=abi.FontAtlas*)
+// Synthesizes crisp 9x18 bold glyphs into atlas.bold from atlas.regular via
+// balanced horizontal dilation: out[x] = min(255, reg[x] + (reg[x-1] * 170 >> 8)).
+// ----------------------------------------------------------------------------
+font_synthesize_bold:
+    test rdi, rdi
+    jz .done
+    lea rsi, [rdi + abi.FontAtlas.regular]
+    lea rdx, [rdi + abi.FontAtlas.bold]
+    mov r8d, abi.FONT_ATLAS_GLYPHS * abi.GLYPH_H   // total 9-byte rows = 95 * 18 = 1710
+.row_lp:
+    xor r9d, r9d                                    // prev = 0
+    xor ecx, ecx                                    // x = 0..8
+.col_lp:
+    movzx eax, byte [rsi + rcx]                     // cur = reg[x]
+    mov r10d, r9d                                   // left = prev
+    imul r10d, r10d, 170
+    shr r10d, 8
+    add r10d, eax
+    cmp r10d, 255
+    jbe .ok
+    mov r10d, 255
+.ok:
+    mov byte [rdx + rcx], r10b
+    mov r9d, eax                                    // prev = cur
+    add ecx, 1
+    cmp ecx, abi.GLYPH_W
+    jb .col_lp
+    add rsi, abi.GLYPH_W
+    add rdx, abi.GLYPH_W
+    sub r8d, 1
+    jnz .row_lp
+.done:
     ret
 
 // ----------------------------------------------------------------------------

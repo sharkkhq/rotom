@@ -58,6 +58,30 @@ contract sys_close
     stack_net 0
 end
 
+contract sys_lseek
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract sys_getdents64
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract sys_pipe2
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract sys_ioctl
     inputs    rdi, rsi, rdx
     outputs   rax
@@ -403,6 +427,21 @@ sys_openat:
 
 sys_close:
     mov eax, abi.SYS_CLOSE
+    syscall
+    ret
+
+sys_lseek:
+    mov eax, abi.SYS_LSEEK
+    syscall
+    ret
+
+sys_getdents64:
+    mov eax, abi.SYS_GETDENTS64
+    syscall
+    ret
+
+sys_pipe2:
+    mov eax, abi.SYS_PIPE2
     syscall
     ret
 

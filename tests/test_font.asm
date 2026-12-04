@@ -579,6 +579,89 @@ _start:
     cmp byte [cell_buf + 19 * 9 + 0], 0         // bottom-left empty
     jne .fail
 
+    // ------------------------------------------------------------------------
+    // 20. font_ascii_glyph_atlas (NULL & unloaded -> embedded fallback; loaded -> custom)
+    //     + font_synthesize_bold (space stays 0, 'A' bold ink > regular ink)
+    // ------------------------------------------------------------------------
+    mov edi, 'A'
+    xor esi, esi
+    call font.font_ascii_glyph
+    mov r12, rax                                // embedded regular 'A'
+
+    // NULL atlas -> returns embedded regular 'A'
+    mov edi, 'A'
+    xor esi, esi
+    xor edx, edx
+    call font.font_ascii_glyph_atlas
+    cmp rax, r12
+    jne .fail
+
+    // Unloaded atlas (loaded == 0) -> returns embedded regular 'A'
+    mov dword [test_atlas + abi.FontAtlas.loaded], 0
+    mov edi, 'A'
+    xor esi, esi
+    lea rdx, [test_atlas]
+    call font.font_ascii_glyph_atlas
+    cmp rax, r12
+    jne .fail
+
+    // Populate test_atlas.regular['A'] from embedded regular 'A', synthesize bold, mark loaded
+    lea rdi, [test_atlas + abi.FontAtlas.regular + ('A' - 0x20) * abi.FONT_GLYPH_BYTES]
+    mov rsi, r12
+    mov edx, abi.FONT_GLYPH_BYTES
+    call linux.mem_copy
+
+    lea rdi, [test_atlas]
+    call font.font_synthesize_bold
+    mov dword [test_atlas + abi.FontAtlas.loaded], 1
+
+    // Space in synthesized bold must remain all zeros
+    mov edi, ' '
+    mov esi, 1
+    lea rdx, [test_atlas]
+    call font.font_ascii_glyph_atlas
+    mov rbx, rax
+    xor ecx, ecx
+.sb_sp:
+    cmp byte [rbx + rcx], 0
+    jne .fail
+    add ecx, 1
+    cmp ecx, abi.FONT_GLYPH_BYTES
+    jl .sb_sp
+
+    // Loaded regular & bold 'A' must point inside test_atlas and bold ink > regular ink
+    mov edi, 'A'
+    xor esi, esi
+    lea rdx, [test_atlas]
+    call font.font_ascii_glyph_atlas
+    mov r12, rax
+    lea rcx, [test_atlas + abi.FontAtlas.regular + ('A' - 0x20) * abi.FONT_GLYPH_BYTES]
+    cmp r12, rcx
+    jne .fail
+
+    mov edi, 'A'
+    mov esi, 1
+    lea rdx, [test_atlas]
+    call font.font_ascii_glyph_atlas
+    mov r13, rax
+    lea rcx, [test_atlas + abi.FontAtlas.bold + ('A' - 0x20) * abi.FONT_GLYPH_BYTES]
+    cmp r13, rcx
+    jne .fail
+
+    xor ecx, ecx
+    xor r8d, r8d
+    xor r9d, r9d
+.sb_ink:
+    movzx eax, byte [r12 + rcx]
+    add r8d, eax
+    movzx eax, byte [r13 + rcx]
+    add r9d, eax
+    add ecx, 1
+    cmp ecx, abi.FONT_GLYPH_BYTES
+    jl .sb_ink
+    cmp r9d, r8d
+    jle .fail
+
     // Print PASS and exit 0
     mov edi, abi.STDOUT
     lea rsi, [msg_pass]
@@ -617,5 +700,6 @@ text_end:
 region bss, address=text_end
 cell_buf:     reserve u8[180], align=16
 cell_buf_big: reserve u8[720], align=16
+test_atlas:   reserve abi.FontAtlas, align=16
 bss_end:      reserve u8[0], align=16
 end

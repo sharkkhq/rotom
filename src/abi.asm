@@ -74,6 +74,7 @@ SYS_READ            = 0
 SYS_WRITE           = 1
 SYS_CLOSE           = 3
 SYS_POLL            = 7
+SYS_LSEEK           = 8
 SYS_MMAP            = 9
 SYS_MUNMAP          = 11
 SYS_RT_SIGACTION    = 13
@@ -95,6 +96,7 @@ SYS_FCNTL           = 72
 SYS_FTRUNCATE       = 77
 SYS_CHDIR           = 80
 SYS_SETSID          = 112
+SYS_GETDENTS64      = 217
 SYS_CLOCK_GETTIME   = 228
 SYS_EXIT_GROUP      = 231
 SYS_OPENAT          = 257
@@ -102,6 +104,7 @@ SYS_READLINKAT      = 267
 SYS_TIMERFD_CREATE  = 283
 SYS_TIMERFD_SETTIME = 286
 SYS_SIGNALFD4       = 289
+SYS_PIPE2           = 293
 SYS_MEMFD_CREATE    = 319
 
 // ============================================================================
@@ -120,7 +123,17 @@ O_CREAT    = 0x40
 O_NOCTTY   = 0x100
 O_TRUNC    = 0x200
 O_NONBLOCK = 0x800
+O_DIRECTORY = 0x10000
 O_CLOEXEC  = 0x80000
+
+SEEK_SET = 0
+SEEK_CUR = 1
+SEEK_END = 2
+
+DT_UNKNOWN = 0
+DT_DIR     = 4
+DT_REG     = 8
+DT_LNK     = 10
 
 F_GETFL = 3
 F_SETFL = 4
@@ -504,19 +517,40 @@ assert Rect.y == 4
 assert Rect.w == 8
 assert Rect.h == 12
 
-// Canonical premultiplied 0xAARRGGBB software framebuffer: 24 bytes
+// Runtime-loadable 9x18 ASCII font atlas (Regular + Bold): 30800 bytes
+FONT_ATLAS_GLYPHS = 95
+FONT_GLYPH_BYTES  = 162
+FONT_ATLAS_BYTES  = 15390
+
+struct FontAtlas
+    regular: u8[FONT_ATLAS_BYTES]   // +0      95 glyphs * 9 * 18 bytes
+    _pad0:   u16                    // +15390  16-byte align
+    bold:    u8[FONT_ATLAS_BYTES]   // +15392  95 glyphs * 9 * 18 bytes
+    _pad1:   u16                    // +30782  16-byte align
+    loaded:  u32                    // +30784  1 when runtime system/custom font is active
+    _pad2:   u32                    // +30788
+    _pad3:   u64                    // +30792
+end
+assert FontAtlas.SIZE == 30800
+assert FontAtlas.regular == 0
+assert FontAtlas.bold == 15392
+assert FontAtlas.loaded == 30784
+
+// Canonical premultiplied 0xAARRGGBB software framebuffer: 32 bytes
 struct Surface
     pixels:       u64   // +0   u32* top-down premultiplied ARGB8888 pixels
     width:        u32   // +8   width in pixels
     height:       u32   // +12  height in pixels
     stride_bytes: u32   // +16  row stride in bytes (width * 4)
     reserved:     u32   // +20
+    font_atlas:   u64   // +24  abi.FontAtlas* (or 0 to use embedded JetBrains Mono fallback)
 end
-assert Surface.SIZE == 24
+assert Surface.SIZE == 32
 assert Surface.pixels == 0
 assert Surface.width == 8
 assert Surface.height == 12
 assert Surface.stride_bytes == 16
+assert Surface.font_atlas == 24
 
 // Ordered backend-neutral input/window event: 32 bytes
 struct InputEvent
