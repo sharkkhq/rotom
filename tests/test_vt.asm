@@ -1,5 +1,7 @@
-// tests/test_vt.asm — Unit & Streaming Equivalence Tests for src/vt.asm
-bits 64
+// tests/test_vt.asm — Dual-Arch Unit & Streaming Equivalence Tests for src/vt.asm
+if_arch x86
+    bits 64
+end
 org 0x400000
 
 import "abi.asm" as abi
@@ -14,457 +16,615 @@ ehdr:
 contract _start
     inputs    none
     outputs   none
-    clobbers  rax, rbx, rbp, rcx, rdx, rsi, rdi, r8..r15, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, abi.t0, abi.t1, abi.lr, abi.syscall_clobbers, flags
     stack_max 2048
     noreturn
 end
 
 align 16
 _start:
-    // ========================================================================
-    // Test 1: Chunk-Boundary Torture Test (Bulk vs 1-byte-at-a-time)
-    // ========================================================================
-    lea r12, [g_scr_a]
-    lea r13, [g_scr_b]
-    lea r14, [g_vt_a]
-    lea r15, [g_vt_b]
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let scr_a @ abi.s0, scr_b @ abi.s1, vt_a @ abi.s2, vt_b @ abi.s3
+        let cur @ abi.s4, lim @ abi.s5
 
-    mov rdi, r12
-    mov esi, 80
-    mov edx, 24
-    call scr.screen_init
-    test rax, rax
-    jnz .fail_1
+        // ====================================================================
+        // Test 1: Chunk-Boundary Torture Test (Bulk vs 1-byte-at-a-time)
+        // ====================================================================
+        addr.near @scr_a, g_scr_a
+        addr.near @scr_b, g_scr_b
+        addr.near @vt_a, g_vt_a
+        addr.near @vt_b, g_vt_b
 
-    mov rdi, r13
-    mov esi, 80
-    mov edx, 24
-    call scr.screen_init
-    test rax, rax
-    jnz .fail_1
+        a0 = scr_a
+        a1 = 80
+        a2 = 24
+        invoke scr.screen_init
+        if res ~= 0 then
+            tail_invoke .fail_1
+        end
 
-    mov rdi, r14
-    call vt.vt_init
-    mov rdi, r15
-    call vt.vt_init
+        a0 = scr_b
+        a1 = 80
+        a2 = 24
+        invoke scr.screen_init
+        if res ~= 0 then
+            tail_invoke .fail_1
+        end
 
-    // Feed entire golden fixture into screenA in a single vt_feed call
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [fixture_start]
-    mov rcx, fixture_end - fixture_start
-    call vt.vt_feed
+        a0 = vt_a
+        invoke vt.vt_init
+        a0 = vt_b
+        invoke vt.vt_init
 
-    // Feed golden fixture into screenB 1 byte at a time
-    lea rbx, [fixture_start]
-    lea rbp, [fixture_end]
-.t1_byte_lp:
-    cmp rbx, rbp
-    jae .t1_compare
-    mov rdi, r15
-    mov rsi, r13
-    mov rdx, rbx
-    mov ecx, 1
-    call vt.vt_feed
-    add rbx, 1
-    jmp .t1_byte_lp
+        // Feed entire golden fixture into screenA in a single vt_feed call
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, fixture_start
+        addr.near @a3, fixture_end
+        a3 -= a2
+        invoke vt.vt_feed
 
-.t1_compare:
-    // Compare cursor, wrap_pending, pen_fg, pen_bg, pen_attrs, modes
-    mov eax, dword [r12 + scr.Screen.cur_row]
-    cmp eax, dword [r13 + scr.Screen.cur_row]
-    jne .fail_1
-    mov eax, dword [r12 + scr.Screen.cur_col]
-    cmp eax, dword [r13 + scr.Screen.cur_col]
-    jne .fail_1
-    mov al, byte [r12 + scr.Screen.wrap_pending]
-    cmp al, byte [r13 + scr.Screen.wrap_pending]
-    jne .fail_1
-    mov eax, dword [r12 + scr.Screen.pen_fg]
-    cmp eax, dword [r13 + scr.Screen.pen_fg]
-    jne .fail_1
-    mov eax, dword [r12 + scr.Screen.pen_bg]
-    cmp eax, dword [r13 + scr.Screen.pen_bg]
-    jne .fail_1
-    mov ax, word [r12 + scr.Screen.pen_attrs]
-    cmp ax, word [r13 + scr.Screen.pen_attrs]
-    jne .fail_1
-    mov eax, dword [r12 + scr.Screen.modes]
-    cmp eax, dword [r13 + scr.Screen.modes]
-    jne .fail_1
+        // Feed golden fixture into screenB 1 byte at a time
+        addr.near @cur, fixture_start
+        addr.near @lim, fixture_end
+        while cur <u lim do
+            a0 = vt_b
+            a1 = scr_b
+            a2 = cur
+            a3 = 1
+            invoke vt.vt_feed
+            cur += 1
+        end
 
-    // Compare title_len and title == "rotom-shell" on both screens
-    cmp dword [r12 + scr.Screen.title_len], 11
-    jne .fail_1
-    cmp dword [r13 + scr.Screen.title_len], 11
-    jne .fail_1
-    xor ebx, ebx
-.t1_title_lp:
-    cmp ebx, 11
-    jae .t1_cells
-    lea rdx, [exp_title]
-    mov al, byte [rdx + rbx]
-    cmp byte [r12 + scr.Screen.title + rbx], al
-    jne .fail_1
-    cmp byte [r13 + scr.Screen.title + rbx], al
-    jne .fail_1
-    add ebx, 1
-    jmp .t1_title_lp
+        // Compare cursor, wrap_pending, pen_fg, pen_bg, pen_attrs, modes
+        t0:32 = mem32[scr_a + scr.Screen.cur_row]
+        t1:32 = mem32[scr_b + scr.Screen.cur_row]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_1
+        end
+        t0:32 = mem32[scr_a + scr.Screen.cur_col]
+        t1:32 = mem32[scr_b + scr.Screen.cur_col]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_1
+        end
+        t0:32 = mem8[scr_a + scr.Screen.wrap_pending]
+        t1:32 = mem8[scr_b + scr.Screen.wrap_pending]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_1
+        end
+        t0:32 = mem32[scr_a + scr.Screen.pen_fg]
+        t1:32 = mem32[scr_b + scr.Screen.pen_fg]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_1
+        end
+        t0:32 = mem32[scr_a + scr.Screen.pen_bg]
+        t1:32 = mem32[scr_b + scr.Screen.pen_bg]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_1
+        end
+        t0:32 = mem16[scr_a + scr.Screen.pen_attrs]
+        t1:32 = mem16[scr_b + scr.Screen.pen_attrs]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_1
+        end
+        t0:32 = mem32[scr_a + scr.Screen.modes]
+        t1:32 = mem32[scr_b + scr.Screen.modes]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_1
+        end
 
-.t1_cells:
-    // Compare EVERY visible cell (24 rows x 80 cols x 16 bytes) bit-for-bit
-    xor ebx, ebx                        // row = 0
-.t1_row_lp:
-    cmp ebx, 24
-    jae .t1_semantics
-    mov rdi, r12
-    mov esi, ebx
-    call scr.screen_row_ptr
-    mov r8, rax                         // rowA
-    mov rdi, r13
-    mov esi, ebx
-    call scr.screen_row_ptr
-    mov r9, rax                         // rowB
+        // Compare title_len and title == "rotom-shell" on both screens
+        t0:32 = mem32[scr_a + scr.Screen.title_len]
+        if t0:32 ~= 11 then
+            tail_invoke .fail_1
+        end
+        t0:32 = mem32[scr_b + scr.Screen.title_len]
+        if t0:32 ~= 11 then
+            tail_invoke .fail_1
+        end
+        cur:32 = 0
+        addr.near @a2, exp_title
+        a4 = scr_a
+        a4 += scr.Screen.title
+        a5 = scr_b
+        a5 += scr.Screen.title
+        while cur:32 <u 11 do
+            t0:32 = mem8[a2 + cur]
+            t1:32 = mem8[a4 + cur]
+            if t1:32 ~= t0:32 then
+                tail_invoke .fail_1
+            end
+            t1:32 = mem8[a5 + cur]
+            if t1:32 ~= t0:32 then
+                tail_invoke .fail_1
+            end
+            cur:32 += 1
+        end
 
-    xor ecx, ecx                        // qword idx (80 * 16 / 8 = 160 qwords)
-.t1_qword_lp:
-    cmp ecx, 160
-    jae .t1_next_row
-    mov rax, qword [r8 + rcx * 8]
-    cmp rax, qword [r9 + rcx * 8]
-    jne .fail_1
-    add ecx, 1
-    jmp .t1_qword_lp
-.t1_next_row:
-    add ebx, 1
-    jmp .t1_row_lp
+        // Compare EVERY visible cell (24 rows x 80 cols x 16 bytes) bit-for-bit
+        cur:32 = 0
+        while cur:32 <u 24 do
+            a0 = scr_a
+            a1:32 = cur:32
+            invoke scr.screen_row_ptr
+            lim = res                   // rowA
 
-.t1_semantics:
-    // Verify actual decoded cells in screenA:
-    // Row 0:
-    //   col 0: 'A' with fg=RGB(12,34,56)=0x000C2238, bg=RGB(90,100,110)=0x005A646E, attrs=BOLD|UNDERLINE
-    //   col 1: 'B' with bg=RGB(90,100,110)=0x005A646E, attrs=BOLD (4:0 cleared underline!)
-    //   col 2: 'C' with fg=INDEXED|196, bg=INDEXED|27, attrs=0
-    //   col 3: U+2500 ('─'), col 4: U+250C ('┌'), col 5: U+2510 ('┐')
-    //   col 6: U+4E2D ('中') width=2, col 7: continuation cp=0 width=0
-    mov rdi, r12
-    xor esi, esi
-    call scr.screen_row_ptr
-    mov r8, rax
+            a0 = scr_b
+            a1:32 = cur:32
+            invoke scr.screen_row_ptr
+            a4 = res                    // rowB
 
-    // col 0: 'A'
-    cmp dword [r8 + 0 * abi.Cell.SIZE + abi.Cell.cp], 'A'
-    jne .fail_2
-    cmp dword [r8 + 0 * abi.Cell.SIZE + abi.Cell.fg], 0x000C2238
-    jne .fail_2
-    cmp dword [r8 + 0 * abi.Cell.SIZE + abi.Cell.bg], 0x005A646E
-    jne .fail_2
-    movzx eax, word [r8 + 0 * abi.Cell.SIZE + abi.Cell.attrs]
-    cmp eax, abi.ATTR_BOLD | abi.ATTR_UNDERLINE
-    jne .fail_2
+            a5:32 = 0                   // qword idx (80 * 16 / 8 = 160 qwords)
+            while a5:32 <u 160 do
+                t0 = mem64[lim + a5 * 8]
+                t1 = mem64[a4 + a5 * 8]
+                if t0 ~= t1 then
+                    tail_invoke .fail_1
+                end
+                a5:32 += 1
+            end
+            cur:32 += 1
+        end
 
-    // col 1: 'B' (4:0 cleared underline, 48:2::90:100:110 kept RGB bg)
-    cmp dword [r8 + 1 * abi.Cell.SIZE + abi.Cell.cp], 'B'
-    jne .fail_2
-    cmp dword [r8 + 1 * abi.Cell.SIZE + abi.Cell.bg], 0x005A646E
-    jne .fail_2
-    movzx eax, word [r8 + 1 * abi.Cell.SIZE + abi.Cell.attrs]
-    cmp eax, abi.ATTR_BOLD
-    jne .fail_2
+        // Verify actual decoded cells in screenA:
+        // Row 0:
+        //   col 0: 'A' with fg=RGB(12,34,56)=0x000C2238, bg=RGB(90,100,110)=0x005A646E, attrs=BOLD|UNDERLINE
+        //   col 1: 'B' with bg=RGB(90,100,110)=0x005A646E, attrs=BOLD (4:0 cleared underline!)
+        //   col 2: 'C' with fg=INDEXED|196, bg=INDEXED|27, attrs=0
+        //   col 3: U+2500 ('─'), col 4: U+250C ('┌'), col 5: U+2510 ('┐')
+        //   col 6: U+4E2D ('中') width=2, col 7: continuation cp=0 width=0
+        a0 = scr_a
+        a1 = 0
+        invoke scr.screen_row_ptr
+        lim = res
 
-    // col 2: 'C' (256-color fg=196, bg=27)
-    cmp dword [r8 + 2 * abi.Cell.SIZE + abi.Cell.cp], 'C'
-    jne .fail_2
-    cmp dword [r8 + 2 * abi.Cell.SIZE + abi.Cell.fg], abi.COLOR_TAG_INDEXED | 196
-    jne .fail_2
-    cmp dword [r8 + 2 * abi.Cell.SIZE + abi.Cell.bg], abi.COLOR_TAG_INDEXED | 27
-    jne .fail_2
-    cmp word [r8 + 2 * abi.Cell.SIZE + abi.Cell.attrs], 0
-    jne .fail_2
+        // col 0: 'A'
+        t0:32 = mem32[lim + 0 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= 'A' then
+            tail_invoke .fail_2
+        end
+        movi @t1, 0x000C2238
+        t0:32 = mem32[lim + 0 * abi.Cell.SIZE + abi.Cell.fg]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_2
+        end
+        movi @t1, 0x005A646E
+        t0:32 = mem32[lim + 0 * abi.Cell.SIZE + abi.Cell.bg]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_2
+        end
+        t0:32 = mem16[lim + 0 * abi.Cell.SIZE + abi.Cell.attrs]
+        if t0:32 ~= abi.ATTR_BOLD | abi.ATTR_UNDERLINE then
+            tail_invoke .fail_2
+        end
 
-    // col 3..5: UTF-8 box drawing '─', '┌', '┐'
-    cmp dword [r8 + 3 * abi.Cell.SIZE + abi.Cell.cp], 0x2500
-    jne .fail_2
-    cmp dword [r8 + 4 * abi.Cell.SIZE + abi.Cell.cp], 0x250C
-    jne .fail_2
-    cmp dword [r8 + 5 * abi.Cell.SIZE + abi.Cell.cp], 0x2510
-    jne .fail_2
+        // col 1: 'B' (4:0 cleared underline, 48:2::90:100:110 kept RGB bg)
+        t0:32 = mem32[lim + 1 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= 'B' then
+            tail_invoke .fail_2
+        end
+        movi @t1, 0x005A646E
+        t0:32 = mem32[lim + 1 * abi.Cell.SIZE + abi.Cell.bg]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_2
+        end
+        t0:32 = mem16[lim + 1 * abi.Cell.SIZE + abi.Cell.attrs]
+        if t0:32 ~= abi.ATTR_BOLD then
+            tail_invoke .fail_2
+        end
 
-    // col 6..7: CJK '中' (width 2 + continuation width 0)
-    cmp dword [r8 + 6 * abi.Cell.SIZE + abi.Cell.cp], 0x4E2D
-    jne .fail_2
-    cmp byte [r8 + 6 * abi.Cell.SIZE + abi.Cell.width], 2
-    jne .fail_2
-    cmp dword [r8 + 7 * abi.Cell.SIZE + abi.Cell.cp], 0
-    jne .fail_2
-    cmp byte [r8 + 7 * abi.Cell.SIZE + abi.Cell.width], 0
-    jne .fail_2
+        // col 2: 'C' (256-color fg=196, bg=27)
+        t0:32 = mem32[lim + 2 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= 'C' then
+            tail_invoke .fail_2
+        end
+        movi @t1, abi.COLOR_TAG_INDEXED | 196
+        t0:32 = mem32[lim + 2 * abi.Cell.SIZE + abi.Cell.fg]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_2
+        end
+        movi @t1, abi.COLOR_TAG_INDEXED | 27
+        t0:32 = mem32[lim + 2 * abi.Cell.SIZE + abi.Cell.bg]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_2
+        end
+        t0:32 = mem16[lim + 2 * abi.Cell.SIZE + abi.Cell.attrs]
+        if t0:32 ~= 0 then
+            tail_invoke .fail_2
+        end
 
-    // Row 1: xenl wrap test — 80 'X's followed by \r\n should NOT skip row 2!
-    // Next char 'Y' lands at row 2, col 0.
-    mov rdi, r12
-    mov esi, 1
-    call scr.screen_row_ptr
-    cmp dword [rax + 0 * abi.Cell.SIZE + abi.Cell.cp], 'X'
-    jne .fail_2
-    cmp dword [rax + 79 * abi.Cell.SIZE + abi.Cell.cp], 'X'
-    jne .fail_2
+        // col 3..5: UTF-8 box drawing '─', '┌', '┐'
+        t1:32 = 0x2500
+        t0:32 = mem32[lim + 3 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_2
+        end
+        t1:32 = 0x250C
+        t0:32 = mem32[lim + 4 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_2
+        end
+        t1:32 = 0x2510
+        t0:32 = mem32[lim + 5 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_2
+        end
 
-    mov rdi, r12
-    mov esi, 2
-    call scr.screen_row_ptr
-    cmp dword [rax + 0 * abi.Cell.SIZE + abi.Cell.cp], 'Y'
-    jne .fail_2
+        // col 6..7: CJK '中' (width 2 + continuation width 0)
+        t1:32 = 0x4E2D
+        t0:32 = mem32[lim + 6 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_2
+        end
+        t0:32 = mem8[lim + 6 * abi.Cell.SIZE + abi.Cell.width]
+        if t0:32 ~= 2 then
+            tail_invoke .fail_2
+        end
+        t0:32 = mem32[lim + 7 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= 0 then
+            tail_invoke .fail_2
+        end
+        t0:32 = mem8[lim + 7 * abi.Cell.SIZE + abi.Cell.width]
+        if t0:32 ~= 0 then
+            tail_invoke .fail_2
+        end
 
-    // Verify we left alt screen cleanly and restored primary cursor & pen
-    test dword [r12 + scr.Screen.modes], scr.SCREEN_MODE_ALT
-    jnz .fail_2
+        // Row 1: xenl wrap test — 80 'X's followed by \r\n should NOT skip row 2!
+        // Next char 'Y' lands at row 2, col 0.
+        a0 = scr_a
+        a1 = 1
+        invoke scr.screen_row_ptr
+        t0:32 = mem32[res + 0 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= 'X' then
+            tail_invoke .fail_2
+        end
+        t0:32 = mem32[res + 79 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= 'X' then
+            tail_invoke .fail_2
+        end
 
-    // ========================================================================
-    // Test 3: CSI 6 n (CPR), CSI c (DA1), CSI 5 n (DSR OK)
-    // ========================================================================
-    mov rdi, r12
-    call scr.screen_reset
-    mov rdi, r14
-    call vt.vt_init
-    mov dword [r12 + scr.Screen.reply_len], 0
+        a0 = scr_a
+        a1 = 2
+        invoke scr.screen_row_ptr
+        t0:32 = mem32[res + 0 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= 'Y' then
+            tail_invoke .fail_2
+        end
 
-    // Move cursor to (12, 34) 1-based -> (11, 33) 0-based, then CSI 6 n
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_cpr]
-    mov rcx, seq_cpr_end - seq_cpr
-    call vt.vt_feed
+        // Verify we left alt screen cleanly and restored primary cursor & pen
+        t0:32 = mem32[scr_a + scr.Screen.modes]
+        t0:32 &= scr.SCREEN_MODE_ALT
+        if t0:32 ~= 0 then
+            tail_invoke .fail_2
+        end
 
-    cmp dword [r12 + scr.Screen.reply_len], 8
-    jne .fail_3
-    xor ebx, ebx
-.t3_cpr_lp:
-    cmp ebx, 8
-    jae .t3_da1
-    lea rdx, [exp_cpr]
-    mov al, byte [rdx + rbx]
-    cmp byte [r12 + scr.Screen.reply_buf + rbx], al
-    jne .fail_3
-    add ebx, 1
-    jmp .t3_cpr_lp
+        // ====================================================================
+        // Test 3: CSI 6 n (CPR), CSI c (DA1), CSI 5 n (DSR OK)
+        // ====================================================================
+        a0 = scr_a
+        invoke scr.screen_reset
+        a0 = vt_a
+        invoke vt.vt_init
+        t0:32 = 0
+        mem32[scr_a + scr.Screen.reply_len] = t0
 
-.t3_da1:
-    mov dword [r12 + scr.Screen.reply_len], 0
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_da1]
-    mov rcx, seq_da1_end - seq_da1
-    call vt.vt_feed
+        // Move cursor to (12, 34) 1-based -> (11, 33) 0-based, then CSI 6 n
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_cpr
+        addr.near @a3, seq_cpr_end
+        a3 -= a2
+        invoke vt.vt_feed
 
-    cmp dword [r12 + scr.Screen.reply_len], 9
-    jne .fail_3
-    xor ebx, ebx
-.t3_da1_lp:
-    cmp ebx, 9
-    jae .t3_dsr5
-    lea rdx, [exp_da1]
-    mov al, byte [rdx + rbx]
-    cmp byte [r12 + scr.Screen.reply_buf + rbx], al
-    jne .fail_3
-    add ebx, 1
-    jmp .t3_da1_lp
+        t0:32 = mem32[scr_a + scr.Screen.reply_len]
+        if t0:32 ~= 8 then
+            tail_invoke .fail_3
+        end
+        cur:32 = 0
+        addr.near @a2, exp_cpr
+        a4 = scr_a
+        a4 += scr.Screen.reply_buf
+        while cur:32 <u 8 do
+            t0:32 = mem8[a2 + cur]
+            t1:32 = mem8[a4 + cur]
+            if t1:32 ~= t0:32 then
+                tail_invoke .fail_3
+            end
+            cur:32 += 1
+        end
 
-.t3_dsr5:
-    mov dword [r12 + scr.Screen.reply_len], 0
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_dsr5]
-    mov rcx, seq_dsr5_end - seq_dsr5
-    call vt.vt_feed
+        // DA1
+        t0:32 = 0
+        mem32[scr_a + scr.Screen.reply_len] = t0
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_da1
+        addr.near @a3, seq_da1_end
+        a3 -= a2
+        invoke vt.vt_feed
 
-    cmp dword [r12 + scr.Screen.reply_len], 4
-    jne .fail_3
-    xor ebx, ebx
-.t3_dsr5_lp:
-    cmp ebx, 4
-    jae .t4_decscusr
-    lea rdx, [exp_dsr5]
-    mov al, byte [rdx + rbx]
-    cmp byte [r12 + scr.Screen.reply_buf + rbx], al
-    jne .fail_3
-    add ebx, 1
-    jmp .t3_dsr5_lp
+        t0:32 = mem32[scr_a + scr.Screen.reply_len]
+        if t0:32 ~= 9 then
+            tail_invoke .fail_3
+        end
+        cur:32 = 0
+        addr.near @a2, exp_da1
+        a4 = scr_a
+        a4 += scr.Screen.reply_buf
+        while cur:32 <u 9 do
+            t0:32 = mem8[a2 + cur]
+            t1:32 = mem8[a4 + cur]
+            if t1:32 ~= t0:32 then
+                tail_invoke .fail_3
+            end
+            cur:32 += 1
+        end
 
-    // ========================================================================
-    // Test 4: DECSCUSR (\x1b[6 q -> BEAM, \x1b[4 q -> UNDERLINE, \x1b[2 q -> BLOCK)
-    // ========================================================================
-.t4_decscusr:
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_beam]
-    mov rcx, seq_beam_end - seq_beam
-    call vt.vt_feed
-    cmp byte [r12 + scr.Screen.cursor_style], abi.CURSOR_BEAM
-    jne .fail_4
+        // DSR 5
+        t0:32 = 0
+        mem32[scr_a + scr.Screen.reply_len] = t0
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_dsr5
+        addr.near @a3, seq_dsr5_end
+        a3 -= a2
+        invoke vt.vt_feed
 
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_underline]
-    mov rcx, seq_underline_end - seq_underline
-    call vt.vt_feed
-    cmp byte [r12 + scr.Screen.cursor_style], abi.CURSOR_UNDERLINE
-    jne .fail_4
+        t0:32 = mem32[scr_a + scr.Screen.reply_len]
+        if t0:32 ~= 4 then
+            tail_invoke .fail_3
+        end
+        cur:32 = 0
+        addr.near @a2, exp_dsr5
+        a4 = scr_a
+        a4 += scr.Screen.reply_buf
+        while cur:32 <u 4 do
+            t0:32 = mem8[a2 + cur]
+            t1:32 = mem8[a4 + cur]
+            if t1:32 ~= t0:32 then
+                tail_invoke .fail_3
+            end
+            cur:32 += 1
+        end
 
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_block]
-    mov rcx, seq_block_end - seq_block
-    call vt.vt_feed
-    cmp byte [r12 + scr.Screen.cursor_style], abi.CURSOR_BLOCK
-    jne .fail_4
+        // ====================================================================
+        // Test 4: DECSCUSR (\x1b[6 q -> BEAM, \x1b[4 q -> UNDERLINE, \x1b[2 q -> BLOCK)
+        // ====================================================================
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_beam
+        addr.near @a3, seq_beam_end
+        a3 -= a2
+        invoke vt.vt_feed
+        t0:32 = mem8[scr_a + scr.Screen.cursor_style]
+        if t0:32 ~= abi.CURSOR_BEAM then
+            tail_invoke .fail_4
+        end
 
-    // ========================================================================
-    // Test 5: DEC Special Graphics Charset (\x1b(0qjk\x1b(Bq)
-    // ========================================================================
-    mov rdi, r12
-    call scr.screen_reset
-    mov rdi, r14
-    call vt.vt_init
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_underline
+        addr.near @a3, seq_underline_end
+        a3 -= a2
+        invoke vt.vt_feed
+        t0:32 = mem8[scr_a + scr.Screen.cursor_style]
+        if t0:32 ~= abi.CURSOR_UNDERLINE then
+            tail_invoke .fail_4
+        end
 
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_dec_gfx]
-    mov rcx, seq_dec_gfx_end - seq_dec_gfx
-    call vt.vt_feed
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_block
+        addr.near @a3, seq_block_end
+        a3 -= a2
+        invoke vt.vt_feed
+        t0:32 = mem8[scr_a + scr.Screen.cursor_style]
+        if t0:32 ~= abi.CURSOR_BLOCK then
+            tail_invoke .fail_4
+        end
 
-    mov rdi, r12
-    xor esi, esi
-    call scr.screen_row_ptr
-    cmp dword [rax + 0 * abi.Cell.SIZE + abi.Cell.cp], 0x2500   // 'q' -> '─'
-    jne .fail_5
-    cmp dword [rax + 1 * abi.Cell.SIZE + abi.Cell.cp], 0x2518   // 'j' -> '┘'
-    jne .fail_5
-    cmp dword [rax + 2 * abi.Cell.SIZE + abi.Cell.cp], 0x2510   // 'k' -> '┐'
-    jne .fail_5
-    cmp dword [rax + 3 * abi.Cell.SIZE + abi.Cell.cp], 'q'      // back to ASCII
-    jne .fail_5
+        // ====================================================================
+        // Test 5: DEC Special Graphics Charset (\x1b(0qjk\x1b(Bq)
+        // ====================================================================
+        a0 = scr_a
+        invoke scr.screen_reset
+        a0 = vt_a
+        invoke vt.vt_init
 
-    // ========================================================================
-    // Test 6: DECSTBM CUU/CUD margin clamping, OSC ST, CAN abort, DECSET/DECRST
-    // ========================================================================
-    mov rdi, r12
-    call scr.screen_reset
-    mov rdi, r14
-    call vt.vt_init
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_dec_gfx
+        addr.near @a3, seq_dec_gfx_end
+        a3 -= a2
+        invoke vt.vt_feed
 
-    // Set margins rows 5..10 (0-based 4..9), place cursor at row 6 (0-based 5),
-    // CUU 20 must stop at row 4, CUD 20 must stop at row 9.
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_margins_cuu]
-    mov rcx, seq_margins_cuu_end - seq_margins_cuu
-    call vt.vt_feed
-    cmp dword [r12 + scr.Screen.cur_row], 4
-    jne .fail_6
+        a0 = scr_a
+        a1 = 0
+        invoke scr.screen_row_ptr
+        lim = res
+        t1:32 = 0x2500
+        t0:32 = mem32[lim + 0 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_5
+        end
+        t1:32 = 0x2518
+        t0:32 = mem32[lim + 1 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_5
+        end
+        t1:32 = 0x2510
+        t0:32 = mem32[lim + 2 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_5
+        end
+        t0:32 = mem32[lim + 3 * abi.Cell.SIZE + abi.Cell.cp]
+        if t0:32 ~= 'q' then
+            tail_invoke .fail_5
+        end
 
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_margins_cud]
-    mov rcx, seq_margins_cud_end - seq_margins_cud
-    call vt.vt_feed
-    cmp dword [r12 + scr.Screen.cur_row], 9
-    jne .fail_6
+        // ====================================================================
+        // Test 6: DECSTBM CUU/CUD margin clamping, OSC ST, CAN abort, DECSET/DECRST
+        // ====================================================================
+        a0 = scr_a
+        invoke scr.screen_reset
+        a0 = vt_a
+        invoke vt.vt_init
 
-    // OSC 0 terminated by ST (ESC \) + DECSET ?1h ?2004h ?25l + CAN abort
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [seq_osc_st_modes]
-    mov rcx, seq_osc_st_modes_end - seq_osc_st_modes
-    call vt.vt_feed
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_margins_cuu
+        addr.near @a3, seq_margins_cuu_end
+        a3 -= a2
+        invoke vt.vt_feed
+        t0:32 = mem32[scr_a + scr.Screen.cur_row]
+        if t0:32 ~= 4 then
+            tail_invoke .fail_6
+        end
 
-    cmp dword [r12 + scr.Screen.title_len], 2
-    jne .fail_6
-    cmp byte [r12 + scr.Screen.title], 'O'
-    jne .fail_6
-    cmp byte [r12 + scr.Screen.title + 1], 'K'
-    jne .fail_6
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_margins_cud
+        addr.near @a3, seq_margins_cud_end
+        a3 -= a2
+        invoke vt.vt_feed
+        t0:32 = mem32[scr_a + scr.Screen.cur_row]
+        if t0:32 ~= 9 then
+            tail_invoke .fail_6
+        end
 
-    mov eax, dword [r12 + scr.Screen.modes]
-    test eax, scr.SCREEN_MODE_DECCKM
-    jz .fail_6
-    test eax, scr.SCREEN_MODE_BRACKETED_PASTE
-    jz .fail_6
-    test eax, scr.SCREEN_MODE_CURSOR_VISIBLE
-    jnz .fail_6
+        // OSC 0 terminated by ST (ESC \) + DECSET ?1h ?2004h ?25l + CAN abort
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, seq_osc_st_modes
+        addr.near @a3, seq_osc_st_modes_end
+        a3 -= a2
+        invoke vt.vt_feed
 
-    // =========================================================================
-    // Test 7: Short 5-field colon truecolor followed by ;1 bold attribute
-    //   \x1b[0;48:2:200:100:50;1mZ  -> bg=(200,100,50) AND ATTR_BOLD set!
-    //   \x1b[0;48:2::200:100:50;1mW -> bg=(200,100,50) AND ATTR_BOLD set!
-    // =========================================================================
-    mov rdi, r12
-    call scr.screen_reset
-    mov rdi, r14
-    call vt.vt_init
+        t0:32 = mem32[scr_a + scr.Screen.title_len]
+        if t0:32 ~= 2 then
+            tail_invoke .fail_6
+        end
+        t0:32 = mem8[scr_a + scr.Screen.title]
+        if t0:32 ~= 'O' then
+            tail_invoke .fail_6
+        end
+        t0:32 = mem8[scr_a + scr.Screen.title + 1]
+        if t0:32 ~= 'K' then
+            tail_invoke .fail_6
+        end
 
-    mov rdi, r14
-    mov rsi, r12
-    lea rdx, [t7_seq]
-    mov rcx, t7_seq_end - t7_seq
-    call vt.vt_feed
+        t1:32 = mem32[scr_a + scr.Screen.modes]
+        t0:32 = t1:32
+        t0:32 &= scr.SCREEN_MODE_DECCKM
+        if t0:32 == 0 then
+            tail_invoke .fail_6
+        end
+        t0:32 = t1:32
+        t0:32 &= scr.SCREEN_MODE_BRACKETED_PASTE
+        if t0:32 == 0 then
+            tail_invoke .fail_6
+        end
+        t0:32 = t1:32
+        t0:32 &= scr.SCREEN_MODE_CURSOR_VISIBLE
+        if t0:32 ~= 0 then
+            tail_invoke .fail_6
+        end
 
-    mov rdi, r12
-    xor esi, esi
-    call scr.screen_row_ptr
-    cmp dword [rax + abi.Cell.cp], 'Z'
-    jne .fail_6
-    cmp dword [rax + abi.Cell.bg], 0x00C86432       // RGB(200,100,50)
-    jne .fail_6
-    test word [rax + abi.Cell.attrs], abi.ATTR_BOLD
-    jz .fail_6
+        // ====================================================================
+        // Test 7: Short 5-field colon truecolor followed by ;1 bold attribute
+        //   \x1b[0;48:2:200:100:50;1mZ  -> bg=(200,100,50) AND ATTR_BOLD set!
+        //   \x1b[0;48:2::200:100:50;1mW -> bg=(200,100,50) AND ATTR_BOLD set!
+        // ====================================================================
+        a0 = scr_a
+        invoke scr.screen_reset
+        a0 = vt_a
+        invoke vt.vt_init
 
-    cmp dword [rax + 16 + abi.Cell.cp], 'W'
-    jne .fail_6
-    cmp dword [rax + 16 + abi.Cell.bg], 0x00C86432  // RGB(200,100,50)
-    jne .fail_6
-    test word [rax + 16 + abi.Cell.attrs], abi.ATTR_BOLD
-    jz .fail_6
+        a0 = vt_a
+        a1 = scr_a
+        addr.near @a2, t7_seq
+        addr.near @a3, t7_seq_end
+        a3 -= a2
+        invoke vt.vt_feed
 
-    // Clean up screens
-    mov rdi, r12
-    call scr.screen_destroy
-    mov rdi, r13
-    call scr.screen_destroy
+        a0 = scr_a
+        a1 = 0
+        invoke scr.screen_row_ptr
+        lim = res
 
-    // PASS
-    mov edi, abi.STDOUT
-    lea rsi, [msg_pass]
-    mov rdx, msg_pass_end - msg_pass
-    call linux.sys_write_all
-    xor edi, edi
-    call linux.sys_exit_group
+        t0:32 = mem32[lim + abi.Cell.cp]
+        if t0:32 ~= 'Z' then
+            tail_invoke .fail_6
+        end
+        movi @t1, 0x00C86432
+        t0:32 = mem32[lim + abi.Cell.bg]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_6
+        end
+        t0:32 = mem16[lim + abi.Cell.attrs]
+        t0:32 &= abi.ATTR_BOLD
+        if t0:32 == 0 then
+            tail_invoke .fail_6
+        end
 
-.fail_1:
-    mov edi, 1
-    jmp .fail_out
-.fail_2:
-    mov edi, 2
-    jmp .fail_out
-.fail_3:
-    mov edi, 3
-    jmp .fail_out
-.fail_4:
-    mov edi, 4
-    jmp .fail_out
-.fail_5:
-    mov edi, 5
-    jmp .fail_out
-.fail_6:
-    mov edi, 6
-.fail_out:
-    mov rbx, rdi
-    mov edi, abi.STDERR
-    lea rsi, [msg_fail]
-    mov rdx, msg_fail_end - msg_fail
-    call linux.sys_write_all
-    mov rdi, rbx
-    call linux.sys_exit_group
+        t0:32 = mem32[lim + 16 + abi.Cell.cp]
+        if t0:32 ~= 'W' then
+            tail_invoke .fail_6
+        end
+        movi @t1, 0x00C86432
+        t0:32 = mem32[lim + 16 + abi.Cell.bg]
+        if t0:32 ~= t1:32 then
+            tail_invoke .fail_6
+        end
+        t0:32 = mem16[lim + 16 + abi.Cell.attrs]
+        t0:32 &= abi.ATTR_BOLD
+        if t0:32 == 0 then
+            tail_invoke .fail_6
+        end
+
+        // Clean up screens
+        a0 = scr_a
+        invoke scr.screen_destroy
+        a0 = scr_b
+        invoke scr.screen_destroy
+
+        // PASS
+        a0 = abi.STDOUT
+        addr.near @a1, msg_pass
+        addr.near @a2, msg_pass_end
+        a2 -= a1
+        invoke linux.sys_write_all
+        a0 = 0
+        invoke linux.sys_exit_group
+
+    .fail_1:
+        cur = 1
+        tail_invoke .fail_out
+    .fail_2:
+        cur = 2
+        tail_invoke .fail_out
+    .fail_3:
+        cur = 3
+        tail_invoke .fail_out
+    .fail_4:
+        cur = 4
+        tail_invoke .fail_out
+    .fail_5:
+        cur = 5
+        tail_invoke .fail_out
+    .fail_6:
+        cur = 6
+    .fail_out:
+        a0 = abi.STDERR
+        addr.near @a1, msg_fail
+        addr.near @a2, msg_fail_end
+        a2 -= a1
+        invoke linux.sys_write_all
+        a0 = cur
+        invoke linux.sys_exit_group
+    end
 
 emit linux.text
 emit unicode.text
