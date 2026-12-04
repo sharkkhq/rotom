@@ -1,7 +1,8 @@
-KYOGRE ?= /home/sky/Projects/kyogre/kyogre
-TARGET ?= sysv_x64
+KYOGRE ?= $(if $(wildcard /home/sky/Projects/kyogre/kyogre),/home/sky/Projects/kyogre/kyogre,/home/sky/projects/asm/kyogre)
+HOST_ARCH := $(shell uname -m)
+TARGET ?= $(if $(filter aarch64 arm64,$(HOST_ARCH)),aapcs64,sysv_x64)
 
-.PHONY: all check test test-smoke clean
+.PHONY: all check check-both test test-smoke clean
 
 all: rotom
 
@@ -15,6 +16,9 @@ check: $(wildcard src/*.asm)
 		echo "Checking $$f..."; \
 		$(KYOGRE) check --target $(TARGET) --contracts -I src "$$f" || exit 1; \
 	done
+
+check-both: $(wildcard src/*.asm)
+	$(KYOGRE) check --target sysv_x64,aapcs64 --contracts -I src src/main.asm
 
 tests/bin:
 	mkdir -p tests/bin

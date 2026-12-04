@@ -1,9 +1,12 @@
-// src/app.asm — Layer 4: Rotom Terminal Emulator Event Loop, Multiplexer & Lifecycle
-// Dependencies: abi, linux, keys, layout, pty, screen, vt, display, paint
+// src/app.asm — Layer 4: Rotom Terminal Emulator Event Loop, Multiplexer & Lifecycle (Dual-Arch Portable)
+// Dependencies: abi, linux, keys, layout, pty, screen, vt, display, paint, sysfont
+// Targets: aapcs64 (AArch64 Linux) & sysv_x64 (x86-64 Linux).
 // Zero globals: AppState is allocated via sys_mmap_anon on entry and munmap'd on exit.
-// All routines use SysV AMD64 ABI and have machine-checkable contracts.
+// All 19 routines have machine-checkable portable contracts.
 
-bits 64
+if_arch x86
+    bits 64
+end
 
 import "abi.asm" as abi
 import "linux.asm" as linux
@@ -101,157 +104,157 @@ struct AppState
 end
 
 // ============================================================================
-// Machine-Checkable Contracts
+// Machine-Checkable Contracts (19 routines, Dual-Arch Portable)
 // ============================================================================
 
 contract _app_pane_slot
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract _app_content_rect
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, flags
+    clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract app_pane_dims
-    inputs    rdi, rsi
-    outputs   rax, rdx
-    clobbers  rcx, rsi, r8, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg3, abi.arg4, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract _app_ensure_surface
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 64
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 96
     stack_net 0
 end
 
 contract _app_sync_window_title
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 512
     stack_net 0
 end
 
 contract app_sync_active_tab_sizes
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 1408
     stack_net 0
 end
 
 contract app_spawn_pane
-    inputs    rdi, rsi, rdx, rcx, r8
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 2560
     stack_net 0
 end
 
 contract app_close_pane
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 1536
     stack_net 0
 end
 
 contract app_close_tab
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 1728
     stack_net 0
 end
 
 contract _app_active_pane_cwd
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 192
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 256
     stack_net 0
 end
 
 contract _app_set_repeat_timer
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 96
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 128
     stack_net 0
 end
 
 contract _app_stop_repeat
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 128
     stack_net 0
 end
 
 contract _app_send_key_to_active_pane
-    inputs    rdi, rsi, rdx, rcx
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 192
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 256
     stack_net 0
 end
 
 contract _app_handle_action
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 3328
     stack_net 0
 end
 
 contract _app_handle_event
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 3520
     stack_net 0
 end
 
 contract _app_drain_pane
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 1152
     stack_net 0
 end
 
 contract _app_reap_children
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 1856
     stack_net 0
 end
 
 contract _app_paint_and_present
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 2432
     stack_net 0
 end
 
 contract app_run
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 20480
     stack_net 0
 end
@@ -262,2178 +265,2713 @@ end
 
 region text, align=16
 
-// _app_pane_slot(rdi=AppState*, esi=pane_id_i32) -> rax=PaneSlot* (or 0)
+// _app_pane_slot(arg0=AppState*, arg1=pane_id_i32) -> ret0=PaneSlot* (or 0)
 _app_pane_slot:
-    cmp esi, abi.MAX_PANES
-    jae .null
-    mov ecx, esi
-    imul rcx, rcx, PaneSlot.SIZE
-    lea rax, [rdi + AppState.panes + rcx]
-    cmp dword [rax + PaneSlot.used], 0
-    je .null
-    ret
-.null:
-    xor eax, eax
-    ret
+    do
+        let st @ abi.arg0, pid @ abi.arg1
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        if pid:32 >=u abi.MAX_PANES then
+            res = 0
+            ret
+        end
+        t0:32 = pid:32
+        movi @t1, PaneSlot.SIZE
+        t0 *= t1
+        movi @t1, AppState.panes
+        t1 += st
+        t1 += t0
+        t0:32 = mem32[t1 + PaneSlot.used]
+        if t0:32 == 0 then
+            res = 0
+            ret
+        end
+        res = t1
+        ret
+    end
 
-// _app_content_rect(rdi=AppState*, rsi=abi.Rect* out)
+// _app_content_rect(arg0=AppState*, arg1=abi.Rect* out)
 _app_content_rect:
-    mov dword [rsi + abi.Rect.x], 0
-    mov dword [rsi + abi.Rect.y], abi.TABBAR_H
-    mov eax, [rdi + AppState.surf + abi.Surface.width]
-    mov [rsi + abi.Rect.w], eax
-    mov eax, [rdi + AppState.surf + abi.Surface.height]
-    sub eax, abi.TABBAR_H
-    jns .h_ok
-    xor eax, eax
-.h_ok:
-    mov [rsi + abi.Rect.h], eax
-    ret
+    do
+        let st @ abi.arg0, out @ abi.arg1
+        let t0 @ abi.t0, t1 @ abi.t1
+        t0 = 0
+        mem32[out + abi.Rect.x] = t0
+        t0 = abi.TABBAR_H
+        mem32[out + abi.Rect.y] = t0
+        movi @t1, AppState.surf
+        t1 += st
+        t0:32 = mem32[t1 + abi.Surface.width]
+        mem32[out + abi.Rect.w] = t0
+        t0:32 = mem32[t1 + abi.Surface.height]
+        t0:32 -= abi.TABBAR_H
+        if t0:32 <s 0 then
+            t0 = 0
+        end
+        mem32[out + abi.Rect.h] = t0
+        ret
+    end
 
-// app_pane_dims(rdi=abi.Rect*, esi=scale_u32) -> eax=cols, edx=rows
+// app_pane_dims(arg0=abi.Rect*, arg1=scale_u32) -> ret0=cols, ret1=rows
 app_pane_dims:
-    // Clamp scale to 1..2
-    cmp esi, 1
-    jae .sc_lo
-    mov esi, 1
-.sc_lo:
-    cmp esi, 2
-    jbe .sc_hi
-    mov esi, 2
-.sc_hi:
-    // cols = clamp((rect.w - 2*PANE_PAD_X) / (CELL_W * scale), 1, MAX_COLS)
-    mov eax, [rdi + abi.Rect.w]
-    sub eax, abi.PANE_PAD_X * 2
-    jle .cols_one
-    mov ecx, abi.CELL_W
-    imul ecx, esi
-    xor edx, edx
-    div ecx
-    cmp eax, 1
-    jae .cols_hi
-.cols_one:
-    mov eax, 1
-.cols_hi:
-    cmp eax, abi.MAX_COLS
-    jbe .cols_done
-    mov eax, abi.MAX_COLS
-.cols_done:
-    mov r8d, eax                    // save cols
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let num @ abi.ret0, rem @ abi.ret1
+        let denom @ abi.arg3, cols_saved @ abi.arg4
+        let sc @ abi.t0, rect @ abi.t1
 
-    // rows = clamp((rect.h - 2*PANE_PAD_Y) / (CELL_H * scale), 1, MAX_ROWS)
-    mov eax, [rdi + abi.Rect.h]
-    sub eax, abi.PANE_PAD_Y * 2
-    jle .rows_one
-    mov ecx, abi.CELL_H
-    imul ecx, esi
-    xor edx, edx
-    div ecx
-    cmp eax, 1
-    jae .rows_hi
-.rows_one:
-    mov eax, 1
-.rows_hi:
-    cmp eax, abi.MAX_ROWS
-    jbe .rows_done
-    mov eax, abi.MAX_ROWS
-.rows_done:
-    mov edx, eax                    // rows
-    mov eax, r8d                    // cols
-    ret
+        rect = a0
+        sc:32 = a1:32
+        if sc:32 <u 1 then
+            sc = 1
+        end
+        if sc:32 >u 2 then
+            sc = 2
+        end
 
-// _app_ensure_surface(rdi=AppState*, esi=width_u32, edx=height_u32) -> rax=0 or -errno
+        // cols = clamp((rect.w - 2*PANE_PAD_X) / (CELL_W * scale), 1, MAX_COLS)
+        num:32 = mem32[rect + abi.Rect.w]
+        num:32 -= abi.PANE_PAD_X * 2
+        if num:32 <=s 0 then
+            num = 1
+        else
+            denom = abi.CELL_W
+            denom:32 *= sc:32
+            if_arch x86
+                xor edx, edx
+                div @denom:32
+            elseif_arch aarch64
+                udiv @num:32, @num:32, @denom:32
+            end
+            if num:32 <u 1 then
+                num = 1
+            end
+        end
+        if num:32 >u abi.MAX_COLS then
+            num = abi.MAX_COLS
+        end
+        cols_saved:32 = num:32
+
+        // rows = clamp((rect.h - 2*PANE_PAD_Y) / (CELL_H * scale), 1, MAX_ROWS)
+        num:32 = mem32[rect + abi.Rect.h]
+        num:32 -= abi.PANE_PAD_Y * 2
+        if num:32 <=s 0 then
+            num = 1
+        else
+            denom = abi.CELL_H
+            denom:32 *= sc:32
+            if_arch x86
+                xor edx, edx
+                div @denom:32
+            elseif_arch aarch64
+                udiv @num:32, @num:32, @denom:32
+            end
+            if num:32 <u 1 then
+                num = 1
+            end
+        end
+        if num:32 >u abi.MAX_ROWS then
+            num = abi.MAX_ROWS
+        end
+
+        rem:32 = num:32
+        num:32 = cols_saved:32
+        ret
+    end
+
+// _app_ensure_surface(arg0=AppState*, arg1=width_u32, arg2=height_u32) -> ret0=0 or -errno
 _app_ensure_surface:
-    frame save rbx, r12, r13, r14, align 16
-        mov rbx, rdi
-        mov r12d, esi
-        mov r13d, edx
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, w @ abi.s1, h @ abi.s2, needed @ abi.s3
 
-        // Clamp dimensions to [1, 16384]
-        cmp r12d, 1
-        jae .w_lo
-        mov r12d, 1
-    .w_lo:
-        cmp r12d, 16384
-        jbe .w_hi
-        mov r12d, 16384
-    .w_hi:
-        cmp r13d, 1
-        jae .h_lo
-        mov r13d, 1
-    .h_lo:
-        cmp r13d, 16384
-        jbe .h_hi
-        mov r13d, 16384
-    .h_hi:
-        // needed = width * height * 4
-        mov eax, r12d
-        imul rax, r13
-        shl rax, 2
-        mov r14, rax
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            st = a0
+            w:32 = a1:32
+            h:32 = a2:32
 
-        cmp qword [rbx + AppState.surf + abi.Surface.pixels], 0
-        je .realloc
-        cmp r14, [rbx + AppState.surf_cap]
-        jbe .set_dims
+            // Clamp dimensions to [1, 16384]
+            if w:32 <u 1 then
+                w = 1
+            end
+            t0 = 16384
+            if w:32 >u t0:32 then
+                w = 16384
+            end
+            if h:32 <u 1 then
+                h = 1
+            end
+            if h:32 >u t0:32 then
+                h = 16384
+            end
 
-    .realloc:
-        mov rdi, [rbx + AppState.surf + abi.Surface.pixels]
-        test rdi, rdi
-        jz .do_mmap
-        mov rsi, [rbx + AppState.surf_cap]
-        call linux.sys_munmap
-        mov qword [rbx + AppState.surf + abi.Surface.pixels], 0
-        mov qword [rbx + AppState.surf_cap], 0
+            // needed = width * height * 4
+            needed = w
+            needed *= h
+            needed <<= 2
 
-    .do_mmap:
-        mov rdi, r14
-        call linux.sys_mmap_anon
-        test rax, rax
-        js .done
-        mov [rbx + AppState.surf + abi.Surface.pixels], rax
-        mov [rbx + AppState.surf_cap], r14
+            movi @t0, AppState.surf
+            t0 += st
+            t1 = mem64[t0 + abi.Surface.pixels]
+            if t1 ~= 0 then
+                a0 = mem64[t0 + (AppState.surf_cap - AppState.surf)]
+                if needed <=u a0 then
+                    goto .set_dims
+                end
+                // Munmap old surface
+                a0 = t1
+                a1 = mem64[t0 + (AppState.surf_cap - AppState.surf)]
+                invoke linux.sys_munmap
+                movi @t0, AppState.surf
+                t0 += st
+                t1 = 0
+                mem64[t0 + abi.Surface.pixels] = t1
+                mem64[t0 + (AppState.surf_cap - AppState.surf)] = t1
+            end
 
-    .set_dims:
-        mov [rbx + AppState.surf + abi.Surface.width], r12d
-        mov [rbx + AppState.surf + abi.Surface.height], r13d
-        mov eax, r12d
-        shl eax, 2
-        mov [rbx + AppState.surf + abi.Surface.stride_bytes], eax
-        mov dword [rbx + AppState.surf + abi.Surface.reserved], 0
-        xor eax, eax
-    .done:
+            a0 = needed
+            invoke linux.sys_mmap_anon
+            if res <s 0 then
+                goto .done
+            end
+            movi @t0, AppState.surf
+            t0 += st
+            mem64[t0 + abi.Surface.pixels] = res
+            mem64[t0 + (AppState.surf_cap - AppState.surf)] = needed
+
+        .set_dims:
+            movi @t0, AppState.surf
+            t0 += st
+            mem32[t0 + abi.Surface.width] = w
+            mem32[t0 + abi.Surface.height] = h
+            t1:32 = w:32
+            t1:32 <<= 2
+            mem32[t0 + abi.Surface.stride_bytes] = t1
+            t1 = 0
+            mem32[t0 + abi.Surface.reserved] = t1
+            res = 0
+        .done:
+        end
+        ret
     end
-    ret
 
-// _app_sync_window_title(rdi=AppState*)
+// _app_sync_window_title(arg0=AppState*)
 _app_sync_window_title:
-    frame save rbx, align 16
-        mov rbx, rdi
-        lea rdi, [rbx + AppState.layout]
-        mov esi, [rbx + AppState.layout + lay.LayoutState.active_tab]
-        call lay.layout_tab_title
-        test rax, rax
-        jz .done
-        lea rdi, [rbx + AppState.disp]
-        mov rsi, rax
-        call disp.disp_set_title
-    .done:
-    end
-    ret
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let res @ abi.ret0, st @ abi.s0
 
-// app_sync_active_tab_sizes(rdi=AppState*)
+        frame save abi.lr, abi.s0, align 16
+            st = a0
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = mem32[a0 + lay.LayoutState.active_tab]
+            invoke lay.layout_tab_title
+            if res ~= 0 then
+                a1 = res
+                a0 = st
+                invoke disp.disp_set_title
+            end
+        end
+        ret
+    end
+
+// app_sync_active_tab_sizes(arg0=AppState*)
 app_sync_active_tab_sizes:
-    frame save rbx, r12, r13, r14, r15, locals(crect: abi.Rect, placements: abi.PanePlacement[abi.MAX_LEAVES_TAB]), align 16
-        mov rbx, rdi
-        lea rsi, [rsp + frame.crect]
-        call _app_content_rect
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let res @ abi.ret0, res1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, count @ abi.s1, idx @ abi.s2, dims @ abi.s3, pane @ abi.s4
 
-        lea rdi, [rbx + AppState.layout]
-        lea rsi, [rsp + frame.crect]
-        lea rdx, [rsp + frame.placements]
-        mov ecx, abi.MAX_LEAVES_TAB
-        call lay.layout_compute_panes
-        mov r12d, eax                   // count
-        xor r13d, r13d                  // i = 0
-    .lp:
-        cmp r13d, r12d
-        jae .done
-        mov eax, r13d
-        imul rax, rax, abi.PanePlacement.SIZE
-        lea r14, [rsp + frame.placements + rax]
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(crect: abi.Rect, placements: abi.PanePlacement[abi.MAX_LEAVES_TAB]), align 16
+            st = a0
+            addr_stack @a1, frame.crect
+            invoke _app_content_rect
 
-        mov rdi, rbx
-        mov esi, [r14 + abi.PanePlacement.pane_id]
-        call _app_pane_slot
-        test rax, rax
-        jz .next
-        mov r15, rax                    // PaneSlot*
+            movi @a0, AppState.layout
+            a0 += st
+            addr_stack @a1, frame.crect
+            addr_stack @a2, frame.placements
+            a3 = abi.MAX_LEAVES_TAB
+            invoke lay.layout_compute_panes
+            count:32 = res:32
+            idx = 0
 
-        lea rdi, [r14 + abi.PanePlacement.rect]
-        mov esi, [rbx + AppState.scale]
-        call app_pane_dims              // eax = cols, edx = rows
-        mov r14d, eax                   // cols
-        mov r8d, edx                    // rows (save across call via stack or r14/etc -> wait, let's pack in r14)
-        shl r8, 32
-        or r14, r8                      // r14 low=cols, high=rows
+            while idx:32 <u count:32 do
+                t0 = idx
+                t1 = abi.PanePlacement.SIZE
+                t0 *= t1
+                addr_stack @dims, frame.placements
+                dims += t0
 
-        lea rdi, [r15 + PaneSlot.scr]
-        mov esi, r14d
-        mov rdx, r14
-        shr rdx, 32
-        call scr.screen_resize
+                a0 = st
+                a1:32 = mem32[dims + abi.PanePlacement.pane_id]
+                invoke _app_pane_slot
+                if res ~= 0 then
+                    pane = res
+                    a0 = dims
+                    a0 += abi.PanePlacement.rect
+                    movi @t0, AppState.scale
+                    a1:32 = mem32[st + t0]
+                    invoke app_pane_dims        // res=cols, res1=rows
+                    dims:32 = res:32
+                    t0:32 = res1:32
+                    t0 <<= 32
+                    dims |= t0                  // low32=cols, high32=rows
 
-        lea rdi, [r15 + PaneSlot.pty]
-        mov esi, r14d
-        mov rdx, r14
-        shr rdx, 32
-        call pty.pty_resize
+                    movi @a0, PaneSlot.scr
+                    a0 += pane
+                    a1:32 = dims:32
+                    a2 = dims
+                    a2 >>= 32
+                    invoke scr.screen_resize
 
-    .next:
-        add r13d, 1
-        jmp .lp
-    .done:
+                    a0 = pane
+                    a0 += PaneSlot.pty
+                    a1:32 = dims:32
+                    a2 = dims
+                    a2 >>= 32
+                    invoke pty.pty_resize
+                end
+                idx:32 += 1
+            end
+        end
+        ret
     end
-    ret
 
-// app_spawn_pane(rdi=AppState*, esi=cols_u32, edx=rows_u32, rcx=opt_cwd_cstr, r8=opt_cmd_cstr) -> eax=pane_id (or -1)
+// app_spawn_pane(arg0=AppState*, arg1=cols_u32, arg2=rows_u32, arg3=opt_cwd_cstr, arg4=opt_cmd_cstr) -> ret0=pane_id (or -1)
 app_spawn_pane:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(cwd_ptr: u64, cmd_ptr: u64), align 16
-        mov rbx, rdi
-        mov r12d, esi                   // cols
-        mov r13d, edx                   // rows
-        mov [rsp + frame.cwd_ptr], rcx
-        mov [rsp + frame.cmd_ptr], r8
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, cols @ abi.s1, rows @ abi.s2, pid @ abi.s3, pane @ abi.s4
 
-        // Find free PaneSlot
-        xor r14d, r14d
-    .scan:
-        cmp r14d, abi.MAX_PANES
-        jae .fail
-        mov eax, r14d
-        imul rax, rax, PaneSlot.SIZE
-        lea r15, [rbx + AppState.panes + rax]
-        cmp dword [r15 + PaneSlot.used], 0
-        je .found
-        add r14d, 1
-        jmp .scan
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cwd_ptr: u64, cmd_ptr: u64), align 16
+            st = a0
+            cols:32 = a1:32
+            rows:32 = a2:32
+            mem64[stack + frame.cwd_ptr] = a3
+            mem64[stack + frame.cmd_ptr] = a4
 
-    .found:
-        // Init Screen
-        lea rdi, [r15 + PaneSlot.scr]
-        mov esi, r12d
-        mov edx, r13d
-        call scr.screen_init
-        test rax, rax
-        js .fail
+            // Find free PaneSlot
+            pid = 0
+        .scan:
+            if pid:32 >=u abi.MAX_PANES then
+                goto .fail
+            end
+            t0 = pid
+            movi @t1, PaneSlot.SIZE
+            t0 *= t1
+            movi @pane, AppState.panes
+            pane += st
+            pane += t0
+            t0:32 = mem32[pane + PaneSlot.used]
+            if t0:32 == 0 then
+                goto .found
+            end
+            pid:32 += 1
+            goto .scan
 
-        // Init VtParser
-        lea rdi, [r15 + PaneSlot.vt]
-        call vt.vt_init
+        .found:
+            // Init Screen
+            movi @a0, PaneSlot.scr
+            a0 += pane
+            a1:32 = cols:32
+            a2:32 = rows:32
+            invoke scr.screen_init
+            if res <s 0 then
+                goto .fail
+            end
 
-        // Spawn PTY
-        lea rdi, [r15 + PaneSlot.pty]
-        mov esi, r12d
-        mov edx, r13d
-        mov rcx, [rbx + AppState.envp]
-        mov r8, [rsp + frame.cwd_ptr]
-        mov r9, [rsp + frame.cmd_ptr]
-        call pty.pty_spawn
-        test rax, rax
-        js .rollback
+            // Init VtParser
+            movi @a0, PaneSlot.vt
+            a0 += pane
+            invoke vt.vt_init
 
-        mov dword [r15 + PaneSlot.used], 1
-        mov eax, r14d
-        jmp .done
+            // Spawn PTY
+            a0 = pane
+            a0 += PaneSlot.pty
+            a1:32 = cols:32
+            a2:32 = rows:32
+            movi @t0, AppState.envp
+            a3 = mem64[st + t0]
+            a4 = mem64[stack + frame.cwd_ptr]
+            a5 = mem64[stack + frame.cmd_ptr]
+            invoke pty.pty_spawn
+            if res <s 0 then
+                goto .rollback
+            end
 
-    .rollback:
-        lea rdi, [r15 + PaneSlot.scr]
-        call scr.screen_destroy
-    .fail:
-        mov eax, -1
-    .done:
+            t0 = 1
+            mem32[pane + PaneSlot.used] = t0
+            res:32 = pid:32
+            goto .done
+
+        .rollback:
+            movi @a0, PaneSlot.scr
+            a0 += pane
+            invoke scr.screen_destroy
+        .fail:
+            res = -1
+        .done:
+        end
+        ret
     end
-    ret
 
-// app_close_pane(rdi=AppState*, esi=pane_id_i32)
+// app_close_pane(arg0=AppState*, arg1=pane_id_i32)
 app_close_pane:
-    frame save rbx, r12, r13, align 16
-        mov rbx, rdi
-        mov r12d, esi
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, pid @ abi.s1, pane @ abi.s2
 
-        mov rdi, rbx
-        mov esi, r12d
-        call _app_pane_slot
-        test rax, rax
-        jz .close_layout
-        mov r13, rax
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            st = a0
+            pid:32 = a1:32
 
-        lea rdi, [r13 + PaneSlot.pty]
-        call pty.pty_close
-        lea rdi, [r13 + PaneSlot.scr]
-        call scr.screen_destroy
-        mov dword [r13 + PaneSlot.used], 0
+            invoke _app_pane_slot
+            if res ~= 0 then
+                pane = res
+                a0 = pane
+                a0 += PaneSlot.pty
+                invoke pty.pty_close
+                movi @a0, PaneSlot.scr
+                a0 += pane
+                invoke scr.screen_destroy
+                t0 = 0
+                mem32[pane + PaneSlot.used] = t0
+            end
 
-    .close_layout:
-        lea rdi, [rbx + AppState.layout]
-        mov esi, r12d
-        call lay.layout_close_pane
-        test eax, eax
-        js .check_empty
-        jz .stop_app
-
-        mov rdi, rbx
-        call app_sync_active_tab_sizes
-        mov rdi, rbx
-        call _app_sync_window_title
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
-
-    .check_empty:
-        cmp dword [rbx + AppState.layout + lay.LayoutState.tab_count], 0
-        jne .done
-    .stop_app:
-        mov dword [rbx + AppState.running], 0
-    .done:
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = pid:32
+            invoke lay.layout_close_pane
+            if res:32 <s 0 then
+                movi @t0, AppState.layout + lay.LayoutState.tab_count
+                t1:32 = mem32[st + t0]
+                if t1:32 == 0 then
+                    movi @t0, AppState.running
+                    t1 = 0
+                    mem32[st + t0] = t1
+                end
+            elseif res:32 == 0 then
+                movi @t0, AppState.running
+                t1 = 0
+                mem32[st + t0] = t1
+            else
+                a0 = st
+                invoke app_sync_active_tab_sizes
+                a0 = st
+                invoke _app_sync_window_title
+                movi @t0, AppState.surf
+                t0 += st
+                t1 = 1
+                mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+                mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+            end
+        end
+        ret
     end
-    ret
 
-// app_close_tab(rdi=AppState*, esi=tab_idx_u32)
+// app_close_tab(arg0=AppState*, arg1=tab_idx_u32)
 app_close_tab:
-    frame save rbx, r12, r13, locals(pane_ids: i32[abi.MAX_LEAVES_TAB]), align 16
-        mov rbx, rdi
-        cmp esi, [rbx + AppState.layout + lay.LayoutState.tab_count]
-        jae .done
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, count @ abi.s1, idx @ abi.s2
 
-        // Collect all leaf pane_ids in tabs[tab_idx]
-        mov eax, esi
-        imul rax, rax, lay.TabState.SIZE
-        lea r8, [rbx + AppState.layout + lay.LayoutState.tabs + rax]
-        xor r12d, r12d                  // count = 0
-        xor ecx, ecx                    // node idx = 0
-    .scan:
-        cmp ecx, abi.MAX_NODES_PER_TAB
-        jae .close_lp_init
-        mov edx, ecx
-        shl edx, 4
-        cmp byte [r8 + lay.TabState.nodes + rdx + lay.SplitNode.used], lay.NODE_LEAF
-        jne .scan_next
-        cmp r12d, abi.MAX_LEAVES_TAB
-        jae .close_lp_init
-        mov eax, [r8 + lay.TabState.nodes + rdx + lay.SplitNode.pane_id]
-        mov [rsp + frame.pane_ids + r12 * 4], eax
-        add r12d, 1
-    .scan_next:
-        add ecx, 1
-        jmp .scan
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(pane_ids: i32[abi.MAX_LEAVES_TAB]), align 16
+            st = a0
+            movi @t0, AppState.layout + lay.LayoutState.tab_count
+            t1:32 = mem32[st + t0]
+            if a1:32 >=u t1:32 then
+                goto .done
+            end
 
-    .close_lp_init:
-        xor r13d, r13d
-    .close_lp:
-        cmp r13d, r12d
-        jae .done
-        mov rdi, rbx
-        mov esi, [rsp + frame.pane_ids + r13 * 4]
-        call app_close_pane
-        add r13d, 1
-        jmp .close_lp
-    .done:
+            // Collect all leaf pane_ids in tabs[tab_idx]
+            a2:32 = a1:32
+            movi @t0, lay.TabState.SIZE
+            a2 *= t0
+            movi @t0, AppState.layout + lay.LayoutState.tabs
+            a2 += st
+            a2 += t0                    // a2 = &tabs[tab_idx]
+            a2 += lay.TabState.nodes    // a2 = &tabs[tab_idx].nodes[0]
+
+            addr_stack @a4, frame.pane_ids
+            count = 0
+            a3 = 0                      // node idx
+            while a3:32 <u abi.MAX_NODES_PER_TAB do
+                t0 = a3
+                t0 <<= 4
+                t0 += a2
+                t1:32 = mem8[t0 + lay.SplitNode.used]
+                if t1:32 == lay.NODE_LEAF then
+                    if count:32 >=u abi.MAX_LEAVES_TAB then
+                        goto .close_lp_init
+                    end
+                    t1:32 = mem32[t0 + lay.SplitNode.pane_id]
+                    mem32[a4 + count * 4] = t1
+                    count:32 += 1
+                end
+                a3:32 += 1
+            end
+
+        .close_lp_init:
+            idx = 0
+            while idx:32 <u count:32 do
+                a0 = st
+                addr_stack @t0, frame.pane_ids
+                a1:32 = mem32[t0 + idx * 4]
+                invoke app_close_pane
+                idx:32 += 1
+            end
+        .done:
+        end
+        ret
     end
-    ret
 
-// _app_active_pane_cwd(rdi=AppState*, rsi=out_buf, rdx=cap) -> rax=out_buf if ok else 0
+// _app_active_pane_cwd(arg0=AppState*, arg1=out_buf, arg2=cap) -> ret0=out_buf if ok else 0
 _app_active_pane_cwd:
-    frame save rbx, r12, r13, align 16
-        mov rbx, rdi
-        mov r12, rsi
-        mov r13, rdx
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0
+        let st @ abi.s0, out_buf @ abi.s1, cap @ abi.s2
 
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_active_pane
-        test eax, eax
-        js .none
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            st = a0
+            out_buf = a1
+            cap = a2
 
-        mov rdi, rbx
-        mov esi, eax
-        call _app_pane_slot
-        test rax, rax
-        jz .none
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_active_pane
+            if res:32 <s 0 then
+                res = 0
+                goto .done
+            end
 
-        lea rdi, [rax + PaneSlot.pty]
-        mov rsi, r12
-        mov rdx, r13
-        call pty.pty_get_cwd
-        test rax, rax
-        jle .none
-        mov rax, r12
-        jmp .done
-    .none:
-        xor eax, eax
-    .done:
+            a1:32 = res:32
+            a0 = st
+            invoke _app_pane_slot
+            if res == 0 then
+                goto .done
+            end
+
+            a0 := res
+            a0 += PaneSlot.pty
+            a1 = out_buf
+            a2 = cap
+            invoke pty.pty_get_cwd
+            if res <=s 0 then
+                res = 0
+            else
+                res = out_buf
+            end
+        .done:
+        end
+        ret
     end
-    ret
 
-// _app_set_repeat_timer(rdi=AppState*, esi=arm_u32)
+// _app_set_repeat_timer(arg0=AppState*, arg1=arm_u32)
 _app_set_repeat_timer:
-    frame save rbx, locals(its: abi.Itimerspec), align 16
-        mov rbx, rdi
-        mov eax, [rbx + AppState.timerfd]
-        test eax, eax
-        js .done
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let num @ abi.ret0, rem @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0
 
-        // Zero Itimerspec
-        mov qword [rsp + frame.its + abi.Itimerspec.int_sec], 0
-        mov qword [rsp + frame.its + abi.Itimerspec.int_nsec], 0
-        mov qword [rsp + frame.its + abi.Itimerspec.val_sec], 0
-        mov qword [rsp + frame.its + abi.Itimerspec.val_nsec], 0
+        frame save abi.lr, abi.s0, locals(its: abi.Itimerspec), align 16
+            st = a0
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[t0 + (AppState.timerfd - AppState.surf)]
+            if t1:32 <s 0 then
+                goto .done
+            end
 
-        test esi, esi
-        jz .apply
-        mov ecx, [rbx + AppState.rep_rate]
-        test ecx, ecx
-        jz .apply
+            // Zero Itimerspec
+            t1 = 0
+            mem64[stack + frame.its + abi.Itimerspec.int_sec] = t1
+            mem64[stack + frame.its + abi.Itimerspec.int_nsec] = t1
+            mem64[stack + frame.its + abi.Itimerspec.val_sec] = t1
+            mem64[stack + frame.its + abi.Itimerspec.val_nsec] = t1
 
-        // Initial delay: rep_delay_ms (default 400 if 0)
-        mov eax, [rbx + AppState.rep_delay_ms]
-        test eax, eax
-        jnz .delay_ok
-        mov eax, 400
-    .delay_ok:
-        xor edx, edx
-        mov r8d, 1000
-        div r8d                         // eax = sec, edx = rem_ms
-        mov [rsp + frame.its + abi.Itimerspec.val_sec], rax
-        imul rdx, rdx, 1000000
-        mov [rsp + frame.its + abi.Itimerspec.val_nsec], rdx
+            if a1:32 ~= 0 then
+                a3:32 = mem32[t0 + (AppState.rep_rate - AppState.surf)]
+                if a3:32 ~= 0 then
+                    // Initial delay: rep_delay_ms (default 400 if 0)
+                    num:32 = mem32[t0 + (AppState.rep_delay_ms - AppState.surf)]
+                    if num:32 == 0 then
+                        num = 400
+                    end
+                    t1 = 1000
+                    if_arch x86
+                        xor edx, edx
+                        div @t1:32
+                    elseif_arch aarch64
+                        udiv @a2:32, @num:32, @t1:32
+                        msub @rem:32, @a2:32, @t1:32, @num:32
+                        mov @num:32, @a2:32
+                    end
+                    mem64[stack + frame.its + abi.Itimerspec.val_sec] = num
+                    movi @t1, 1000000
+                    rem *= t1
+                    mem64[stack + frame.its + abi.Itimerspec.val_nsec] = rem
 
-        // Repeat interval: 1_000_000_000 / rep_rate ns
-        mov eax, 1000000000
-        xor edx, edx
-        div ecx                         // eax = interval_ns
-        xor edx, edx
-        mov r8d, 1000000000
-        div r8d                         // eax = sec, edx = nsec
-        mov [rsp + frame.its + abi.Itimerspec.int_sec], rax
-        mov [rsp + frame.its + abi.Itimerspec.int_nsec], rdx
+                    // Repeat interval: 1_000_000_000 / rep_rate ns
+                    movi @num, 1000000000
+                    if_arch x86
+                        xor edx, edx
+                        div @a3:32
+                    elseif_arch aarch64
+                        udiv @num:32, @num:32, @a3:32
+                    end
+                    movi @t1, 1000000000
+                    if_arch x86
+                        xor edx, edx
+                        div @t1:32
+                    elseif_arch aarch64
+                        udiv @a2:32, @num:32, @t1:32
+                        msub @rem:32, @a2:32, @t1:32, @num:32
+                        mov @num:32, @a2:32
+                    end
+                    mem64[stack + frame.its + abi.Itimerspec.int_sec] = num
+                    mem64[stack + frame.its + abi.Itimerspec.int_nsec] = rem
+                end
+            end
 
-    .apply:
-        mov edi, [rbx + AppState.timerfd]
-        xor esi, esi
-        lea rdx, [rsp + frame.its]
-        xor ecx, ecx
-        call linux.sys_timerfd_settime
-    .done:
+            movi @t0, AppState.timerfd
+            a0:32 = mem32[st + t0]
+            a1 = 0
+            addr_stack @a2, frame.its
+            a3 = 0
+            invoke linux.sys_timerfd_settime
+        .done:
+        end
+        ret
     end
-    ret
 
-// _app_stop_repeat(rdi=AppState*)
+// _app_stop_repeat(arg0=AppState*)
 _app_stop_repeat:
-    cmp dword [rdi + AppState.rep_active], 0
-    je .done
-    mov dword [rdi + AppState.rep_active], 0
-    xor esi, esi
-    jmp _app_set_repeat_timer
-.done:
-    ret
+    do
+        let st @ abi.arg0, a1 @ abi.arg1
+        let t0 @ abi.t0, t1 @ abi.t1
 
-// _app_send_key_to_active_pane(rdi=AppState*, esi=evdev_u32, edx=mods_u32, ecx=xkb_sym_u32)
+        movi @t0, AppState.rep_active
+        t1:32 = mem32[st + t0]
+        if t1:32 == 0 then
+            ret
+        end
+        t1 = 0
+        mem32[st + t0] = t1
+        a1 = 0
+        tail_invoke _app_set_repeat_timer
+    end
+
+// _app_send_key_to_active_pane(arg0=AppState*, arg1=evdev_u32, arg2=mods_u32, arg3=xkb_sym_u32)
 _app_send_key_to_active_pane:
-    frame save rbx, r12, r13, r14, r15, locals(key_buf: u8[32]), align 16
-        mov rbx, rdi
-        mov r12d, esi                   // evdev
-        mov r13d, edx                   // mods
-        mov r15d, ecx                   // xkb_sym
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, evdev @ abi.s1, mods @ abi.s2, pane @ abi.s3, xkb_sym @ abi.s4
 
-        cmp dword [rbx + AppState.test_card], 0
-        jne .done
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(key_buf: u8[32]), align 16
+            st = a0
+            evdev:32 = a1:32
+            mods:32 = a2:32
+            xkb_sym:32 = a3:32
 
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_active_pane
-        test eax, eax
-        js .done
+            movi @t0, AppState.test_card
+            t1:32 = mem32[st + t0]
+            if t1:32 ~= 0 then
+                goto .done
+            end
 
-        mov rdi, rbx
-        mov esi, eax
-        call _app_pane_slot
-        test rax, rax
-        jz .done
-        mov r14, rax                    // PaneSlot*
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_active_pane
+            if res:32 <s 0 then
+                goto .done
+            end
 
-        // Check DECCKM (application cursor keys)
-        xor edx, edx
-        test dword [r14 + PaneSlot.scr + scr.Screen.modes], scr.SCREEN_MODE_DECCKM
-        setnz dl
+            a1:32 = res:32
+            a0 = st
+            invoke _app_pane_slot
+            if res == 0 then
+                goto .done
+            end
+            pane = res
 
-        mov edi, r12d
-        mov esi, r13d
-        lea rcx, [rsp + frame.key_buf]
-        mov r8d, r15d
-        call keys.keys_encode_xkb
-        test eax, eax
-        jz .done
-        mov r12d, eax                   // byte_count
+            // Check DECCKM (application cursor keys)
+            movi @t0, PaneSlot.scr + scr.Screen.modes
+            t1:32 = mem32[pane + t0]
+            t1:32 &= scr.SCREEN_MODE_DECCKM
+            a2 = 0
+            if t1:32 ~= 0 then
+                a2 = 1
+            end
 
-        // Snap scrollback to live bottom on keystroke
-        cmp dword [r14 + PaneSlot.scr + scr.Screen.scroll_offset], 0
-        je .write_pty
-        mov dword [r14 + PaneSlot.scr + scr.Screen.scroll_offset], 0
-        mov dword [r14 + PaneSlot.scr + scr.Screen.full_dirty], 1
+            a0:32 = evdev:32
+            a1:32 = mods:32
+            addr_stack @a3, frame.key_buf
+            a4:32 = xkb_sym:32
+            invoke keys.keys_encode_xkb
+            if res:32 == 0 then
+                goto .done
+            end
+            evdev:32 = res:32           // byte_count
 
-    .write_pty:
-        lea rdi, [r14 + PaneSlot.pty]
-        lea rsi, [rsp + frame.key_buf]
-        mov edx, r12d
-        call pty.pty_queue_write
+            // Snap scrollback to live bottom on keystroke
+            movi @t0, PaneSlot.scr
+            t0 += pane
+            t1:32 = mem32[t0 + scr.Screen.scroll_offset]
+            if t1:32 ~= 0 then
+                t1 = 0
+                mem32[t0 + scr.Screen.scroll_offset] = t1
+                t1 = 1
+                mem32[t0 + scr.Screen.full_dirty] = t1
+            end
 
-        // Keep cursor solid while typing
-        mov dword [rbx + AppState.blink_on], 1
-        call linux.now_mono_ms
-        mov [rbx + AppState.last_blink_ms], rax
-        mov dword [rbx + AppState.need_paint], 1
-    .done:
+            a0 = pane
+            a0 += PaneSlot.pty
+            addr_stack @a1, frame.key_buf
+            a2:32 = evdev:32
+            invoke pty.pty_queue_write
+
+            // Keep cursor solid while typing
+            movi @t0, AppState.blink_on
+            t1 = 1
+            mem32[st + t0] = t1
+            invoke linux.now_mono_ms
+            movi @t0, AppState.surf
+            t0 += st
+            mem64[t0 + (AppState.last_blink_ms - AppState.surf)] = res
+            t1 = 1
+            mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+        .done:
+        end
+        ret
     end
-    ret
 
-// _app_handle_action(rdi=AppState*, esi=action_u32)
+// _app_handle_action(arg0=AppState*, arg1=action_u32)
 _app_handle_action:
-    frame save rbx, r12, r13, locals(crect: abi.Rect, cwd_buf: u8[APP_CWD_CAP]), align 16
-        mov rbx, rdi
-        mov r12d, esi
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let res @ abi.ret0, res1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, act @ abi.s1, tmp_s @ abi.s2
 
-        // Alpha & scale shortcuts work even in test_card mode
-        cmp r12d, abi.ACT_ALPHA_INC
-        je .act_alpha_inc
-        cmp r12d, abi.ACT_ALPHA_DEC
-        je .act_alpha_dec
-        cmp r12d, abi.ACT_SCALE_INC
-        je .act_scale_inc
-        cmp r12d, abi.ACT_SCALE_DEC
-        je .act_scale_dec
-        cmp r12d, abi.ACT_SCALE_RESET
-        je .act_scale_reset
-        cmp r12d, abi.ACT_STYLE_CYCLE
-        je .act_style_cycle
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(crect: abi.Rect, cwd_buf: u8[APP_CWD_CAP]), align 16
+            st = a0
+            act:32 = a1:32
 
-        // Other shortcuts only apply in normal terminal mode
-        cmp dword [rbx + AppState.test_card], 0
-        jne .done
+            // Alpha & scale shortcuts work even in test_card mode
+            if act:32 == abi.ACT_ALPHA_INC then
+                goto .act_alpha_inc
+            end
+            if act:32 == abi.ACT_ALPHA_DEC then
+                goto .act_alpha_dec
+            end
+            if act:32 == abi.ACT_SCALE_INC then
+                goto .act_scale_inc
+            end
+            if act:32 == abi.ACT_SCALE_DEC then
+                goto .act_scale_dec
+            end
+            if act:32 == abi.ACT_SCALE_RESET then
+                goto .act_scale_reset
+            end
+            if act:32 == abi.ACT_STYLE_CYCLE then
+                goto .act_style_cycle
+            end
 
-        cmp r12d, abi.ACT_TAB_NEW
-        je .act_tab_new
-        cmp r12d, abi.ACT_PANE_CLOSE
-        je .act_pane_close
-        cmp r12d, abi.ACT_SPLIT_RIGHT
-        je .act_split_right
-        cmp r12d, abi.ACT_SPLIT_DOWN
-        je .act_split_down
-        cmp r12d, abi.ACT_FOCUS_LEFT
-        je .act_focus_left
-        cmp r12d, abi.ACT_FOCUS_RIGHT
-        je .act_focus_right
-        cmp r12d, abi.ACT_FOCUS_UP
-        je .act_focus_up
-        cmp r12d, abi.ACT_FOCUS_DOWN
-        je .act_focus_down
-        cmp r12d, abi.ACT_RESIZE_LEFT
-        je .act_resize_left
-        cmp r12d, abi.ACT_RESIZE_RIGHT
-        je .act_resize_right
-        cmp r12d, abi.ACT_RESIZE_UP
-        je .act_resize_up
-        cmp r12d, abi.ACT_RESIZE_DOWN
-        je .act_resize_down
-        cmp r12d, abi.ACT_PANE_ZOOM
-        je .act_pane_zoom
-        cmp r12d, abi.ACT_TAB_NEXT
-        je .act_tab_next
-        cmp r12d, abi.ACT_TAB_PREV
-        je .act_tab_prev
-        cmp r12d, abi.ACT_SCROLL_UP
-        je .act_scroll_up
-        cmp r12d, abi.ACT_SCROLL_DOWN
-        je .act_scroll_down
+            // Other shortcuts only apply in normal terminal mode
+            movi @t0, AppState.test_card
+            t1:32 = mem32[st + t0]
+            if t1:32 ~= 0 then
+                goto .done
+            end
 
-        // ACT_TAB_SELECT_BASE .. +8
-        mov eax, r12d
-        sub eax, abi.ACT_TAB_SELECT_BASE
-        cmp eax, 9
-        jb .act_tab_select
-        jmp .done
+            if act:32 == abi.ACT_TAB_NEW then
+                goto .act_tab_new
+            end
+            if act:32 == abi.ACT_PANE_CLOSE then
+                goto .act_pane_close
+            end
+            if act:32 == abi.ACT_SPLIT_RIGHT then
+                goto .act_split_right
+            end
+            if act:32 == abi.ACT_SPLIT_DOWN then
+                goto .act_split_down
+            end
+            if act:32 == abi.ACT_FOCUS_LEFT then
+                goto .act_focus_left
+            end
+            if act:32 == abi.ACT_FOCUS_RIGHT then
+                goto .act_focus_right
+            end
+            if act:32 == abi.ACT_FOCUS_UP then
+                goto .act_focus_up
+            end
+            if act:32 == abi.ACT_FOCUS_DOWN then
+                goto .act_focus_down
+            end
+            if act:32 == abi.ACT_RESIZE_LEFT then
+                goto .act_resize_left
+            end
+            if act:32 == abi.ACT_RESIZE_RIGHT then
+                goto .act_resize_right
+            end
+            if act:32 == abi.ACT_RESIZE_UP then
+                goto .act_resize_up
+            end
+            if act:32 == abi.ACT_RESIZE_DOWN then
+                goto .act_resize_down
+            end
+            if act:32 == abi.ACT_PANE_ZOOM then
+                goto .act_pane_zoom
+            end
+            if act:32 == abi.ACT_TAB_NEXT then
+                goto .act_tab_next
+            end
+            if act:32 == abi.ACT_TAB_PREV then
+                goto .act_tab_prev
+            end
+            if act:32 == abi.ACT_SCROLL_UP then
+                goto .act_scroll_up
+            end
+            if act:32 == abi.ACT_SCROLL_DOWN then
+                goto .act_scroll_down
+            end
 
-    .act_tab_new:
-        mov rdi, rbx
-        lea rsi, [rsp + frame.cwd_buf]
-        mov edx, APP_CWD_CAP
-        call _app_active_pane_cwd
-        mov r13, rax                    // cwd_ptr or 0
+            // ACT_TAB_SELECT_BASE .. +8
+            t0:32 = act:32
+            t0:32 -= abi.ACT_TAB_SELECT_BASE
+            if t0:32 <u 9 then
+                goto .act_tab_select
+            end
+            goto .done
 
-        mov rdi, rbx
-        lea rsi, [rsp + frame.crect]
-        call _app_content_rect
-        lea rdi, [rsp + frame.crect]
-        mov esi, [rbx + AppState.scale]
-        call app_pane_dims              // eax=cols, edx=rows
+        .act_tab_new:
+            a0 = st
+            addr_stack @a1, frame.cwd_buf
+            a2 = APP_CWD_CAP
+            invoke _app_active_pane_cwd
+            tmp_s = res                 // cwd_ptr or 0
 
-        mov rdi, rbx
-        mov esi, eax
-        // edx already = rows
-        mov rcx, r13
-        xor r8d, r8d                    // interactive shell
-        call app_spawn_pane
-        test eax, eax
-        js .done
-        mov r13d, eax                   // new pane_id
+            a0 = st
+            addr_stack @a1, frame.crect
+            invoke _app_content_rect
+            addr_stack @a0, frame.crect
+            movi @t0, AppState.scale
+            a1:32 = mem32[st + t0]
+            invoke app_pane_dims        // res=cols, res1=rows
 
-        lea rdi, [rbx + AppState.layout]
-        mov esi, r13d
-        call lay.layout_add_tab
-        test eax, eax
-        jns .sync_and_repaint
+            a2:32 = res1:32
+            a1:32 = res:32
+            a0 = st
+            a3 = tmp_s
+            a4 = 0                      // interactive shell
+            invoke app_spawn_pane
+            if res:32 <s 0 then
+                goto .done
+            end
+            tmp_s:32 = res:32           // new pane_id
 
-        // Tabs full -> roll back spawned pane
-        mov rdi, rbx
-        mov esi, r13d
-        call _app_pane_slot
-        test rax, rax
-        jz .done
-        mov r13, rax
-        lea rdi, [r13 + PaneSlot.pty]
-        call pty.pty_close
-        lea rdi, [r13 + PaneSlot.scr]
-        call scr.screen_destroy
-        mov dword [r13 + PaneSlot.used], 0
-        jmp .done
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = tmp_s:32
+            invoke lay.layout_add_tab
+            if res:32 >=s 0 then
+                goto .sync_and_repaint
+            end
 
-    .act_pane_close:
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_active_pane
-        test eax, eax
-        js .done
-        mov rdi, rbx
-        mov esi, eax
-        call app_close_pane
-        jmp .done
+            // Tabs full -> roll back spawned pane
+            a0 = st
+            a1:32 = tmp_s:32
+            invoke _app_pane_slot
+            if res == 0 then
+                goto .done
+            end
+            tmp_s = res
+            a0 = tmp_s
+            a0 += PaneSlot.pty
+            invoke pty.pty_close
+            movi @a0, PaneSlot.scr
+            a0 += tmp_s
+            invoke scr.screen_destroy
+            t0 = 0
+            mem32[tmp_s + PaneSlot.used] = t0
+            goto .done
 
-    .act_split_right:
-        mov r12d, abi.SPLIT_LEFT_RIGHT
-        jmp .do_split
-    .act_split_down:
-        mov r12d, abi.SPLIT_TOP_BOTTOM
-    .do_split:
-        mov rdi, rbx
-        lea rsi, [rsp + frame.cwd_buf]
-        mov edx, APP_CWD_CAP
-        call _app_active_pane_cwd
-        mov rcx, rax
+        .act_pane_close:
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_active_pane
+            if res:32 <s 0 then
+                goto .done
+            end
+            a1:32 = res:32
+            a0 = st
+            invoke app_close_pane
+            goto .done
 
-        mov rdi, rbx
-        mov esi, 80
-        mov edx, 24
-        xor r8d, r8d
-        call app_spawn_pane
-        test eax, eax
-        js .done
-        mov r13d, eax                   // new pane_id
+        .act_split_right:
+            act = abi.SPLIT_LEFT_RIGHT
+            goto .do_split
+        .act_split_down:
+            act = abi.SPLIT_TOP_BOTTOM
+        .do_split:
+            a0 = st
+            addr_stack @a1, frame.cwd_buf
+            a2 = APP_CWD_CAP
+            invoke _app_active_pane_cwd
+            a3 = res
 
-        lea rdi, [rbx + AppState.layout]
-        mov esi, r12d
-        mov edx, r13d
-        call lay.layout_split_active
-        test eax, eax
-        jns .sync_and_repaint
+            a0 = st
+            a1 = 80
+            a2 = 24
+            a4 = 0
+            invoke app_spawn_pane
+            if res:32 <s 0 then
+                goto .done
+            end
+            tmp_s:32 = res:32           // new pane_id
 
-        // Split failed -> roll back spawned pane
-        mov rdi, rbx
-        mov esi, r13d
-        call _app_pane_slot
-        test rax, rax
-        jz .done
-        mov r13, rax
-        lea rdi, [r13 + PaneSlot.pty]
-        call pty.pty_close
-        lea rdi, [r13 + PaneSlot.scr]
-        call scr.screen_destroy
-        mov dword [r13 + PaneSlot.used], 0
-        jmp .done
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = act:32
+            a2:32 = tmp_s:32
+            invoke lay.layout_split_active
+            if res:32 >=s 0 then
+                goto .sync_and_repaint
+            end
 
-    .act_focus_left:
-        mov r12d, abi.DIR_LEFT
-        jmp .do_focus
-    .act_focus_right:
-        mov r12d, abi.DIR_RIGHT
-        jmp .do_focus
-    .act_focus_up:
-        mov r12d, abi.DIR_UP
-        jmp .do_focus
-    .act_focus_down:
-        mov r12d, abi.DIR_DOWN
-    .do_focus:
-        mov rdi, rbx
-        lea rsi, [rsp + frame.crect]
-        call _app_content_rect
-        lea rdi, [rbx + AppState.layout]
-        mov esi, r12d
-        lea rdx, [rsp + frame.crect]
-        call lay.layout_focus_dir
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
+            // Split failed -> roll back spawned pane
+            a0 = st
+            a1:32 = tmp_s:32
+            invoke _app_pane_slot
+            if res == 0 then
+                goto .done
+            end
+            tmp_s = res
+            a0 = tmp_s
+            a0 += PaneSlot.pty
+            invoke pty.pty_close
+            movi @a0, PaneSlot.scr
+            a0 += tmp_s
+            invoke scr.screen_destroy
+            t0 = 0
+            mem32[tmp_s + PaneSlot.used] = t0
+            goto .done
 
-    .act_resize_left:
-        mov r12d, abi.DIR_LEFT
-        jmp .do_resize
-    .act_resize_right:
-        mov r12d, abi.DIR_RIGHT
-        jmp .do_resize
-    .act_resize_up:
-        mov r12d, abi.DIR_UP
-        jmp .do_resize
-    .act_resize_down:
-        mov r12d, abi.DIR_DOWN
-    .do_resize:
-        lea rdi, [rbx + AppState.layout]
-        mov esi, r12d
-        mov edx, APP_RESIZE_STEP
-        call lay.layout_resize_active
-        jmp .sync_and_repaint
+        .act_focus_left:
+            act = abi.DIR_LEFT
+            goto .do_focus
+        .act_focus_right:
+            act = abi.DIR_RIGHT
+            goto .do_focus
+        .act_focus_up:
+            act = abi.DIR_UP
+            goto .do_focus
+        .act_focus_down:
+            act = abi.DIR_DOWN
+        .do_focus:
+            a0 = st
+            addr_stack @a1, frame.crect
+            invoke _app_content_rect
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = act:32
+            addr_stack @a2, frame.crect
+            invoke lay.layout_focus_dir
+            goto .repaint_only
 
-    .act_pane_zoom:
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_toggle_zoom
-        jmp .sync_and_repaint
+        .act_resize_left:
+            act = abi.DIR_LEFT
+            goto .do_resize
+        .act_resize_right:
+            act = abi.DIR_RIGHT
+            goto .do_resize
+        .act_resize_up:
+            act = abi.DIR_UP
+            goto .do_resize
+        .act_resize_down:
+            act = abi.DIR_DOWN
+        .do_resize:
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = act:32
+            a2 = APP_RESIZE_STEP
+            invoke lay.layout_resize_active
+            goto .sync_and_repaint
 
-    .act_tab_next:
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_next_tab
-        jmp .sync_and_repaint
+        .act_pane_zoom:
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_toggle_zoom
+            goto .sync_and_repaint
 
-    .act_tab_prev:
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_prev_tab
-        jmp .sync_and_repaint
+        .act_tab_next:
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_next_tab
+            goto .sync_and_repaint
 
-    .act_tab_select:
-        lea rdi, [rbx + AppState.layout]
-        mov esi, eax
-        call lay.layout_set_active_tab
-        test eax, eax
-        jnz .done
-        jmp .sync_and_repaint
+        .act_tab_prev:
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_prev_tab
+            goto .sync_and_repaint
 
-    .act_alpha_inc:
-        mov eax, [rbx + AppState.bg_alpha]
-        add eax, APP_ALPHA_STEP
-        cmp eax, abi.MAX_BG_ALPHA
-        jbe .store_alpha
-        mov eax, abi.MAX_BG_ALPHA
-        jmp .store_alpha
-    .act_alpha_dec:
-        mov eax, [rbx + AppState.bg_alpha]
-        sub eax, APP_ALPHA_STEP
-        cmp eax, abi.MIN_BG_ALPHA
-        jge .store_alpha
-        mov eax, abi.MIN_BG_ALPHA
-    .store_alpha:
-        mov [rbx + AppState.bg_alpha], eax
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
+        .act_tab_select:
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = t0:32
+            invoke lay.layout_set_active_tab
+            if res:32 ~= 0 then
+                goto .done
+            end
+            goto .sync_and_repaint
 
-    .act_style_cycle:
-        mov eax, [rbx + AppState.ui_style]
-        add eax, 1
-        cmp eax, abi.STYLE_COUNT
-        jb .store_style
-        xor eax, eax
-    .store_style:
-        mov [rbx + AppState.ui_style], eax
-        lea rdi, [rbx + AppState.layout]
-        mov esi, eax
-        call lay.layout_set_style
-        mov dword [rbx + AppState.hover_chrome], 0
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
+        .act_alpha_inc:
+            movi @t0, AppState.bg_alpha
+            t1:32 = mem32[st + t0]
+            t1:32 += APP_ALPHA_STEP
+            if t1:32 >u abi.MAX_BG_ALPHA then
+                t1 = abi.MAX_BG_ALPHA
+            end
+            goto .store_alpha
+        .act_alpha_dec:
+            movi @t0, AppState.bg_alpha
+            t1:32 = mem32[st + t0]
+            t1:32 -= APP_ALPHA_STEP
+            if t1:32 <s abi.MIN_BG_ALPHA then
+                t1 = abi.MIN_BG_ALPHA
+            end
+        .store_alpha:
+            mem32[st + t0] = t1
+            goto .repaint_only
 
-    .act_scale_inc:
-        mov eax, [rbx + AppState.scale]
-        add eax, 1
-        cmp eax, 2
-        jbe .store_scale
-        mov eax, 2
-        jmp .store_scale
-    .act_scale_dec:
-        mov eax, [rbx + AppState.scale]
-        sub eax, 1
-        cmp eax, 1
-        jae .store_scale
-        mov eax, 1
-        jmp .store_scale
-    .act_scale_reset:
-        mov eax, 1
-    .store_scale:
-        cmp eax, [rbx + AppState.scale]
-        je .done
-        mov [rbx + AppState.scale], eax
-        cmp dword [rbx + AppState.test_card], 0
-        jne .repaint_only
-        jmp .sync_and_repaint
+        .act_style_cycle:
+            movi @t0, AppState.ui_style
+            t1:32 = mem32[st + t0]
+            t1:32 += 1
+            if t1:32 >=u abi.STYLE_COUNT then
+                t1 = 0
+            end
+            mem32[st + t0] = t1
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = t1:32
+            invoke lay.layout_set_style
+            movi @t0, AppState.hover_chrome
+            t1 = 0
+            mem32[st + t0] = t1
+            goto .repaint_only
 
-    .act_scroll_up:
-        xor r13d, r13d                  // 0 = up
-        jmp .do_scroll
-    .act_scroll_down:
-        mov r13d, 1                     // 1 = down
-    .do_scroll:
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_active_pane
-        test eax, eax
-        js .done
-        mov rdi, rbx
-        mov esi, eax
-        call _app_pane_slot
-        test rax, rax
-        jz .done
-        mov ecx, [rax + PaneSlot.scr + scr.Screen.rows]
-        shr ecx, 1
-        cmp ecx, 1
-        jae .step_ok
-        mov ecx, 1
-    .step_ok:
-        test r13d, r13d
-        jz .scroll_apply
-        neg ecx
-    .scroll_apply:
-        lea rdi, [rax + PaneSlot.scr]
-        mov esi, ecx
-        call scr.screen_scroll_view
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
+        .act_scale_inc:
+            movi @t0, AppState.scale
+            t1:32 = mem32[st + t0]
+            t1:32 += 1
+            if t1:32 >u 2 then
+                t1 = 2
+            end
+            goto .store_scale
+        .act_scale_dec:
+            movi @t0, AppState.scale
+            t1:32 = mem32[st + t0]
+            t1:32 -= 1
+            if t1:32 <u 1 then
+                t1 = 1
+            end
+            goto .store_scale
+        .act_scale_reset:
+            t1 = 1
+        .store_scale:
+            movi @t0, AppState.surf
+            t0 += st
+            a0:32 = mem32[t0 + (AppState.scale - AppState.surf)]
+            if t1:32 == a0:32 then
+                goto .done
+            end
+            mem32[t0 + (AppState.scale - AppState.surf)] = t1
+            a0:32 = mem32[t0 + (AppState.test_card - AppState.surf)]
+            if a0:32 ~= 0 then
+                goto .repaint_only
+            end
+            goto .sync_and_repaint
 
-    .sync_and_repaint:
-        mov rdi, rbx
-        call app_sync_active_tab_sizes
-        mov rdi, rbx
-        call _app_sync_window_title
-    .repaint_only:
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-    .done:
+        .act_scroll_up:
+            tmp_s = 0                   // 0 = up
+            goto .do_scroll
+        .act_scroll_down:
+            tmp_s = 1                   // 1 = down
+        .do_scroll:
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_active_pane
+            if res:32 <s 0 then
+                goto .done
+            end
+            a1:32 = res:32
+            a0 = st
+            invoke _app_pane_slot
+            if res == 0 then
+                goto .done
+            end
+            movi @a0, PaneSlot.scr
+            a0 += res
+            a1:32 = mem32[a0 + scr.Screen.rows]
+            a1:32 >>= 1
+            if a1:32 <u 1 then
+                a1 = 1
+            end
+            if tmp_s:32 ~= 0 then
+                a1:32 = -a1:32
+            end
+            invoke scr.screen_scroll_view
+            movi @t0, AppState.need_paint
+            t1 = 1
+            mem32[st + t0] = t1
+            goto .done
+
+        .sync_and_repaint:
+            a0 = st
+            invoke app_sync_active_tab_sizes
+            a0 = st
+            invoke _app_sync_window_title
+        .repaint_only:
+            movi @t0, AppState.surf
+            t0 += st
+            t1 = 1
+            mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+            mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+        .done:
+        end
+        ret
     end
-    ret
 
-// _app_handle_event(rdi=AppState*, rsi=abi.InputEvent*)
+// _app_handle_event(arg0=AppState*, arg1=abi.InputEvent*)
 _app_handle_event:
-    frame save rbx, r12, locals(crect: abi.Rect, hit_id: u32, hit_kind: u32, new_hover: u32), align 16
-        mov rbx, rdi
-        mov r12, rsi
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, ev @ abi.s1
 
-        mov eax, [r12 + abi.InputEvent.kind]
-        cmp eax, abi.EV_CLOSE
-        je .ev_close
-        cmp eax, abi.EV_EXPOSE
-        je .ev_expose
-        cmp eax, abi.EV_STATE
-        je .ev_state
-        cmp eax, abi.EV_FOCUS
-        je .ev_focus
-        cmp eax, abi.EV_RESIZE
-        je .ev_resize
-        cmp eax, abi.EV_POINTER_MOTION
-        je .ev_motion
-        cmp eax, abi.EV_POINTER_BUTTON
-        je .ev_button
-        cmp eax, abi.EV_POINTER_AXIS
-        je .ev_axis
-        cmp eax, abi.EV_KEY
-        je .ev_key
-        jmp .done
+        frame save abi.lr, abi.s0, abi.s1, locals(crect: abi.Rect, hit_id: u32, hit_kind: u32, new_hover: u32), align 16
+            st = a0
+            ev = a1
 
-    .ev_close:
-        mov dword [rbx + AppState.running], 0
-        jmp .done
+            t0:32 = mem32[ev + abi.InputEvent.kind]
+            if t0:32 == abi.EV_CLOSE then
+                goto .ev_close
+            end
+            if t0:32 == abi.EV_EXPOSE then
+                goto .ev_expose
+            end
+            if t0:32 == abi.EV_STATE then
+                goto .ev_state
+            end
+            if t0:32 == abi.EV_FOCUS then
+                goto .ev_focus
+            end
+            if t0:32 == abi.EV_RESIZE then
+                goto .ev_resize
+            end
+            if t0:32 == abi.EV_POINTER_MOTION then
+                goto .ev_motion
+            end
+            if t0:32 == abi.EV_POINTER_BUTTON then
+                goto .ev_button
+            end
+            if t0:32 == abi.EV_POINTER_AXIS then
+                goto .ev_axis
+            end
+            if t0:32 == abi.EV_KEY then
+                goto .ev_key
+            end
+            goto .done
 
-    .ev_expose:
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
+        .ev_close:
+            movi @t0, AppState.running
+            t1 = 0
+            mem32[st + t0] = t1
+            goto .done
 
-    .ev_state:
-        mov eax, [r12 + abi.InputEvent.flags]
-        mov [rbx + AppState.win_state], eax
-        xor ecx, ecx
-        test eax, abi.WIN_STATE_FOCUSED
-        setnz cl
-        mov [rbx + AppState.focused], ecx
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
+        .ev_expose:
+            movi @t0, AppState.surf
+            t0 += st
+            t1 = 1
+            mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+            mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+            goto .done
 
-    .ev_focus:
-        xor eax, eax
-        cmp dword [r12 + abi.InputEvent.flags], 0
-        setne al
-        mov [rbx + AppState.focused], eax
-        test eax, eax
-        jnz .focus_on
-        and dword [rbx + AppState.win_state], ~abi.WIN_STATE_FOCUSED
-        mov rdi, rbx
-        call _app_stop_repeat
-        jmp .focus_common
-    .focus_on:
-        or dword [rbx + AppState.win_state], abi.WIN_STATE_FOCUSED
-    .focus_common:
-        mov dword [rbx + AppState.blink_on], 1
-        call linux.now_mono_ms
-        mov [rbx + AppState.last_blink_ms], rax
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
+        .ev_state:
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[ev + abi.InputEvent.flags]
+            mem32[t0 + (AppState.win_state - AppState.surf)] = t1
+            t1:32 &= abi.WIN_STATE_FOCUSED
+            a0 = 0
+            if t1:32 ~= 0 then
+                a0 = 1
+            end
+            mem32[t0 + (AppState.focused - AppState.surf)] = a0
+            a0 = 1
+            mem32[t0 + (AppState.full_repaint - AppState.surf)] = a0
+            mem32[t0 + (AppState.need_paint - AppState.surf)] = a0
+            goto .done
 
-    .ev_resize:
-        mov esi, [r12 + abi.InputEvent.a]
-        mov edx, [r12 + abi.InputEvent.b]
-        test esi, esi
-        jle .done
-        test edx, edx
-        jle .done
-        mov rdi, rbx
-        call _app_ensure_surface
-        test rax, rax
-        js .done
-        cmp dword [rbx + AppState.test_card], 0
-        jne .resize_paint
-        mov rdi, rbx
-        call app_sync_active_tab_sizes
-    .resize_paint:
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
+        .ev_focus:
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[ev + abi.InputEvent.flags]
+            if t1:32 == 0 then
+                a0 = 0
+                mem32[t0 + (AppState.focused - AppState.surf)] = a0
+                a1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+                a1:32 &= ~abi.WIN_STATE_FOCUSED
+                mem32[t0 + (AppState.win_state - AppState.surf)] = a1
+                a0 = st
+                invoke _app_stop_repeat
+            else
+                a0 = 1
+                mem32[t0 + (AppState.focused - AppState.surf)] = a0
+                a1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+                a1:32 |= abi.WIN_STATE_FOCUSED
+                mem32[t0 + (AppState.win_state - AppState.surf)] = a1
+            end
+            invoke linux.now_mono_ms
+            movi @t0, AppState.surf
+            t0 += st
+            t1 = 1
+            mem32[t0 + (AppState.blink_on - AppState.surf)] = t1
+            mem64[t0 + (AppState.last_blink_ms - AppState.surf)] = res
+            mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+            mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+            goto .done
 
-    .ev_motion:
-        // 1. Compute hover_chrome (traffic lights, hovered tab, '+' button)
-        mov dword [rsp + frame.new_hover], 0
-        mov dword [rsp + frame.hit_kind], abi.HIT_NONE
+        .ev_resize:
+            a1:32 = mem32[ev + abi.InputEvent.a]
+            a2:32 = mem32[ev + abi.InputEvent.b]
+            if a1:32 <=s 0 then
+                goto .done
+            end
+            if a2:32 <=s 0 then
+                goto .done
+            end
+            a0 = st
+            invoke _app_ensure_surface
+            if res <s 0 then
+                goto .done
+            end
+            movi @t0, AppState.test_card
+            t1:32 = mem32[st + t0]
+            if t1:32 == 0 then
+                a0 = st
+                invoke app_sync_active_tab_sizes
+            end
+            movi @t0, AppState.surf
+            t0 += st
+            t1 = 1
+            mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+            mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+            goto .done
 
-        mov ecx, [r12 + abi.InputEvent.a]
-        mov edx, [r12 + abi.InputEvent.b]
-        test ecx, ecx
-        js .mot_cmp_hover
-        test edx, edx
-        js .mot_cmp_hover
-        cmp edx, abi.TABBAR_H
-        jge .mot_cmp_hover
-        cmp dword [rbx + AppState.test_card], 0
-        jne .mot_cmp_hover
+        .ev_motion:
+            // 1. Compute hover_chrome (traffic lights, hovered tab, '+' button)
+            t0 = 0
+            mem32[stack + frame.new_hover] = t0
+            t0 = abi.HIT_NONE
+            mem32[stack + frame.hit_kind] = t0
 
-        // Traffic-light hover cluster: [10..74] x [6..34] when CSD is active
-        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
-        jz .mot_hit_header
-        cmp ecx, 10
-        jl .mot_hit_header
-        cmp ecx, 74
-        jg .mot_hit_header
-        cmp edx, 6
-        jl .mot_hit_header
-        cmp edx, 34
-        jg .mot_hit_header
-        or dword [rsp + frame.new_hover], paint.PAINT_CHROME_HOVER_TL
+            a0:32 = mem32[ev + abi.InputEvent.a]
+            a1:32 = mem32[ev + abi.InputEvent.b]
+            if a0:32 <s 0 then
+                goto .mot_cmp_hover
+            end
+            if a1:32 <s 0 then
+                goto .mot_cmp_hover
+            end
+            if a1:32 >=s abi.TABBAR_H then
+                goto .mot_cmp_hover
+            end
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[t0 + (AppState.test_card - AppState.surf)]
+            if t1:32 ~= 0 then
+                goto .mot_cmp_hover
+            end
 
-    .mot_hit_header:
-        mov rdi, rbx
-        lea rsi, [rsp + frame.crect]
-        call _app_content_rect
-        lea rdi, [rbx + AppState.layout]
-        mov esi, [r12 + abi.InputEvent.a]
-        mov edx, [r12 + abi.InputEvent.b]
-        lea rcx, [rsp + frame.crect]
-        lea r8, [rsp + frame.hit_id]
-        call lay.layout_hit_test
-        mov [rsp + frame.hit_kind], eax
+            // Traffic-light hover cluster: [10..74] x [6..34] when CSD is active
+            t1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+            t1:32 &= abi.WIN_STATE_CSD
+            if t1:32 ~= 0 then
+                if a0:32 >=s 10 then
+                    if a0:32 <=s 74 then
+                        if a1:32 >=s 6 then
+                            if a1:32 <=s 34 then
+                                t1:32 = mem32[stack + frame.new_hover]
+                                t1:32 |= paint.PAINT_CHROME_HOVER_TL
+                                mem32[stack + frame.new_hover] = t1
+                            end
+                        end
+                    end
+                end
+            end
 
-        cmp eax, abi.HIT_TAB_ITEM
-        je .mot_hov_tab
-        cmp eax, abi.HIT_TAB_CLOSE
-        je .mot_hov_tab
-        cmp eax, abi.HIT_TAB_NEW
-        je .mot_hov_new
-        jmp .mot_cmp_hover
+            a0 = st
+            addr_stack @a1, frame.crect
+            invoke _app_content_rect
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = mem32[ev + abi.InputEvent.a]
+            a2:32 = mem32[ev + abi.InputEvent.b]
+            addr_stack @a3, frame.crect
+            addr_stack @a4, frame.hit_id
+            invoke lay.layout_hit_test
+            mem32[stack + frame.hit_kind] = res
 
-    .mot_hov_tab:
-        mov ecx, [rsp + frame.hit_id]
-        add ecx, 1
-        shl ecx, paint.PAINT_CHROME_HOVER_TAB_SHIFT
-        or [rsp + frame.new_hover], ecx
-        jmp .mot_cmp_hover
+            if res:32 == abi.HIT_TAB_ITEM then
+                goto .mot_hov_tab
+            end
+            if res:32 == abi.HIT_TAB_CLOSE then
+                goto .mot_hov_tab
+            end
+            if res:32 == abi.HIT_TAB_NEW then
+                t0:32 = mem32[stack + frame.new_hover]
+                t0:32 |= paint.PAINT_CHROME_HOVER_NEW
+                mem32[stack + frame.new_hover] = t0
+            end
+            goto .mot_cmp_hover
 
-    .mot_hov_new:
-        or dword [rsp + frame.new_hover], paint.PAINT_CHROME_HOVER_NEW
+        .mot_hov_tab:
+            t0:32 = mem32[stack + frame.hit_id]
+            t0:32 += 1
+            t0:32 <<= paint.PAINT_CHROME_HOVER_TAB_SHIFT
+            t1:32 = mem32[stack + frame.new_hover]
+            t1:32 |= t0:32
+            mem32[stack + frame.new_hover] = t1
 
-    .mot_cmp_hover:
-        mov eax, [rsp + frame.new_hover]
-        cmp eax, [rbx + AppState.hover_chrome]
-        je .mot_cursor
-        mov [rbx + AppState.hover_chrome], eax
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
+        .mot_cmp_hover:
+            movi @t0, AppState.surf
+            t0 += st
+            a0:32 = mem32[stack + frame.new_hover]
+            a1:32 = mem32[t0 + (AppState.hover_chrome - AppState.surf)]
+            if a0:32 ~= a1:32 then
+                mem32[t0 + (AppState.hover_chrome - AppState.surf)] = a0
+                t1 = 1
+                mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+                mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+            end
 
-    .mot_cursor:
-        // 2. Determine desired cursor shape: resize edge -> header bar -> terminal text
-        mov edi, [r12 + abi.InputEvent.a]
-        mov esi, [r12 + abi.InputEvent.b]
-        mov edx, [rbx + AppState.surf + abi.Surface.width]
-        mov ecx, [rbx + AppState.surf + abi.Surface.height]
-        mov r8d, [rbx + AppState.win_state]
-        call lay.layout_hit_resize_edge
-        test eax, eax
-        jz .mot_not_edge
+            // 2. Determine desired cursor shape: resize edge -> header bar -> terminal text
+            a0:32 = mem32[ev + abi.InputEvent.a]
+            a1:32 = mem32[ev + abi.InputEvent.b]
+            a2:32 = mem32[t0 + abi.Surface.width]
+            a3:32 = mem32[t0 + abi.Surface.height]
+            a4:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+            invoke lay.layout_hit_resize_edge
+            if res:32 ~= 0 then
+                if res:32 == abi.EDGE_TOP_LEFT then
+                    a2 = abi.CURSOR_SHAPE_NWSE
+                elseif res:32 == abi.EDGE_BOTTOM_RIGHT then
+                    a2 = abi.CURSOR_SHAPE_NWSE
+                elseif res:32 == abi.EDGE_TOP_RIGHT then
+                    a2 = abi.CURSOR_SHAPE_NESW
+                elseif res:32 == abi.EDGE_BOTTOM_LEFT then
+                    a2 = abi.CURSOR_SHAPE_NESW
+                elseif res:32 == abi.EDGE_LEFT then
+                    a2 = abi.CURSOR_SHAPE_EW
+                elseif res:32 == abi.EDGE_RIGHT then
+                    a2 = abi.CURSOR_SHAPE_EW
+                else
+                    a2 = abi.CURSOR_SHAPE_NS
+                end
+                goto .mot_apply_cur
+            end
 
-        cmp eax, abi.EDGE_TOP_LEFT
-        je .cur_nwse
-        cmp eax, abi.EDGE_BOTTOM_RIGHT
-        je .cur_nwse
-        cmp eax, abi.EDGE_TOP_RIGHT
-        je .cur_nesw
-        cmp eax, abi.EDGE_BOTTOM_LEFT
-        je .cur_nesw
-        cmp eax, abi.EDGE_LEFT
-        je .cur_ew
-        cmp eax, abi.EDGE_RIGHT
-        je .cur_ew
-        mov edx, abi.CURSOR_SHAPE_NS
-        jmp .mot_apply_cur
-    .cur_nwse:
-        mov edx, abi.CURSOR_SHAPE_NWSE
-        jmp .mot_apply_cur
-    .cur_nesw:
-        mov edx, abi.CURSOR_SHAPE_NESW
-        jmp .mot_apply_cur
-    .cur_ew:
-        mov edx, abi.CURSOR_SHAPE_EW
-        jmp .mot_apply_cur
+            t0:32 = mem32[ev + abi.InputEvent.b]
+            if t0:32 >=s abi.TABBAR_H then
+                a2 = abi.CURSOR_SHAPE_TEXT
+                goto .mot_apply_cur
+            end
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[t0 + (AppState.test_card - AppState.surf)]
+            if t1:32 ~= 0 then
+                a2 = 0                  // abi.CURSOR_SHAPE_DEFAULT
+                goto .mot_apply_cur
+            end
 
-    .mot_not_edge:
-        cmp dword [r12 + abi.InputEvent.b], abi.TABBAR_H
-        jge .cur_text
-        cmp dword [rbx + AppState.test_card], 0
-        jne .cur_default
+            // In header bar: reuse hit_kind computed above
+            a0:32 = mem32[stack + frame.hit_kind]
+            if a0:32 == abi.HIT_TAB_ITEM then
+                a2 = abi.CURSOR_SHAPE_POINTER
+            elseif a0:32 == abi.HIT_TAB_CLOSE then
+                a2 = abi.CURSOR_SHAPE_POINTER
+            elseif a0:32 == abi.HIT_TAB_NEW then
+                a2 = abi.CURSOR_SHAPE_POINTER
+            elseif a0:32 == abi.HIT_WIN_CLOSE then
+                goto .cur_tl_ptr
+            elseif a0:32 == abi.HIT_WIN_MIN then
+                goto .cur_tl_ptr
+            elseif a0:32 == abi.HIT_WIN_MAX then
+                goto .cur_tl_ptr
+            else
+                a2 = 0
+            end
+            goto .mot_apply_cur
 
-        // In header bar: reuse hit_kind computed above
-        mov eax, [rsp + frame.hit_kind]
-        cmp eax, abi.HIT_TAB_ITEM
-        je .cur_pointer
-        cmp eax, abi.HIT_TAB_CLOSE
-        je .cur_pointer
-        cmp eax, abi.HIT_TAB_NEW
-        je .cur_pointer
-        cmp eax, abi.HIT_WIN_CLOSE
-        je .cur_tl_ptr
-        cmp eax, abi.HIT_WIN_MIN
-        je .cur_tl_ptr
-        cmp eax, abi.HIT_WIN_MAX
-        je .cur_tl_ptr
-        jmp .cur_default
-    .cur_tl_ptr:
-        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
-        jz .cur_default
-    .cur_pointer:
-        mov edx, abi.CURSOR_SHAPE_POINTER
-        jmp .mot_apply_cur
-    .cur_default:
-        xor edx, edx                    // abi.CURSOR_SHAPE_DEFAULT == 0
-        jmp .mot_apply_cur
-    .cur_text:
-        mov edx, abi.CURSOR_SHAPE_TEXT
+        .cur_tl_ptr:
+            t1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+            t1:32 &= abi.WIN_STATE_CSD
+            if t1:32 ~= 0 then
+                a2 = abi.CURSOR_SHAPE_POINTER
+            else
+                a2 = 0
+            end
 
-    .mot_apply_cur:
-        cmp edx, [rbx + AppState.last_cursor]
-        je .done
-        mov [rbx + AppState.last_cursor], edx
-        lea rdi, [rbx + AppState.disp]
-        mov esi, abi.WIN_OP_SET_CURSOR
-        call disp.disp_window_op
-        jmp .done
+        .mot_apply_cur:
+            movi @t0, AppState.last_cursor
+            t1:32 = mem32[st + t0]
+            if a2:32 ~= t1:32 then
+                mem32[st + t0] = a2
+                a0 = st
+                a1 = abi.WIN_OP_SET_CURSOR
+                invoke disp.disp_window_op
+            end
+            goto .done
 
-    .ev_button:
-        cmp dword [rbx + AppState.test_card], 0
-        jne .done
-        test dword [r12 + abi.InputEvent.flags], abi.EVF_PRESS
-        jz .done
-        cmp dword [r12 + abi.InputEvent.c], abi.BTN_LEFT
-        jne .done
+        .ev_button:
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[t0 + (AppState.test_card - AppState.surf)]
+            if t1:32 ~= 0 then
+                goto .done
+            end
+            t1:32 = mem32[ev + abi.InputEvent.flags]
+            t1:32 &= abi.EVF_PRESS
+            if t1:32 == 0 then
+                goto .done
+            end
+            t1:32 = mem32[ev + abi.InputEvent.c]
+            if t1:32 ~= abi.BTN_LEFT then
+                goto .done
+            end
 
-        // First: check outer resize band for native drag-to-resize
-        mov edi, [r12 + abi.InputEvent.a]
-        mov esi, [r12 + abi.InputEvent.b]
-        mov edx, [rbx + AppState.surf + abi.Surface.width]
-        mov ecx, [rbx + AppState.surf + abi.Surface.height]
-        mov r8d, [rbx + AppState.win_state]
-        call lay.layout_hit_resize_edge
-        test eax, eax
-        jz .btn_hit_layout
-        lea rdi, [rbx + AppState.disp]
-        mov esi, abi.WIN_OP_START_RESIZE
-        mov edx, eax
-        call disp.disp_window_op
-        jmp .done
+            // First: check outer resize band for native drag-to-resize
+            a0:32 = mem32[ev + abi.InputEvent.a]
+            a1:32 = mem32[ev + abi.InputEvent.b]
+            a2:32 = mem32[t0 + abi.Surface.width]
+            a3:32 = mem32[t0 + abi.Surface.height]
+            a4:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+            invoke lay.layout_hit_resize_edge
+            if res:32 ~= 0 then
+                a2:32 = res:32
+                a0 = st
+                a1 = abi.WIN_OP_START_RESIZE
+                invoke disp.disp_window_op
+                goto .done
+            end
 
-    .btn_hit_layout:
-        mov rdi, rbx
-        lea rsi, [rsp + frame.crect]
-        call _app_content_rect
+            a0 = st
+            addr_stack @a1, frame.crect
+            invoke _app_content_rect
 
-        lea rdi, [rbx + AppState.layout]
-        mov esi, [r12 + abi.InputEvent.a]
-        mov edx, [r12 + abi.InputEvent.b]
-        lea rcx, [rsp + frame.crect]
-        lea r8, [rsp + frame.hit_id]
-        call lay.layout_hit_test
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = mem32[ev + abi.InputEvent.a]
+            a2:32 = mem32[ev + abi.InputEvent.b]
+            addr_stack @a3, frame.crect
+            addr_stack @a4, frame.hit_id
+            invoke lay.layout_hit_test
 
-        cmp eax, abi.HIT_WIN_CLOSE
-        je .hit_win_close
-        cmp eax, abi.HIT_WIN_MIN
-        je .hit_win_min
-        cmp eax, abi.HIT_WIN_MAX
-        je .hit_win_max
-        cmp eax, abi.HIT_TITLE_DRAG
-        je .hit_title_drag
-        cmp eax, abi.HIT_TAB_NEW
-        je .hit_tab_new
-        cmp eax, abi.HIT_TAB_ITEM
-        je .hit_tab_item
-        cmp eax, abi.HIT_TAB_CLOSE
-        je .hit_tab_close
-        cmp eax, abi.HIT_PANE
-        je .hit_pane
-        jmp .done
+            if res:32 == abi.HIT_WIN_CLOSE then
+                movi @t0, AppState.surf
+                t0 += st
+                t1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+                t1:32 &= abi.WIN_STATE_CSD
+                if t1:32 ~= 0 then
+                    t1 = 0
+                    mem32[t0 + (AppState.running - AppState.surf)] = t1
+                end
+            elseif res:32 == abi.HIT_WIN_MIN then
+                movi @t0, AppState.win_state
+                t1:32 = mem32[st + t0]
+                t1:32 &= abi.WIN_STATE_CSD
+                if t1:32 ~= 0 then
+                    a0 = st
+                    a1 = abi.WIN_OP_MINIMIZE
+                    a2 = 0
+                    invoke disp.disp_window_op
+                end
+            elseif res:32 == abi.HIT_WIN_MAX then
+                movi @t0, AppState.win_state
+                t1:32 = mem32[st + t0]
+                t1:32 &= abi.WIN_STATE_CSD
+                if t1:32 ~= 0 then
+                    a0 = st
+                    a1 = abi.WIN_OP_TOGGLE_MAX
+                    a2 = 0
+                    invoke disp.disp_window_op
+                end
+            elseif res:32 == abi.HIT_TITLE_DRAG then
+                invoke linux.now_mono_ms
+                movi @t0, AppState.last_title_click_ms
+                t1 = mem64[st + t0]
+                if t1 ~= 0 then
+                    a2 = res
+                    a2 -= t1
+                    if a2 <=u 350 then
+                        t1 = 0
+                        mem64[st + t0] = t1
+                        a0 = st
+                        a1 = abi.WIN_OP_TOGGLE_MAX
+                        a2 = 0
+                        invoke disp.disp_window_op
+                        goto .done
+                    end
+                end
+                mem64[st + t0] = res
+                a0 = st
+                a1 = abi.WIN_OP_START_MOVE
+                a2 = 0
+                invoke disp.disp_window_op
+            elseif res:32 == abi.HIT_TAB_NEW then
+                a0 = st
+                a1 = abi.ACT_TAB_NEW
+                invoke _app_handle_action
+            elseif res:32 == abi.HIT_TAB_ITEM then
+                movi @a0, AppState.layout
+                a0 += st
+                a1:32 = mem32[stack + frame.hit_id]
+                invoke lay.layout_set_active_tab
+                if res:32 == 0 then
+                    a0 = st
+                    invoke app_sync_active_tab_sizes
+                    a0 = st
+                    invoke _app_sync_window_title
+                    movi @t0, AppState.surf
+                    t0 += st
+                    t1 = 1
+                    mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+                    mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+                end
+            elseif res:32 == abi.HIT_TAB_CLOSE then
+                a0 = st
+                a1:32 = mem32[stack + frame.hit_id]
+                invoke app_close_tab
+            elseif res:32 == abi.HIT_PANE then
+                movi @a0, AppState.layout
+                a0 += st
+                a1:32 = mem32[stack + frame.hit_id]
+                invoke lay.layout_set_active_pane
+                if res:32 == 0 then
+                    a0 = st
+                    invoke _app_sync_window_title
+                    movi @t0, AppState.surf
+                    t0 += st
+                    t1 = 1
+                    mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+                    mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+                end
+            end
+            goto .done
 
-    .hit_win_close:
-        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
-        jz .done
-        mov dword [rbx + AppState.running], 0
-        jmp .done
+        .ev_axis:
+            movi @t0, AppState.test_card
+            t1:32 = mem32[st + t0]
+            if t1:32 ~= 0 then
+                goto .done
+            end
+            t1:32 = mem32[ev + abi.InputEvent.a]
+            if t1:32 == 0 then
+                goto .done
+            end
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_active_pane
+            if res:32 <s 0 then
+                goto .done
+            end
+            a1:32 = res:32
+            a0 = st
+            invoke _app_pane_slot
+            if res == 0 then
+                goto .done
+            end
+            movi @a0, PaneSlot.scr
+            a0 += res
+            t1:32 = mem32[ev + abi.InputEvent.a]
+            a1 = APP_SCROLL_LINES
+            if t1:32 >=s 0 then
+                a1 = -APP_SCROLL_LINES
+            end
+            invoke scr.screen_scroll_view
+            movi @t0, AppState.need_paint
+            t1 = 1
+            mem32[st + t0] = t1
+            goto .done
 
-    .hit_win_min:
-        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
-        jz .done
-        lea rdi, [rbx + AppState.disp]
-        mov esi, abi.WIN_OP_MINIMIZE
-        xor edx, edx
-        call disp.disp_window_op
-        jmp .done
+        .ev_key:
+            t0:32 = mem32[ev + abi.InputEvent.flags]
+            t0:32 &= abi.EVF_RELEASE
+            if t0:32 ~= 0 then
+                movi @t0, AppState.surf
+                t0 += st
+                t1:32 = mem32[t0 + (AppState.rep_active - AppState.surf)]
+                if t1:32 ~= 0 then
+                    a0:32 = mem32[ev + abi.InputEvent.a]
+                    a1:32 = mem32[t0 + (AppState.rep_key - AppState.surf)]
+                    if a0:32 == a1:32 then
+                        a0 = st
+                        invoke _app_stop_repeat
+                    end
+                end
+                goto .done
+            end
 
-    .hit_win_max:
-        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
-        jz .done
-        lea rdi, [rbx + AppState.disp]
-        mov esi, abi.WIN_OP_TOGGLE_MAX
-        xor edx, edx
-        call disp.disp_window_op
-        jmp .done
+            a0:32 = mem32[ev + abi.InputEvent.a]
+            a1:32 = mem32[ev + abi.InputEvent.b]
+            invoke keys.keys_lookup_action
+            if res:32 ~= 0 then
+                // Shortcut action: stop any active repeat timer on fresh press
+                ev:32 = res:32
+                a0 = st
+                invoke _app_stop_repeat
+                a0 = st
+                a1:32 = ev:32
+                invoke _app_handle_action
+                goto .done
+            end
 
-    .hit_title_drag:
-        call linux.now_mono_ms
-        mov rcx, [rbx + AppState.last_title_click_ms]
-        test rcx, rcx
-        jz .title_single
-        mov rdx, rax
-        sub rdx, rcx
-        cmp rdx, 350
-        ja .title_single
-        mov qword [rbx + AppState.last_title_click_ms], 0
-        lea rdi, [rbx + AppState.disp]
-        mov esi, abi.WIN_OP_TOGGLE_MAX
-        xor edx, edx
-        call disp.disp_window_op
-        jmp .done
-    .title_single:
-        mov [rbx + AppState.last_title_click_ms], rax
-        lea rdi, [rbx + AppState.disp]
-        mov esi, abi.WIN_OP_START_MOVE
-        xor edx, edx
-        call disp.disp_window_op
-        jmp .done
+            a0 = st
+            a1:32 = mem32[ev + abi.InputEvent.a]
+            a2:32 = mem32[ev + abi.InputEvent.b]
+            a3:32 = mem32[ev + abi.InputEvent.c]
+            invoke _app_send_key_to_active_pane
 
-    .hit_tab_new:
-        mov rdi, rbx
-        mov esi, abi.ACT_TAB_NEW
-        call _app_handle_action
-        jmp .done
+            // Arm Wayland repeat timer on fresh press (X11 returns rep_rate=0)
+            t0:32 = mem32[ev + abi.InputEvent.flags]
+            t1:32 = t0:32
+            t1:32 &= abi.EVF_PRESS
+            if t1:32 == 0 then
+                goto .done
+            end
+            t0:32 &= abi.EVF_REPEAT
+            if t0:32 ~= 0 then
+                goto .done
+            end
 
-    .hit_tab_item:
-        lea rdi, [rbx + AppState.layout]
-        mov esi, [rsp + frame.hit_id]
-        call lay.layout_set_active_tab
-        test eax, eax
-        jnz .done
-        mov rdi, rbx
-        call app_sync_active_tab_sizes
-        mov rdi, rbx
-        call _app_sync_window_title
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
+            a0 = st
+            movi @a1, AppState.rep_rate
+            a1 += st
+            movi @a2, AppState.rep_delay_ms
+            a2 += st
+            invoke disp.disp_repeat_info
 
-    .hit_tab_close:
-        mov rdi, rbx
-        mov esi, [rsp + frame.hit_id]
-        call app_close_tab
-        jmp .done
-
-    .hit_pane:
-        lea rdi, [rbx + AppState.layout]
-        mov esi, [rsp + frame.hit_id]
-        call lay.layout_set_active_pane
-        test eax, eax
-        jnz .done
-        mov rdi, rbx
-        call _app_sync_window_title
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
-
-    .ev_axis:
-        cmp dword [rbx + AppState.test_card], 0
-        jne .done
-        mov ecx, [r12 + abi.InputEvent.a]
-        test ecx, ecx
-        jz .done
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_active_pane
-        test eax, eax
-        js .done
-        mov rdi, rbx
-        mov esi, eax
-        call _app_pane_slot
-        test rax, rax
-        jz .done
-        mov esi, APP_SCROLL_LINES
-        cmp dword [r12 + abi.InputEvent.a], 0
-        jl .axis_apply
-        mov esi, -APP_SCROLL_LINES
-    .axis_apply:
-        lea rdi, [rax + PaneSlot.scr]
-        call scr.screen_scroll_view
-        mov dword [rbx + AppState.need_paint], 1
-        jmp .done
-
-    .ev_key:
-        test dword [r12 + abi.InputEvent.flags], abi.EVF_RELEASE
-        jz .key_press_or_rep
-        cmp dword [rbx + AppState.rep_active], 0
-        je .done
-        mov eax, [r12 + abi.InputEvent.a]
-        cmp eax, [rbx + AppState.rep_key]
-        jne .done
-        mov rdi, rbx
-        call _app_stop_repeat
-        jmp .done
-
-    .key_press_or_rep:
-        mov edi, [r12 + abi.InputEvent.a]
-        mov esi, [r12 + abi.InputEvent.b]
-        call keys.keys_lookup_action
-        test eax, eax
-        jz .key_to_pty
-
-        // Shortcut action: stop any active repeat timer on fresh press
-        mov r12d, eax
-        mov rdi, rbx
-        call _app_stop_repeat
-        mov rdi, rbx
-        mov esi, r12d
-        call _app_handle_action
-        jmp .done
-
-    .key_to_pty:
-        mov rdi, rbx
-        mov esi, [r12 + abi.InputEvent.a]
-        mov edx, [r12 + abi.InputEvent.b]
-        mov ecx, [r12 + abi.InputEvent.c]
-        call _app_send_key_to_active_pane
-
-        // Arm Wayland repeat timer on fresh press (X11 returns rep_rate=0)
-        mov eax, [r12 + abi.InputEvent.flags]
-        test eax, abi.EVF_PRESS
-        jz .done
-        test eax, abi.EVF_REPEAT
-        jnz .done
-
-        lea rdi, [rbx + AppState.disp]
-        lea rsi, [rbx + AppState.rep_rate]
-        lea rdx, [rbx + AppState.rep_delay_ms]
-        call disp.disp_repeat_info
-
-        cmp dword [rbx + AppState.rep_rate], 0
-        je .done
-        mov eax, [r12 + abi.InputEvent.a]
-        mov [rbx + AppState.rep_key], eax
-        mov eax, [r12 + abi.InputEvent.b]
-        mov [rbx + AppState.rep_mods], eax
-        mov eax, [r12 + abi.InputEvent.c]
-        mov [rbx + AppState.rep_sym], eax
-        mov dword [rbx + AppState.rep_active], 1
-        mov rdi, rbx
-        mov esi, 1
-        call _app_set_repeat_timer
-
-    .done:
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[t0 + (AppState.rep_rate - AppState.surf)]
+            if t1:32 == 0 then
+                goto .done
+            end
+            t1:32 = mem32[ev + abi.InputEvent.a]
+            mem32[t0 + (AppState.rep_key - AppState.surf)] = t1
+            t1:32 = mem32[ev + abi.InputEvent.b]
+            mem32[t0 + (AppState.rep_mods - AppState.surf)] = t1
+            t1:32 = mem32[ev + abi.InputEvent.c]
+            mem32[t0 + (AppState.rep_sym - AppState.surf)] = t1
+            t1 = 1
+            mem32[t0 + (AppState.rep_active - AppState.surf)] = t1
+            a0 = st
+            a1 = 1
+            invoke _app_set_repeat_timer
+        .done:
+        end
+        ret
     end
-    ret
 
-// _app_drain_pane(rdi=AppState*, esi=pane_id_i32) -> eax=1 if closed/EOF else 0
+// _app_drain_pane(arg0=AppState*, arg1=pane_id_i32) -> ret0=1 if closed/EOF else 0
 _app_drain_pane:
-    frame save rbx, rbp, r12, r13, r14, r15, align 16
-        mov rbx, rdi                    // AppState*
-        mov r12d, esi                   // pane_id
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, pid @ abi.s1, pane @ abi.s2, budget @ abi.s3, closed @ abi.s4, got_any @ abi.s5
 
-        call _app_pane_slot
-        test rax, rax
-        jz .ret_zero
-        mov r13, rax                    // PaneSlot*
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            st = a0
+            pid:32 = a1:32
 
-        mov r14d, APP_PTY_BUDGET        // remaining byte budget
-        xor r15d, r15d                  // closed = 0
-        xor ebp, ebp                    // got_any = 0
+            invoke _app_pane_slot
+            if res == 0 then
+                res = 0
+                goto .done
+            end
+            pane = res
 
-    .lp:
-        test r14d, r14d
-        jz .finish
+            movi @budget, APP_PTY_BUDGET
+            closed = 0
+            got_any = 0
 
-        mov edx, r14d
-        cmp edx, APP_READ_BUF_CAP
-        jbe .chunk_ok
-        mov edx, APP_READ_BUF_CAP
-    .chunk_ok:
-        lea rdi, [r13 + PaneSlot.pty]
-        lea rsi, [rbx + AppState.read_buf]
-        call pty.pty_read
-        test rax, rax
-        jg .got_bytes
-        jz .eof
-        cmp rax, -abi.EAGAIN
-        je .finish
-        cmp rax, -abi.EINTR
-        je .finish
-        // -EIO or other fatal read error -> peer closed
-    .eof:
-        mov r15d, 1
-        jmp .finish
+        .lp:
+            if budget:32 == 0 then
+                goto .finish
+            end
 
-    .got_bytes:
-        mov ebp, 1
-        sub r14d, eax
-        mov rcx, rax                    // len
+            a2:32 = budget:32
+            t0 = APP_READ_BUF_CAP
+            if a2:32 >u t0:32 then
+                a2 = APP_READ_BUF_CAP
+            end
+            a0 = pane
+            a0 += PaneSlot.pty
+            movi @a1, AppState.read_buf
+            a1 += st
+            invoke pty.pty_read
+            if res >s 0 then
+                goto .got_bytes
+            end
+            if res == 0 then
+                closed = 1
+                goto .finish
+            end
+            t0 = -abi.EAGAIN
+            if res == t0 then
+                goto .finish
+            end
+            t0 = -abi.EINTR
+            if res == t0 then
+                goto .finish
+            end
+            // -EIO or other fatal read error -> peer closed
+            closed = 1
+            goto .finish
 
-        // Feed VT parser
-        lea rdi, [r13 + PaneSlot.vt]
-        lea rsi, [r13 + PaneSlot.scr]
-        lea rdx, [rbx + AppState.read_buf]
-        call vt.vt_feed
+        .got_bytes:
+            got_any = 1
+            budget:32 -= res:32
+            a3 = res                    // len
 
-        // Flush any terminal replies (CPR/DA1/DSR) back to PTY
-        mov edx, [r13 + PaneSlot.scr + scr.Screen.reply_len]
-        test edx, edx
-        jz .check_title
-        mov dword [r13 + PaneSlot.scr + scr.Screen.reply_len], 0
-        lea rdi, [r13 + PaneSlot.pty]
-        lea rsi, [r13 + PaneSlot.scr + scr.Screen.reply_buf]
-        call pty.pty_queue_write
+            // Feed VT parser
+            movi @a0, PaneSlot.vt
+            a0 += pane
+            movi @a1, PaneSlot.scr
+            a1 += pane
+            movi @a2, AppState.read_buf
+            a2 += st
+            invoke vt.vt_feed
 
-    .check_title:
-        cmp dword [r13 + PaneSlot.scr + scr.Screen.title_dirty], 0
-        je .lp
-        mov dword [r13 + PaneSlot.scr + scr.Screen.title_dirty], 0
+            // Flush any terminal replies (CPR/DA1/DSR) back to PTY
+            movi @t0, PaneSlot.scr
+            t0 += pane
+            a2:32 = mem32[t0 + scr.Screen.reply_len]
+            if a2:32 ~= 0 then
+                t1 = 0
+                mem32[t0 + scr.Screen.reply_len] = t1
+                a0 = pane
+                a0 += PaneSlot.pty
+                a1 = t0
+                a1 += scr.Screen.reply_buf
+                invoke pty.pty_queue_write
+            end
 
-        // Find owning tab for pane_id (r12d) and update its title
-        mov r8d, [rbx + AppState.layout + lay.LayoutState.tab_count]
-        xor r9d, r9d
-    .t_lp:
-        cmp r9d, r8d
-        jae .check_win_title
-        mov eax, r9d
-        imul rax, rax, lay.TabState.SIZE
-        lea r10, [rbx + AppState.layout + lay.LayoutState.tabs + rax]
-        xor r11d, r11d
-    .n_lp:
-        cmp r11d, abi.MAX_NODES_PER_TAB
-        jae .t_next
-        mov eax, r11d
-        shl eax, 4
-        cmp byte [r10 + lay.TabState.nodes + rax + lay.SplitNode.used], lay.NODE_LEAF
-        jne .n_next
-        cmp [r10 + lay.TabState.nodes + rax + lay.SplitNode.pane_id], r12d
-        je .t_hit
-    .n_next:
-        add r11d, 1
-        jmp .n_lp
-    .t_next:
-        add r9d, 1
-        jmp .t_lp
+            movi @t0, PaneSlot.scr + scr.Screen.title_dirty
+            t1:32 = mem32[pane + t0]
+            if t1:32 == 0 then
+                goto .lp
+            end
+            t1 = 0
+            mem32[pane + t0] = t1
 
-    .t_hit:
-        lea rdi, [rbx + AppState.layout]
-        mov esi, r9d
-        lea rdx, [r13 + PaneSlot.scr + scr.Screen.title]
-        mov ecx, [r13 + PaneSlot.scr + scr.Screen.title_len]
-        call lay.layout_set_tab_title
+            // Find owning tab for pane_id (pid) and update its title
+            movi @t0, AppState.layout + lay.LayoutState.tab_count
+            a4:32 = mem32[st + t0]      // tab_count
+            a5 = 0                      // tab_idx
+            while a5:32 <u a4:32 do
+                t0 = a5
+                movi @t1, lay.TabState.SIZE
+                t0 *= t1
+                movi @t1, AppState.layout + lay.LayoutState.tabs
+                t0 += st
+                t0 += t1
+                t0 += lay.TabState.nodes    // &tabs[a5].nodes[0]
 
-    .check_win_title:
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_active_pane
-        cmp eax, r12d
-        jne .lp
-        lea rdi, [rbx + AppState.disp]
-        lea rsi, [r13 + PaneSlot.scr + scr.Screen.title]
-        call disp.disp_set_title
-        jmp .lp
+                a2 = 0                      // node_idx
+                while a2:32 <u abi.MAX_NODES_PER_TAB do
+                    t1 = a2
+                    t1 <<= 4
+                    t1 += t0
+                    a3:32 = mem8[t1 + lay.SplitNode.used]
+                    if a3:32 == lay.NODE_LEAF then
+                        a3:32 = mem32[t1 + lay.SplitNode.pane_id]
+                        if a3:32 == pid:32 then
+                            movi @a0, AppState.layout
+                            a0 += st
+                            a1:32 = a5:32
+                            movi @a2, PaneSlot.scr
+                            a2 += pane
+                            a3:32 = mem32[a2 + scr.Screen.title_len]
+                            a2 += scr.Screen.title
+                            invoke lay.layout_set_tab_title
+                            goto .check_win_title
+                        end
+                    end
+                    a2:32 += 1
+                end
+                a5:32 += 1
+            end
 
-    .finish:
-        test ebp, ebp
-        jz .ret_closed
-        mov dword [rbx + AppState.need_paint], 1
-    .ret_closed:
-        mov eax, r15d
-        jmp .done
-    .ret_zero:
-        xor eax, eax
-    .done:
+        .check_win_title:
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_active_pane
+            if res:32 == pid:32 then
+                a0 = st
+                movi @a1, PaneSlot.scr + scr.Screen.title
+                a1 += pane
+                invoke disp.disp_set_title
+            end
+            goto .lp
+
+        .finish:
+            if got_any:32 ~= 0 then
+                movi @t0, AppState.need_paint
+                t1 = 1
+                mem32[st + t0] = t1
+            end
+            res:32 = closed:32
+        .done:
+        end
+        ret
     end
-    ret
 
-// _app_reap_children(rdi=AppState*)
+// _app_reap_children(arg0=AppState*)
 _app_reap_children:
-    frame save rbx, r12, r13, locals(siginfo: u8[128], wstatus: i32), align 16
-        mov rbx, rdi
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, child_pid @ abi.s1, pid @ abi.s2
 
-        // Drain signalfd
-        mov eax, [rbx + AppState.sigfd]
-        test eax, eax
-        js .wait_lp
-    .drain_sfd:
-        mov edi, [rbx + AppState.sigfd]
-        lea rsi, [rsp + frame.siginfo]
-        mov edx, 128
-        call linux.sys_read
-        test rax, rax
-        jg .drain_sfd
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(siginfo: u8[128], wstatus: i32), align 16
+            st = a0
 
-    .wait_lp:
-        mov rdi, -1
-        lea rsi, [rsp + frame.wstatus]
-        mov edx, abi.WNOHANG
-        xor ecx, ecx
-        call linux.sys_wait4
-        test rax, rax
-        jle .done
-        mov r12d, eax                   // exited child_pid
+            // Drain signalfd
+            movi @t0, AppState.sigfd
+            t1:32 = mem32[st + t0]
+            if t1:32 >=s 0 then
+                repeat
+                    movi @t0, AppState.sigfd
+                    a0:32 = mem32[st + t0]
+                    addr_stack @a1, frame.siginfo
+                    a2 = 128
+                    invoke linux.sys_read
+                until res <=s 0
+            end
 
-        // Find matching active PaneSlot
-        xor r13d, r13d
-    .find_pane:
-        cmp r13d, abi.MAX_PANES
-        jae .wait_lp
-        mov eax, r13d
-        imul rax, rax, PaneSlot.SIZE
-        lea r8, [rbx + AppState.panes + rax]
-        cmp dword [r8 + PaneSlot.used], 0
-        je .next_pane
-        cmp [r8 + PaneSlot.pty + pty.Pty.child_pid], r12d
-        je .matched_pane
-    .next_pane:
-        add r13d, 1
-        jmp .find_pane
+        .wait_lp:
+            a0 = -1
+            addr_stack @a1, frame.wstatus
+            a2 = abi.WNOHANG
+            a3 = 0
+            invoke linux.sys_wait4
+            if res <=s 0 then
+                goto .done
+            end
+            child_pid:32 = res:32
 
-    .matched_pane:
-        mov dword [r8 + PaneSlot.pty + pty.Pty.alive], 0
-        mov eax, [rsp + frame.wstatus]
-        mov [r8 + PaneSlot.pty + pty.Pty.exit_status], eax
+            // Find matching active PaneSlot
+            pid = 0
+            while pid:32 <u abi.MAX_PANES do
+                t0 = pid
+                movi @t1, PaneSlot.SIZE
+                t0 *= t1
+                movi @a2, AppState.panes
+                a2 += st
+                a2 += t0
+                t0:32 = mem32[a2 + PaneSlot.used]
+                if t0:32 ~= 0 then
+                    t0:32 = mem32[a2 + PaneSlot.pty + pty.Pty.child_pid]
+                    if t0:32 == child_pid:32 then
+                        t0 = 0
+                        mem32[a2 + PaneSlot.pty + pty.Pty.alive] = t0
+                        t0:32 = mem32[stack + frame.wstatus]
+                        mem32[a2 + PaneSlot.pty + pty.Pty.exit_status] = t0
 
-        // Drain any trailing bytes before closing pane
-        mov rdi, rbx
-        mov esi, r13d
-        call _app_drain_pane
+                        // Drain any trailing bytes before closing pane
+                        a0 = st
+                        a1:32 = pid:32
+                        invoke _app_drain_pane
 
-        mov rdi, rbx
-        mov esi, r13d
-        call app_close_pane
-        jmp .wait_lp
+                        a0 = st
+                        a1:32 = pid:32
+                        invoke app_close_pane
+                        goto .wait_lp
+                    end
+                end
+                pid:32 += 1
+            end
+            goto .wait_lp
 
-    .done:
+        .done:
+        end
+        ret
     end
-    ret
 
-// _app_paint_and_present(rdi=AppState*)
+// _app_paint_and_present(arg0=AppState*)
 _app_paint_and_present:
-    frame save rbx, r12, r13, r14, r15, locals(crect: abi.Rect, placements: abi.PanePlacement[abi.MAX_LEAVES_TAB], dividers: abi.Rect[abi.MAX_NODES_PER_TAB]), align 16
-        mov rbx, rdi
-        cmp qword [rbx + AppState.surf + abi.Surface.pixels], 0
-        je .done
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, pcount @ abi.s1, pidx @ abi.s2, pl @ abi.s3, pane @ abi.s4
 
-        cmp dword [rbx + AppState.test_card], 0
-        je .paint_normal
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(crect: abi.Rect, placements: abi.PanePlacement[abi.MAX_LEAVES_TAB], dividers: abi.Rect[abi.MAX_NODES_PER_TAB]), align 16
+            st = a0
+            movi @t0, AppState.surf
+            t0 += st
+            t1 = mem64[t0 + abi.Surface.pixels]
+            if t1 == 0 then
+                goto .done
+            end
 
-        lea rdi, [rbx + AppState.surf]
-        mov esi, [rbx + AppState.bg_alpha]
-        call paint.paint_test_card
-        jmp .present
+            t1:32 = mem32[t0 + (AppState.test_card - AppState.surf)]
+            if t1:32 ~= 0 then
+                a0 = t0
+                a1:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
+                invoke paint.paint_test_card
+                goto .present
+            end
 
-    .paint_normal:
-        // 1. Unified CSD Header + Tab Bar
-        xor ecx, ecx
-        cmp dword [rbx + AppState.focused], 0
-        je .hc_csd
-        or ecx, paint.PAINT_CHROME_FOCUSED
-    .hc_csd:
-        test dword [rbx + AppState.win_state], abi.WIN_STATE_CSD
-        jz .hc_hov
-        or ecx, paint.PAINT_CHROME_CSD
-    .hc_hov:
-        or ecx, dword [rbx + AppState.hover_chrome]
-        mov eax, [rbx + AppState.ui_style]
-        shl eax, paint.PAINT_CHROME_STYLE_SHIFT
-        or ecx, eax
-        cmp dword [rbx + AppState.has_blur], 0
-        jne .hc_frost
-        cmp dword [rbx + AppState.bg_alpha], 215
-        ja .hc_call
-    .hc_frost:
-        or ecx, paint.PAINT_CHROME_FROST
-    .hc_call:
-        lea rdi, [rbx + AppState.surf]
-        lea rsi, [rbx + AppState.layout]
-        mov edx, [rbx + AppState.bg_alpha]
-        call paint.paint_header_bar
+            // 1. Unified CSD Header + Tab Bar
+            a3 = 0
+            t1:32 = mem32[t0 + (AppState.focused - AppState.surf)]
+            if t1:32 ~= 0 then
+                a3:32 |= paint.PAINT_CHROME_FOCUSED
+            end
+            t1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+            t1:32 &= abi.WIN_STATE_CSD
+            if t1:32 ~= 0 then
+                a3:32 |= paint.PAINT_CHROME_CSD
+            end
+            t1:32 = mem32[t0 + (AppState.hover_chrome - AppState.surf)]
+            a3:32 |= t1:32
+            t1:32 = mem32[t0 + (AppState.ui_style - AppState.surf)]
+            t1:32 <<= paint.PAINT_CHROME_STYLE_SHIFT
+            a3:32 |= t1:32
+            t1:32 = mem32[t0 + (AppState.has_blur - AppState.surf)]
+            if t1:32 ~= 0 then
+                a3:32 |= paint.PAINT_CHROME_FROST
+            else
+                t1:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
+                if t1:32 <=u 215 then
+                    a3:32 |= paint.PAINT_CHROME_FROST
+                end
+            end
+            a0 = t0
+            movi @a1, AppState.layout
+            a1 += st
+            a2:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
+            invoke paint.paint_header_bar
 
-        // 2. Content rect, panes & dividers
-        mov rdi, rbx
-        lea rsi, [rsp + frame.crect]
-        call _app_content_rect
+            // 2. Content rect, panes & dividers
+            a0 = st
+            addr_stack @a1, frame.crect
+            invoke _app_content_rect
 
-        lea rdi, [rbx + AppState.layout]
-        lea rsi, [rsp + frame.crect]
-        lea rdx, [rsp + frame.placements]
-        mov ecx, abi.MAX_LEAVES_TAB
-        call lay.layout_compute_panes
-        mov r12d, eax                   // pane_count
+            movi @a0, AppState.layout
+            a0 += st
+            addr_stack @a1, frame.crect
+            addr_stack @a2, frame.placements
+            a3 = abi.MAX_LEAVES_TAB
+            invoke lay.layout_compute_panes
+            pcount:32 = res:32
 
-        lea rdi, [rbx + AppState.layout]
-        lea rsi, [rsp + frame.crect]
-        lea rdx, [rsp + frame.dividers]
-        mov ecx, abi.MAX_NODES_PER_TAB
-        call lay.layout_compute_dividers
+            movi @a0, AppState.layout
+            a0 += st
+            addr_stack @a1, frame.crect
+            addr_stack @a2, frame.dividers
+            a3 = abi.MAX_NODES_PER_TAB
+            invoke lay.layout_compute_dividers
 
-        lea rdi, [rbx + AppState.surf]
-        lea rsi, [rsp + frame.dividers]
-        mov edx, eax
-        call paint.paint_dividers
+            a2:32 = res:32
+            movi @a0, AppState.surf
+            a0 += st
+            addr_stack @a1, frame.dividers
+            invoke paint.paint_dividers
 
-        // 3. Paint each visible pane
-        xor r13d, r13d
-    .pane_lp:
-        cmp r13d, r12d
-        jae .paint_frame
-        mov eax, r13d
-        imul rax, rax, abi.PanePlacement.SIZE
-        lea r14, [rsp + frame.placements + rax]
+            // 3. Paint each visible pane
+            pidx = 0
+            while pidx:32 <u pcount:32 do
+                t0 = pidx
+                t1 = abi.PanePlacement.SIZE
+                t0 *= t1
+                addr_stack @pl, frame.placements
+                pl += t0
 
-        mov rdi, rbx
-        mov esi, [r14 + abi.PanePlacement.pane_id]
-        call _app_pane_slot
-        test rax, rax
-        jz .pane_next
-        mov r15, rax
+                a0 = st
+                a1:32 = mem32[pl + abi.PanePlacement.pane_id]
+                invoke _app_pane_slot
+                if res ~= 0 then
+                    pane = res
 
-        xor r8d, r8d
-        cmp dword [r14 + abi.PanePlacement.is_active], 0
-        je .f_foc
-        or r8d, paint.PAINT_FLAG_ACTIVE_PANE
-    .f_foc:
-        cmp dword [rbx + AppState.focused], 0
-        je .f_blk
-        or r8d, paint.PAINT_FLAG_WIN_FOCUSED
-    .f_blk:
-        cmp dword [rbx + AppState.blink_on], 0
-        je .f_mp
-        or r8d, paint.PAINT_FLAG_CURSOR_BLINK
-    .f_mp:
-        cmp r12d, 1
-        jbe .f_full
-        or r8d, paint.PAINT_FLAG_MULTI_PANE
-    .f_full:
-        cmp dword [rbx + AppState.full_repaint], 0
-        je .f_style
-        or r8d, paint.PAINT_FLAG_FORCE_FULL
-    .f_style:
-        mov eax, [rbx + AppState.ui_style]
-        shl eax, paint.PAINT_FLAG_STYLE_SHIFT
-        or r8d, eax
+                    // Ensure previous and current cursor rows are always marked dirty
+                    t0:32 = mem32[pane + PaneSlot.last_cur_row]
+                    movi @a1, PaneSlot.scr
+                    a1 += pane
+                    t1:32 = mem32[a1 + scr.Screen.cur_row]
+                    if t0:32 ~= t1:32 then
+                        a2 = a1
+                        a2 += scr.Screen.dirty_rows
+                        a3 = 1
+                        if t0:32 <u abi.MAX_ROWS then
+                            mem8[a2 + t0] = a3
+                        end
+                        if t1:32 <u abi.MAX_ROWS then
+                            mem8[a2 + t1] = a3
+                        end
+                        mem32[pane + PaneSlot.last_cur_row] = t1
+                    end
 
-    .do_paint:
-        // Ensure previous and current cursor rows are always marked dirty (prevents ghost cursors)
-        mov eax, [r15 + PaneSlot.last_cur_row]
-        mov ecx, [r15 + PaneSlot.scr + scr.Screen.cur_row]
-        cmp eax, ecx
-        je .same_cur_row
-        cmp eax, abi.MAX_ROWS
-        jae .mark_new_cur
-        mov byte [r15 + PaneSlot.scr + scr.Screen.dirty_rows + rax], 1
-    .mark_new_cur:
-        cmp ecx, abi.MAX_ROWS
-        jae .store_cur_row
-        mov byte [r15 + PaneSlot.scr + scr.Screen.dirty_rows + rcx], 1
-    .store_cur_row:
-        mov [r15 + PaneSlot.last_cur_row], ecx
-    .same_cur_row:
+                    movi @a0, AppState.surf
+                    a0 += st
+                    a4 = 0
+                    t1:32 = mem32[pl + abi.PanePlacement.is_active]
+                    if t1:32 ~= 0 then
+                        a4:32 |= paint.PAINT_FLAG_ACTIVE_PANE
+                    end
+                    t1:32 = mem32[a0 + (AppState.focused - AppState.surf)]
+                    if t1:32 ~= 0 then
+                        a4:32 |= paint.PAINT_FLAG_WIN_FOCUSED
+                    end
+                    t1:32 = mem32[a0 + (AppState.blink_on - AppState.surf)]
+                    if t1:32 ~= 0 then
+                        a4:32 |= paint.PAINT_FLAG_CURSOR_BLINK
+                    end
+                    if pcount:32 >u 1 then
+                        a4:32 |= paint.PAINT_FLAG_MULTI_PANE
+                    end
+                    t1:32 = mem32[a0 + (AppState.full_repaint - AppState.surf)]
+                    if t1:32 ~= 0 then
+                        a4:32 |= paint.PAINT_FLAG_FORCE_FULL
+                    end
+                    t1:32 = mem32[a0 + (AppState.ui_style - AppState.surf)]
+                    t1:32 <<= paint.PAINT_FLAG_STYLE_SHIFT
+                    a4:32 |= t1:32
 
-        lea rdi, [rbx + AppState.surf]
-        lea rsi, [r15 + PaneSlot.scr]
-        lea rdx, [r14 + abi.PanePlacement.rect]
-        mov ecx, [rbx + AppState.bg_alpha]
-        mov r9d, [rbx + AppState.scale]
-        call paint.paint_pane
+                    // a0 = &st->surf, a1 = &pane->scr
+                    a2 = pl
+                    a2 += abi.PanePlacement.rect
+                    a3:32 = mem32[a0 + (AppState.bg_alpha - AppState.surf)]
+                    a5:32 = mem32[a0 + (AppState.scale - AppState.surf)]
+                    invoke paint.paint_pane
 
-        lea rdi, [r15 + PaneSlot.scr]
-        call scr.screen_clear_dirty
+                    movi @a0, PaneSlot.scr
+                    a0 += pane
+                    invoke scr.screen_clear_dirty
+                end
+                pidx:32 += 1
+            end
 
-    .pane_next:
-        add r13d, 1
-        jmp .pane_lp
+            // 4. Rounded corners + frosted-glass specular rim
+            movi @a0, AppState.surf
+            a0 += st
+            a1:32 = mem32[a0 + (AppState.bg_alpha - AppState.surf)]
+            a2:32 = mem32[a0 + (AppState.win_state - AppState.surf)]
+            a3:32 = mem32[st + disp.Display.has_alpha]
+            t1:32 = mem32[a0 + (AppState.ui_style - AppState.surf)]
+            t1:32 <<= paint.PAINT_FRAME_STYLE_SHIFT
+            a3:32 |= t1:32
+            t1:32 = mem32[a0 + (AppState.has_blur - AppState.surf)]
+            if t1:32 ~= 0 then
+                a3:32 |= paint.PAINT_FRAME_FROST
+            elseif a1:32 <=u 215 then
+                a3:32 |= paint.PAINT_FRAME_FROST
+            end
+            invoke paint.paint_window_frame
 
-    .paint_frame:
-        // 4. Rounded corners + frosted-glass specular rim (2px bevel when frosted)
-        lea rdi, [rbx + AppState.surf]
-        mov esi, [rbx + AppState.bg_alpha]
-        mov edx, [rbx + AppState.win_state]
-        mov ecx, [rbx + AppState.disp + disp.Display.has_alpha]
-        mov eax, [rbx + AppState.ui_style]
-        shl eax, paint.PAINT_FRAME_STYLE_SHIFT
-        or ecx, eax
-        cmp dword [rbx + AppState.has_blur], 0
-        jne .pf_frost
-        cmp dword [rbx + AppState.bg_alpha], 215
-        ja .pf_call
-    .pf_frost:
-        or ecx, paint.PAINT_FRAME_FROST
-    .pf_call:
-        call paint.paint_window_frame
+        .present:
+            // is_opaque = 0 whenever bg_alpha < 255 OR rounded corners are active
+            movi @t0, AppState.surf
+            t0 += st
+            a3 = 0
+            t1:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
+            if t1:32 >=u 255 then
+                t1:32 = mem32[st + disp.Display.has_alpha]
+                if t1:32 == 0 then
+                    a3 = 1
+                else
+                    t1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+                    a2:32 = t1:32
+                    a2:32 &= abi.WIN_STATE_CSD
+                    if a2:32 == 0 then
+                        a3 = 1
+                    else
+                        t1:32 &= abi.WIN_STATE_TILED | abi.WIN_STATE_MAXIMIZED | abi.WIN_STATE_FULLSCREEN
+                        if t1:32 ~= 0 then
+                            a3 = 1
+                        end
+                    end
+                end
+            end
+            a0 = st
+            a1 = t0
+            a2 = 0
+            invoke disp.disp_present
 
-    .present:
-        // is_opaque = 0 whenever bg_alpha < 255 OR rounded corners are active
-        xor ecx, ecx
-        cmp dword [rbx + AppState.bg_alpha], 255
-        jb .do_present
-        cmp dword [rbx + AppState.disp + disp.Display.has_alpha], 0
-        je .is_opaque
-        mov eax, [rbx + AppState.win_state]
-        test eax, abi.WIN_STATE_CSD
-        jz .is_opaque
-        test eax, abi.WIN_STATE_TILED | abi.WIN_STATE_MAXIMIZED | abi.WIN_STATE_FULLSCREEN
-        jz .do_present
-    .is_opaque:
-        mov ecx, 1
-    .do_present:
-        lea rdi, [rbx + AppState.disp]
-        lea rsi, [rbx + AppState.surf]
-        xor edx, edx
-        call disp.disp_present
-
-        mov dword [rbx + AppState.need_paint], 0
-        mov dword [rbx + AppState.full_repaint], 0
-    .done:
+            movi @t0, AppState.surf
+            t0 += st
+            t1 = 0
+            mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+            mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+        .done:
+        end
+        ret
     end
-    ret
 
-// app_run(rdi=AppConfig*, rsi=envp) -> eax=exit_code
+// app_run(arg0=AppConfig*, arg1=envp) -> ret0=exit_code
 app_run:
-    frame save rbx, rbp, r12, r13, r14, r15, locals(sa: abi.KernelSigAction, sigmask: u64, opts: abi.DisplayOpts, crect: abi.Rect, ev: abi.InputEvent, texp: u64, pfds: abi.PollFd[APP_POLL_CAP], pfd_pane: i32[APP_POLL_CAP], exit_code: u32, nfds: u32, sig_slot: i32, tmr_slot: i32, pane_start: u32), align 16
-        mov r12, rdi                    // AppConfig*
-        mov r13, rsi                    // envp
-        mov dword [rsp + frame.exit_code], 1
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let res @ abi.ret0, res1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4, sv5 @ abi.s5
 
-        // Allocate AppState via anonymous mmap (zero-initialized by kernel)
-        mov edi, AppState.SIZE
-        call linux.sys_mmap_anon
-        test rax, rax
-        js .ret_code
-        mov rbx, rax                    // AppState*
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(sa: abi.KernelSigAction, sigmask: u64, opts: abi.DisplayOpts, crect: abi.Rect, ev: abi.InputEvent, texp: u64, pfds: abi.PollFd[APP_POLL_CAP], pfd_pane: i32[APP_POLL_CAP], exit_code: u32, nfds: u32, sig_slot: i32, tmr_slot: i32, pane_start: u32), align 16
+            sv1 = a0                    // AppConfig*
+            sv2 = a1                    // envp
+            t0 = 1
+            mem32[stack + frame.exit_code] = t0
 
-        // Initialize scalar fields
-        mov dword [rbx + AppState.sigfd], -1
-        mov dword [rbx + AppState.timerfd], -1
-        mov dword [rbx + AppState.last_cursor], 0xFFFFFFFF
-        mov [rbx + AppState.envp], r13
-        mov rax, [r12 + AppConfig.opt_cmd]
-        mov [rbx + AppState.opt_cmd], rax
+            // Allocate AppState via anonymous mmap (zero-initialized by kernel)
+            movi @a0, AppState.SIZE
+            invoke linux.sys_mmap_anon
+            if res <s 0 then
+                goto .ret_code
+            end
+            st = res                    // AppState*
 
-        mov eax, [r12 + AppConfig.bg_alpha]
-        cmp eax, abi.ALPHA_AUTO
-        je .alpha_store_raw
-        cmp eax, 255
-        jbe .alpha_store_raw
-        mov eax, 255
-    .alpha_store_raw:
-        mov [rbx + AppState.bg_alpha], eax
+            // Initialize scalar fields
+            movi @t0, AppState.surf
+            t0 += st
+            t1 = -1
+            mem32[t0 + (AppState.sigfd - AppState.surf)] = t1
+            mem32[t0 + (AppState.timerfd - AppState.surf)] = t1
+            mem32[t0 + (AppState.last_cursor - AppState.surf)] = t1
+            mem64[t0 + (AppState.envp - AppState.surf)] = sv2
+            t1 = mem64[sv1 + AppConfig.opt_cmd]
+            mem64[t0 + (AppState.opt_cmd - AppState.surf)] = t1
 
-        mov eax, [r12 + AppConfig.scale]
-        cmp eax, 1
-        jae .sc_lo
-        mov eax, 1
-    .sc_lo:
-        cmp eax, 2
-        jbe .sc_hi
-        mov eax, 2
-    .sc_hi:
-        mov [rbx + AppState.scale], eax
+            t1:32 = mem32[sv1 + AppConfig.bg_alpha]
+            movi @a0, abi.ALPHA_AUTO
+            if t1:32 ~= a0:32 then
+                if t1:32 >u 255 then
+                    t1 = 255
+                end
+            end
+            mem32[t0 + (AppState.bg_alpha - AppState.surf)] = t1
 
-        mov eax, [r12 + AppConfig.test_card]
-        mov [rbx + AppState.test_card], eax
-        mov eax, [r12 + AppConfig.ui_style]
-        cmp eax, abi.STYLE_COUNT
-        jb .st_ok
-        xor eax, eax
-    .st_ok:
-        mov [rbx + AppState.ui_style], eax
-        mov dword [rbx + AppState.focused], 1
-        mov dword [rbx + AppState.blink_on], 1
-        mov dword [rbx + AppState.need_paint], 1
-        mov dword [rbx + AppState.full_repaint], 1
-        mov dword [rbx + AppState.running], 1
+            t1:32 = mem32[sv1 + AppConfig.scale]
+            if t1:32 <u 1 then
+                t1 = 1
+            end
+            if t1:32 >u 2 then
+                t1 = 2
+            end
+            mem32[t0 + (AppState.scale - AppState.surf)] = t1
 
-        // 0. Discover and load system default monospace font (or --font override)
-        lea rdi, [rbx + AppState.font_atlas]
-        mov rsi, r13
-        mov rdx, [r12 + AppConfig.opt_font]
-        call sysfont.sysfont_discover_and_load
-        lea rax, [rbx + AppState.font_atlas]
-        mov [rbx + AppState.surf + abi.Surface.font_atlas], rax
+            t1:32 = mem32[sv1 + AppConfig.test_card]
+            mem32[t0 + (AppState.test_card - AppState.surf)] = t1
+            t1:32 = mem32[sv1 + AppConfig.ui_style]
+            if t1:32 >=u abi.STYLE_COUNT then
+                t1 = 0
+            end
+            mem32[t0 + (AppState.ui_style - AppState.surf)] = t1
+            t1 = 1
+            mem32[t0 + (AppState.focused - AppState.surf)] = t1
+            mem32[t0 + (AppState.blink_on - AppState.surf)] = t1
+            mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
+            mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+            mem32[t0 + (AppState.running - AppState.surf)] = t1
 
-        // 1. Ignore SIGPIPE
-        lea rdi, [rsp + frame.sa]
-        mov esi, abi.KernelSigAction.SIZE
-        call linux.mem_zero
-        mov qword [rsp + frame.sa + abi.KernelSigAction.sa_handler], abi.SIG_IGN
-        mov edi, abi.SIGPIPE
-        lea rsi, [rsp + frame.sa]
-        xor edx, edx
-        mov ecx, 8
-        call linux.sys_rt_sigaction
+            // 0. Discover and load system default monospace font (or --font override)
+            movi @a0, AppState.font_atlas
+            a0 += st
+            a1 = sv2
+            a2 = mem64[sv1 + AppConfig.opt_font]
+            invoke sysfont.sysfont_discover_and_load
+            movi @t0, AppState.surf
+            t0 += st
+            movi @t1, AppState.font_atlas
+            t1 += st
+            mem64[t0 + abi.Surface.font_atlas] = t1
 
-        // 2. Block SIGCHLD and create signalfd4
-        mov qword [rsp + frame.sigmask], 1 << (abi.SIGCHLD - 1)
-        xor edi, edi                    // abi.SIG_BLOCK == 0
-        lea rsi, [rsp + frame.sigmask]
-        xor edx, edx
-        mov ecx, 8
-        call linux.sys_rt_sigprocmask
+            // 1. Ignore SIGPIPE
+            addr_stack @a0, frame.sa
+            a1 = abi.KernelSigAction.SIZE
+            invoke linux.mem_zero
+            t0 = abi.SIG_IGN
+            mem64[stack + frame.sa + abi.KernelSigAction.sa_handler] = t0
+            a0 = abi.SIGPIPE
+            addr_stack @a1, frame.sa
+            a2 = 0
+            a3 = 8
+            invoke linux.sys_rt_sigaction
 
-        mov rdi, -1
-        lea rsi, [rsp + frame.sigmask]
-        mov edx, 8
-        mov ecx, abi.SFD_NONBLOCK | abi.SFD_CLOEXEC
-        call linux.sys_signalfd4
-        test rax, rax
-        js .no_sigfd
-        mov [rbx + AppState.sigfd], eax
-    .no_sigfd:
+            // 2. Block SIGCHLD and create signalfd4
+            movi @t0, 1 << (abi.SIGCHLD - 1)
+            mem64[stack + frame.sigmask] = t0
+            a0 = 0                      // abi.SIG_BLOCK == 0
+            addr_stack @a1, frame.sigmask
+            a2 = 0
+            a3 = 8
+            invoke linux.sys_rt_sigprocmask
 
-        // 3. Create timerfd for Wayland key repeat
-        mov edi, abi.CLOCK_MONOTONIC
-        mov esi, abi.TFD_NONBLOCK | abi.TFD_CLOEXEC
-        call linux.sys_timerfd_create
-        test rax, rax
-        js .no_timerfd
-        mov [rbx + AppState.timerfd], eax
-    .no_timerfd:
+            a0 = -1
+            addr_stack @a1, frame.sigmask
+            a2 = 8
+            movi @a3, abi.SFD_NONBLOCK | abi.SFD_CLOEXEC
+            invoke linux.sys_signalfd4
+            if res >=s 0 then
+                movi @t0, AppState.sigfd
+                mem32[st + t0] = res
+            end
 
-        // 4. Open Display
-        mov eax, [r12 + AppConfig.backend_mode]
-        mov [rsp + frame.opts + abi.DisplayOpts.backend_mode], eax
-        mov eax, [r12 + AppConfig.width]
-        mov [rsp + frame.opts + abi.DisplayOpts.width], eax
-        mov eax, [r12 + AppConfig.height]
-        mov [rsp + frame.opts + abi.DisplayOpts.height], eax
-        mov eax, [rbx + AppState.bg_alpha]
-        mov [rsp + frame.opts + abi.DisplayOpts.bg_alpha], eax
-        lea rax, [str_rotom_title]
-        mov [rsp + frame.opts + abi.DisplayOpts.title_cstr], rax
-        mov [rsp + frame.opts + abi.DisplayOpts.app_id_cstr], rax
+            // 3. Create timerfd for Wayland key repeat
+            a0 = abi.CLOCK_MONOTONIC
+            movi @a1, abi.TFD_NONBLOCK | abi.TFD_CLOEXEC
+            invoke linux.sys_timerfd_create
+            if res >=s 0 then
+                movi @t0, AppState.timerfd
+                mem32[st + t0] = res
+            end
 
-        lea rdi, [rbx + AppState.disp]
-        mov rsi, r13
-        lea rdx, [rsp + frame.opts]
-        call disp.disp_open
-        test rax, rax
-        js .cleanup
+            // 4. Open Display
+            t0:32 = mem32[sv1 + AppConfig.backend_mode]
+            mem32[stack + frame.opts + abi.DisplayOpts.backend_mode] = t0
+            t0:32 = mem32[sv1 + AppConfig.width]
+            mem32[stack + frame.opts + abi.DisplayOpts.width] = t0
+            t0:32 = mem32[sv1 + AppConfig.height]
+            mem32[stack + frame.opts + abi.DisplayOpts.height] = t0
+            movi @t1, AppState.bg_alpha
+            t0:32 = mem32[st + t1]
+            mem32[stack + frame.opts + abi.DisplayOpts.bg_alpha] = t0
+            addr.near @t0, str_rotom_title
+            mem64[stack + frame.opts + abi.DisplayOpts.title_cstr] = t0
+            mem64[stack + frame.opts + abi.DisplayOpts.app_id_cstr] = t0
 
-        // Query initial window state (CSD, tiled/maximized, focus) & compositor blur capability
-        lea rdi, [rbx + AppState.disp]
-        call disp.disp_win_state
-        mov [rbx + AppState.win_state], eax
+            a0 = st
+            a1 = sv2
+            addr_stack @a2, frame.opts
+            invoke disp.disp_open
+            if res <s 0 then
+                goto .cleanup
+            end
 
-        lea rdi, [rbx + AppState.disp]
-        call disp.disp_has_blur
-        mov [rbx + AppState.has_blur], eax
+            // Query initial window state & compositor blur capability
+            a0 = st
+            invoke disp.disp_win_state
+            movi @t0, AppState.win_state
+            mem32[st + t0] = res
 
-        // Resolve ALPHA_AUTO: heavy frost (186) when compositor blurs, crisp opaque (244) when not
-        cmp dword [rbx + AppState.bg_alpha], abi.ALPHA_AUTO
-        jne .alpha_resolved
-        test eax, eax
-        jnz .alpha_use_frost
-        cmp dword [rbx + AppState.disp + disp.Display.has_alpha], 0
-        je .alpha_use_solid
-        mov dword [rbx + AppState.bg_alpha], abi.OPAQUE_BG_ALPHA
-        jmp .alpha_resolved
-    .alpha_use_solid:
-        mov dword [rbx + AppState.bg_alpha], 255
-        jmp .alpha_resolved
-    .alpha_use_frost:
-        mov dword [rbx + AppState.bg_alpha], abi.FROST_BG_ALPHA
-    .alpha_resolved:
+            a0 = st
+            invoke disp.disp_has_blur
+            movi @t0, AppState.surf
+            t0 += st
+            mem32[t0 + (AppState.has_blur - AppState.surf)] = res
 
-        // Query initial key repeat info
-        lea rdi, [rbx + AppState.disp]
-        lea rsi, [rbx + AppState.rep_rate]
-        lea rdx, [rbx + AppState.rep_delay_ms]
-        call disp.disp_repeat_info
+            // Resolve ALPHA_AUTO: heavy frost (186) when compositor blurs, crisp opaque (244) when not
+            t1:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
+            movi @a0, abi.ALPHA_AUTO
+            if t1:32 == a0:32 then
+                if res:32 ~= 0 then
+                    t1 = abi.FROST_BG_ALPHA
+                else
+                    t1:32 = mem32[st + disp.Display.has_alpha]
+                    if t1:32 == 0 then
+                        t1 = 255
+                    else
+                        t1 = abi.OPAQUE_BG_ALPHA
+                    end
+                end
+                mem32[t0 + (AppState.bg_alpha - AppState.surf)] = t1
+            end
 
-        // 5. Allocate canonical Surface
-        mov rdi, rbx
-        mov esi, [rbx + AppState.disp + disp.Display.width]
-        mov edx, [rbx + AppState.disp + disp.Display.height]
-        call _app_ensure_surface
-        test rax, rax
-        js .cleanup
+            // Query initial key repeat info
+            a0 = st
+            movi @a1, AppState.rep_rate
+            a1 += st
+            movi @a2, AppState.rep_delay_ms
+            a2 += st
+            invoke disp.disp_repeat_info
 
-        // 6. Initialize Layout & spawn initial shell/command pane (unless --test-card)
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_init
-        lea rdi, [rbx + AppState.layout]
-        mov esi, [rbx + AppState.ui_style]
-        call lay.layout_set_style
+            // 5. Allocate canonical Surface
+            a0 = st
+            a1:32 = mem32[st + disp.Display.width]
+            a2:32 = mem32[st + disp.Display.height]
+            invoke _app_ensure_surface
+            if res <s 0 then
+                goto .cleanup
+            end
 
-        cmp dword [rbx + AppState.test_card], 0
-        jne .init_done
+            // 6. Initialize Layout & spawn initial shell/command pane (unless --test-card)
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_init
+            movi @a0, AppState.layout
+            a0 += st
+            movi @t0, AppState.ui_style
+            a1:32 = mem32[st + t0]
+            invoke lay.layout_set_style
 
-        mov rdi, rbx
-        lea rsi, [rsp + frame.crect]
-        call _app_content_rect
-        lea rdi, [rsp + frame.crect]
-        mov esi, [rbx + AppState.scale]
-        call app_pane_dims              // eax=cols, edx=rows
+            movi @t0, AppState.test_card
+            t1:32 = mem32[st + t0]
+            if t1:32 == 0 then
+                a0 = st
+                addr_stack @a1, frame.crect
+                invoke _app_content_rect
+                addr_stack @a0, frame.crect
+                movi @t0, AppState.scale
+                a1:32 = mem32[st + t0]
+                invoke app_pane_dims        // res=cols, res1=rows
 
-        mov rdi, rbx
-        mov esi, eax
-        xor ecx, ecx                    // inherit current cwd
-        mov r8, [rbx + AppState.opt_cmd]
-        call app_spawn_pane
-        test eax, eax
-        js .cleanup
+                a2:32 = res1:32
+                a1:32 = res:32
+                a0 = st
+                a3 = 0                      // inherit current cwd
+                movi @t0, AppState.opt_cmd
+                a4 = mem64[st + t0]
+                invoke app_spawn_pane
+                if res:32 <s 0 then
+                    goto .cleanup
+                end
 
-        lea rdi, [rbx + AppState.layout]
-        mov esi, eax
-        call lay.layout_add_tab
-        test eax, eax
-        js .cleanup
+                a1:32 = res:32
+                movi @a0, AppState.layout
+                a0 += st
+                invoke lay.layout_add_tab
+                if res:32 <s 0 then
+                    goto .cleanup
+                end
+            end
 
-    .init_done:
-        mov dword [rsp + frame.exit_code], 0
-        call linux.now_mono_ms
-        mov [rbx + AppState.last_blink_ms], rax
+            t0 = 0
+            mem32[stack + frame.exit_code] = t0
+            invoke linux.now_mono_ms
+            movi @t0, AppState.last_blink_ms
+            mem64[st + t0] = res
 
-        // Initial paint & present
-        mov rdi, rbx
-        call _app_paint_and_present
+            // Initial paint & present
+            a0 = st
+            invoke _app_paint_and_present
 
-        // ====================================================================
-        // Unified Main poll() Event Loop
-        // ====================================================================
-    .main_lp:
-        cmp dword [rbx + AppState.running], 0
-        je .cleanup
+            // ================================================================
+            // Unified Main poll() Event Loop
+            // ================================================================
+        .main_lp:
+            movi @t0, AppState.running
+            t1:32 = mem32[st + t0]
+            if t1:32 == 0 then
+                goto .cleanup
+            end
 
-        // Build PollFd array: [0]=disp_fd, optional sigfd, optional timerfd, active panes (round-robin)
-        xor r14d, r14d                  // nfds = 0
-        mov dword [rsp + frame.sig_slot], -1
-        mov dword [rsp + frame.tmr_slot], -1
+            // Build PollFd array: [0]=disp_fd, optional sigfd, optional timerfd, active panes (round-robin)
+            sv3 = 0                     // nfds = 0
+            t0 = -1
+            mem32[stack + frame.sig_slot] = t0
+            mem32[stack + frame.tmr_slot] = t0
 
-        lea rdi, [rbx + AppState.disp]
-        call disp.disp_fd
-        test eax, eax
-        js .cleanup
-        mov [rsp + frame.pfds + abi.PollFd.fd], eax
-        mov word [rsp + frame.pfds + abi.PollFd.events], abi.POLLIN
-        mov word [rsp + frame.pfds + abi.PollFd.revents], 0
-        mov dword [rsp + frame.pfd_pane], -1
-        mov r14d, 1
+            a0 = st
+            invoke disp.disp_fd
+            if res:32 <s 0 then
+                goto .cleanup
+            end
+            mem32[stack + frame.pfds + abi.PollFd.fd] = res
+            t0 = abi.POLLIN
+            mem16[stack + frame.pfds + abi.PollFd.events] = t0
+            t0 = 0
+            mem16[stack + frame.pfds + abi.PollFd.revents] = t0
+            t0 = -1
+            mem32[stack + frame.pfd_pane] = t0
+            sv3 = 1
 
-        mov eax, [rbx + AppState.sigfd]
-        test eax, eax
-        js .add_tmr
-        mov [rsp + frame.sig_slot], r14d
-        mov [rsp + frame.pfds + r14 * 8 + abi.PollFd.fd], eax
-        mov word [rsp + frame.pfds + r14 * 8 + abi.PollFd.events], abi.POLLIN
-        mov word [rsp + frame.pfds + r14 * 8 + abi.PollFd.revents], 0
-        mov dword [rsp + frame.pfd_pane + r14 * 4], -1
-        add r14d, 1
+            movi @t0, AppState.sigfd
+            a0:32 = mem32[st + t0]
+            if a0:32 >=s 0 then
+                mem32[stack + frame.sig_slot] = sv3
+                addr_stack @t0, frame.pfds
+                t1 = sv3
+                t1 <<= 3
+                t0 += t1
+                mem32[t0 + abi.PollFd.fd] = a0
+                t1 = abi.POLLIN
+                mem16[t0 + abi.PollFd.events] = t1
+                t1 = 0
+                mem16[t0 + abi.PollFd.revents] = t1
+                addr_stack @t0, frame.pfd_pane
+                t1 = -1
+                mem32[t0 + sv3 * 4] = t1
+                sv3:32 += 1
+            end
 
-    .add_tmr:
-        mov eax, [rbx + AppState.timerfd]
-        test eax, eax
-        js .add_panes
-        mov [rsp + frame.tmr_slot], r14d
-        mov [rsp + frame.pfds + r14 * 8 + abi.PollFd.fd], eax
-        mov word [rsp + frame.pfds + r14 * 8 + abi.PollFd.events], abi.POLLIN
-        mov word [rsp + frame.pfds + r14 * 8 + abi.PollFd.revents], 0
-        mov dword [rsp + frame.pfd_pane + r14 * 4], -1
-        add r14d, 1
+            movi @t0, AppState.timerfd
+            a0:32 = mem32[st + t0]
+            if a0:32 >=s 0 then
+                mem32[stack + frame.tmr_slot] = sv3
+                addr_stack @t0, frame.pfds
+                t1 = sv3
+                t1 <<= 3
+                t0 += t1
+                mem32[t0 + abi.PollFd.fd] = a0
+                t1 = abi.POLLIN
+                mem16[t0 + abi.PollFd.events] = t1
+                t1 = 0
+                mem16[t0 + abi.PollFd.revents] = t1
+                addr_stack @t0, frame.pfd_pane
+                t1 = -1
+                mem32[t0 + sv3 * 4] = t1
+                sv3:32 += 1
+            end
 
-    .add_panes:
-        mov [rsp + frame.pane_start], r14d
-        xor r15d, r15d                  // k = 0..MAX_PANES-1
-    .pfd_pane_lp:
-        cmp r15d, abi.MAX_PANES
-        jae .do_poll
-        mov ebp, [rbx + AppState.rr_cursor]
-        add ebp, r15d
-        and ebp, abi.MAX_PANES - 1      // pane_id
-        mov eax, ebp
-        imul rax, rax, PaneSlot.SIZE
-        lea r8, [rbx + AppState.panes + rax]
-        cmp dword [r8 + PaneSlot.used], 0
-        je .pfd_pane_next
-        mov eax, [r8 + PaneSlot.pty + pty.Pty.master_fd]
-        test eax, eax
-        js .pfd_pane_next
+            mem32[stack + frame.pane_start] = sv3
+            sv4 = 0                     // k = 0..MAX_PANES-1
+            while sv4:32 <u abi.MAX_PANES do
+                movi @t0, AppState.rr_cursor
+                sv5:32 = mem32[st + t0]
+                sv5:32 += sv4:32
+                sv5:32 &= abi.MAX_PANES - 1     // pane_id
+                t0 = sv5
+                movi @t1, PaneSlot.SIZE
+                t0 *= t1
+                movi @a2, AppState.panes
+                a2 += st
+                a2 += t0
+                t0:32 = mem32[a2 + PaneSlot.used]
+                if t0:32 ~= 0 then
+                    a0:32 = mem32[a2 + PaneSlot.pty + pty.Pty.master_fd]
+                    if a0:32 >=s 0 then
+                        a1 = abi.POLLIN
+                        t0:32 = mem32[a2 + PaneSlot.pty + pty.Pty.tx_len]
+                        if t0:32 ~= 0 then
+                            a1:32 |= abi.POLLOUT
+                        end
+                        addr_stack @t0, frame.pfds
+                        t1 = sv3
+                        t1 <<= 3
+                        t0 += t1
+                        mem32[t0 + abi.PollFd.fd] = a0
+                        mem16[t0 + abi.PollFd.events] = a1
+                        t1 = 0
+                        mem16[t0 + abi.PollFd.revents] = t1
+                        addr_stack @t0, frame.pfd_pane
+                        mem32[t0 + sv3 * 4] = sv5
+                        sv3:32 += 1
+                    end
+                end
+                sv4:32 += 1
+            end
 
-        mov cx, abi.POLLIN
-        cmp dword [r8 + PaneSlot.pty + pty.Pty.tx_len], 0
-        je .store_pfd
-        or cx, abi.POLLOUT
-    .store_pfd:
-        mov [rsp + frame.pfds + r14 * 8 + abi.PollFd.fd], eax
-        mov [rsp + frame.pfds + r14 * 8 + abi.PollFd.events], cx
-        mov word [rsp + frame.pfds + r14 * 8 + abi.PollFd.revents], 0
-        mov [rsp + frame.pfd_pane + r14 * 4], ebp
-        add r14d, 1
-    .pfd_pane_next:
-        add r15d, 1
-        jmp .pfd_pane_lp
+            mem32[stack + frame.nfds] = sv3
 
-    .do_poll:
-        mov [rsp + frame.nfds], r14d
+            // Timeout: 0 if need_paint, else 550ms if focused && !test_card, else -1
+            movi @t0, AppState.surf
+            t0 += st
+            a2 = 0
+            t1:32 = mem32[t0 + (AppState.need_paint - AppState.surf)]
+            if t1:32 == 0 then
+                a2 = -1
+                t1:32 = mem32[t0 + (AppState.focused - AppState.surf)]
+                if t1:32 ~= 0 then
+                    t1:32 = mem32[t0 + (AppState.test_card - AppState.surf)]
+                    if t1:32 == 0 then
+                        a2 = APP_BLINK_MS
+                    end
+                end
+            end
 
-        // Timeout: 0 if need_paint, else 550ms if focused && !test_card, else -1
-        xor edx, edx
-        cmp dword [rbx + AppState.need_paint], 0
-        jne .call_poll
-        mov edx, -1
-        cmp dword [rbx + AppState.focused], 0
-        je .call_poll
-        cmp dword [rbx + AppState.test_card], 0
-        jne .call_poll
-        mov edx, APP_BLINK_MS
+            addr_stack @a0, frame.pfds
+            a1:32 = sv3:32
+            invoke linux.sys_poll
+            if res <s 0 then
+                t0 = -abi.EINTR
+                if res == t0 then
+                    goto .main_lp
+                end
+                goto .cleanup
+            end
 
-    .call_poll:
-        lea rdi, [rsp + frame.pfds]
-        mov esi, r14d
-        call linux.sys_poll
-        test rax, rax
-        jns .poll_ok
-        cmp rax, -abi.EINTR
-        je .main_lp
-        jmp .cleanup
+            // 1. Display events
+            t0:32 = mem16[stack + frame.pfds + abi.PollFd.revents]
+            t1:32 = t0:32
+            t1:32 &= abi.POLLERR | abi.POLLHUP | abi.POLLNVAL
+            if t1:32 ~= 0 then
+                movi @t0, AppState.running
+                t1 = 0
+                mem32[st + t0] = t1
+                goto .cleanup
+            end
+            t0:32 &= abi.POLLIN
+            if t0:32 ~= 0 then
+                a0 = st
+                invoke disp.disp_pump
+                if res <s 0 then
+                    movi @t0, AppState.running
+                    t1 = 0
+                    mem32[st + t0] = t1
+                    goto .cleanup
+                end
+            end
 
-    .poll_ok:
-        // 1. Display events
-        movzx eax, word [rsp + frame.pfds + abi.PollFd.revents]
-        test eax, abi.POLLERR | abi.POLLHUP | abi.POLLNVAL
-        jnz .disp_dead
-        test eax, abi.POLLIN
-        jz .drain_disp_evs
-        lea rdi, [rbx + AppState.disp]
-        call disp.disp_pump
-        test rax, rax
-        jns .drain_disp_evs
-    .disp_dead:
-        mov dword [rbx + AppState.running], 0
-        jmp .cleanup
+        .drain_disp_evs:
+            movi @t0, AppState.running
+            t1:32 = mem32[st + t0]
+            if t1:32 == 0 then
+                goto .cleanup
+            end
+            a0 = st
+            addr_stack @a1, frame.ev
+            invoke disp.disp_next_event
+            if res:32 ~= 0 then
+                a0 = st
+                addr_stack @a1, frame.ev
+                invoke _app_handle_event
+                goto .drain_disp_evs
+            end
 
-    .drain_disp_evs:
-        cmp dword [rbx + AppState.running], 0
-        je .cleanup
-        lea rdi, [rbx + AppState.disp]
-        lea rsi, [rsp + frame.ev]
-        call disp.disp_next_event
-        test eax, eax
-        jz .check_sigfd
-        mov rdi, rbx
-        lea rsi, [rsp + frame.ev]
-        call _app_handle_event
-        jmp .drain_disp_evs
+            // 2. Check signalfd
+            t0:32 = mem32[stack + frame.sig_slot]
+            if t0:32 >=s 0 then
+                addr_stack @t1, frame.pfds
+                t0 <<= 3
+                t1 += t0
+                t0:32 = mem16[t1 + abi.PollFd.revents]
+                t0:32 &= abi.POLLIN
+                if t0:32 ~= 0 then
+                    a0 = st
+                    invoke _app_reap_children
+                end
+            end
 
-    .check_sigfd:
-        mov eax, [rsp + frame.sig_slot]
-        test eax, eax
-        js .check_timerfd
-        movzx ecx, word [rsp + frame.pfds + rax * 8 + abi.PollFd.revents]
-        test ecx, abi.POLLIN
-        jz .check_timerfd
-        mov rdi, rbx
-        call _app_reap_children
+            // 3. Check timerfd
+            movi @t0, AppState.running
+            t1:32 = mem32[st + t0]
+            if t1:32 == 0 then
+                goto .cleanup
+            end
+            t0:32 = mem32[stack + frame.tmr_slot]
+            if t0:32 >=s 0 then
+                addr_stack @t1, frame.pfds
+                t0 <<= 3
+                t1 += t0
+                t0:32 = mem16[t1 + abi.PollFd.revents]
+                t0:32 &= abi.POLLIN
+                if t0:32 ~= 0 then
+                    movi @t0, AppState.timerfd
+                    a0:32 = mem32[st + t0]
+                    addr_stack @a1, frame.texp
+                    a2 = 8
+                    invoke linux.sys_read
+                    movi @t0, AppState.surf
+                    t0 += st
+                    t1:32 = mem32[t0 + (AppState.rep_active - AppState.surf)]
+                    if t1:32 ~= 0 then
+                        t1:32 = mem32[t0 + (AppState.focused - AppState.surf)]
+                        if t1:32 ~= 0 then
+                            a0 = st
+                            a1:32 = mem32[t0 + (AppState.rep_key - AppState.surf)]
+                            a2:32 = mem32[t0 + (AppState.rep_mods - AppState.surf)]
+                            a3:32 = mem32[t0 + (AppState.rep_sym - AppState.surf)]
+                            invoke _app_send_key_to_active_pane
+                        end
+                    end
+                end
+            end
 
-    .check_timerfd:
-        cmp dword [rbx + AppState.running], 0
-        je .cleanup
-        mov eax, [rsp + frame.tmr_slot]
-        test eax, eax
-        js .check_panes
-        movzx ecx, word [rsp + frame.pfds + rax * 8 + abi.PollFd.revents]
-        test ecx, abi.POLLIN
-        jz .check_panes
-        mov edi, [rbx + AppState.timerfd]
-        lea rsi, [rsp + frame.texp]
-        mov edx, 8
-        call linux.sys_read
-        cmp dword [rbx + AppState.rep_active], 0
-        je .check_panes
-        cmp dword [rbx + AppState.focused], 0
-        je .check_panes
-        mov rdi, rbx
-        mov esi, [rbx + AppState.rep_key]
-        mov edx, [rbx + AppState.rep_mods]
-        mov ecx, [rbx + AppState.rep_sym]
-        call _app_send_key_to_active_pane
+            // 4. Check panes
+            sv3:32 = mem32[stack + frame.pane_start]
+            sv4:32 = mem32[stack + frame.nfds]
+            while sv3:32 <u sv4:32 do
+                movi @t0, AppState.running
+                t1:32 = mem32[st + t0]
+                if t1:32 == 0 then
+                    goto .cleanup
+                end
+                addr_stack @t0, frame.pfds
+                t1 = sv3
+                t1 <<= 3
+                t0 += t1
+                sv5:32 = mem16[t0 + abi.PollFd.revents]
+                if sv5:32 ~= 0 then
+                    addr_stack @t0, frame.pfd_pane
+                    sv1:32 = mem32[t0 + sv3 * 4]
+                    a0 = st
+                    a1:32 = sv1:32
+                    invoke _app_pane_slot
+                    if res ~= 0 then
+                        sv2 = res       // PaneSlot*
 
-    .check_panes:
-        mov r14d, [rsp + frame.pane_start]
-        mov r15d, [rsp + frame.nfds]
-    .chk_pane_lp:
-        cmp r14d, r15d
-        jae .after_panes
-        cmp dword [rbx + AppState.running], 0
-        je .cleanup
-        movzx ebp, word [rsp + frame.pfds + r14 * 8 + abi.PollFd.revents]
-        test ebp, ebp
-        jz .chk_pane_next
+                        // Flush pending TX bytes on POLLOUT
+                        t0:32 = sv5:32
+                        t0:32 &= abi.POLLOUT
+                        if t0:32 ~= 0 then
+                            a0 = sv2
+                            a0 += PaneSlot.pty
+                            invoke pty.pty_flush_tx
+                        end
 
-        mov r12d, [rsp + frame.pfd_pane + r14 * 4]
-        mov rdi, rbx
-        mov esi, r12d
-        call _app_pane_slot
-        test rax, rax
-        jz .chk_pane_next
-        mov r13, rax                    // PaneSlot*
+                        t0:32 = sv5:32
+                        t1 = abi.POLLIN | abi.POLLHUP | abi.POLLERR
+                        t0:32 &= t1:32
+                        if t0:32 ~= 0 then
+                            a0 = st
+                            a1:32 = sv1:32
+                            invoke _app_drain_pane
+                            if res:32 ~= 0 then
+                                a0 = st
+                                a1:32 = sv1:32
+                                invoke app_close_pane
+                            else
+                                t0:32 = sv5:32
+                                t0:32 &= abi.POLLHUP | abi.POLLERR
+                                if t0:32 ~= 0 then
+                                    a0 = st
+                                    a1:32 = sv1:32
+                                    invoke app_close_pane
+                                end
+                            end
+                        end
+                    end
+                end
+                sv3:32 += 1
+            end
 
-        // Flush pending TX bytes on POLLOUT
-        test ebp, abi.POLLOUT
-        jz .chk_pane_in
-        lea rdi, [r13 + PaneSlot.pty]
-        call pty.pty_flush_tx
+            // Advance round-robin cursor
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[t0 + (AppState.rr_cursor - AppState.surf)]
+            t1:32 += 1
+            t1:32 &= abi.MAX_PANES - 1
+            mem32[t0 + (AppState.rr_cursor - AppState.surf)] = t1
 
-    .chk_pane_in:
-        test ebp, abi.POLLIN | abi.POLLHUP | abi.POLLERR
-        jz .chk_pane_next
-        mov rdi, rbx
-        mov esi, r12d
-        call _app_drain_pane
-        test eax, eax
-        jnz .close_dead_pane
-        test ebp, abi.POLLHUP | abi.POLLERR
-        jz .chk_pane_next
-    .close_dead_pane:
-        mov rdi, rbx
-        mov esi, r12d
-        call app_close_pane
+            // Cursor blink check
+            t1:32 = mem32[t0 + (AppState.running - AppState.surf)]
+            if t1:32 == 0 then
+                goto .cleanup
+            end
+            t1:32 = mem32[t0 + (AppState.focused - AppState.surf)]
+            if t1:32 ~= 0 then
+                t1:32 = mem32[t0 + (AppState.test_card - AppState.surf)]
+                if t1:32 == 0 then
+                    invoke linux.now_mono_ms
+                    movi @t0, AppState.surf
+                    t0 += st
+                    t1 = res
+                    a0 = mem64[t0 + (AppState.last_blink_ms - AppState.surf)]
+                    t1 -= a0
+                    if t1 >=u APP_BLINK_MS then
+                        mem64[t0 + (AppState.last_blink_ms - AppState.surf)] = res
+                        t1:32 = mem32[t0 + (AppState.blink_on - AppState.surf)]
+                        t1:32 ~= 1
+                        mem32[t0 + (AppState.blink_on - AppState.surf)] = t1
+                        t1 = 1
+                        mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
 
-    .chk_pane_next:
-        add r14d, 1
-        jmp .chk_pane_lp
+                        // Mark active pane's cursor row dirty for incremental blink repaint
+                        movi @a0, AppState.layout
+                        a0 += st
+                        invoke lay.layout_active_pane
+                        if res:32 >=s 0 then
+                            a1:32 = res:32
+                            a0 = st
+                            invoke _app_pane_slot
+                            if res ~= 0 then
+                                movi @t0, PaneSlot.scr
+                                t0 += res
+                                t1:32 = mem32[t0 + scr.Screen.cur_row]
+                                if t1:32 <u abi.MAX_ROWS then
+                                    t0 += scr.Screen.dirty_rows
+                                    a0 = 1
+                                    mem8[t0 + t1] = a0
+                                end
+                            end
+                        end
+                    end
+                end
+            end
 
-    .after_panes:
-        // Advance round-robin cursor
-        mov eax, [rbx + AppState.rr_cursor]
-        add eax, 1
-        and eax, abi.MAX_PANES - 1
-        mov [rbx + AppState.rr_cursor], eax
+            // Maybe paint
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[t0 + (AppState.running - AppState.surf)]
+            if t1:32 == 0 then
+                goto .cleanup
+            end
+            t1:32 = mem32[t0 + (AppState.need_paint - AppState.surf)]
+            if t1:32 ~= 0 then
+                a0 = st
+                invoke _app_paint_and_present
+            end
+            goto .main_lp
 
-        // Cursor blink check
-        cmp dword [rbx + AppState.running], 0
-        je .cleanup
-        cmp dword [rbx + AppState.focused], 0
-        je .maybe_paint
-        cmp dword [rbx + AppState.test_card], 0
-        jne .maybe_paint
-        call linux.now_mono_ms
-        mov rcx, rax
-        sub rcx, [rbx + AppState.last_blink_ms]
-        cmp rcx, APP_BLINK_MS
-        jb .maybe_paint
-        mov [rbx + AppState.last_blink_ms], rax
-        xor dword [rbx + AppState.blink_on], 1
-        mov dword [rbx + AppState.need_paint], 1
+            // ================================================================
+            // Clean Resource Teardown
+            // ================================================================
+        .cleanup:
+            sv3 = 0
+            while sv3:32 <u abi.MAX_PANES do
+                t0 = sv3
+                movi @t1, PaneSlot.SIZE
+                t0 *= t1
+                movi @sv4, AppState.panes
+                sv4 += st
+                sv4 += t0
+                t0:32 = mem32[sv4 + PaneSlot.used]
+                if t0:32 ~= 0 then
+                    a0 = sv4
+                    a0 += PaneSlot.pty
+                    invoke pty.pty_close
+                    movi @a0, PaneSlot.scr
+                    a0 += sv4
+                    invoke scr.screen_destroy
+                    t0 = 0
+                    mem32[sv4 + PaneSlot.used] = t0
+                end
+                sv3:32 += 1
+            end
 
-        // Mark active pane's cursor row dirty for incremental blink repaint
-        lea rdi, [rbx + AppState.layout]
-        call lay.layout_active_pane
-        test eax, eax
-        js .maybe_paint
-        mov rdi, rbx
-        mov esi, eax
-        call _app_pane_slot
-        test rax, rax
-        jz .maybe_paint
-        mov ecx, [rax + PaneSlot.scr + scr.Screen.cur_row]
-        cmp ecx, abi.MAX_ROWS
-        jae .maybe_paint
-        mov byte [rax + PaneSlot.scr + scr.Screen.dirty_rows + rcx], 1
+            movi @t0, AppState.surf
+            t0 += st
+            a0 = mem64[t0 + abi.Surface.pixels]
+            if a0 ~= 0 then
+                a1 = mem64[t0 + (AppState.surf_cap - AppState.surf)]
+                invoke linux.sys_munmap
+            end
 
-    .maybe_paint:
-        cmp dword [rbx + AppState.running], 0
-        je .cleanup
-        cmp dword [rbx + AppState.need_paint], 0
-        je .main_lp
-        mov rdi, rbx
-        call _app_paint_and_present
-        jmp .main_lp
+            movi @t0, AppState.timerfd
+            a0:32 = mem32[st + t0]
+            if a0:32 >=s 0 then
+                invoke linux.sys_close
+            end
 
-        // ====================================================================
-        // Clean Resource Teardown
-        // ====================================================================
-    .cleanup:
-        xor r14d, r14d
-    .close_all_lp:
-        cmp r14d, abi.MAX_PANES
-        jae .close_handles
-        mov eax, r14d
-        imul rax, rax, PaneSlot.SIZE
-        lea r15, [rbx + AppState.panes + rax]
-        cmp dword [r15 + PaneSlot.used], 0
-        je .close_all_next
-        lea rdi, [r15 + PaneSlot.pty]
-        call pty.pty_close
-        lea rdi, [r15 + PaneSlot.scr]
-        call scr.screen_destroy
-        mov dword [r15 + PaneSlot.used], 0
-    .close_all_next:
-        add r14d, 1
-        jmp .close_all_lp
+            movi @t0, AppState.sigfd
+            a0:32 = mem32[st + t0]
+            if a0:32 >=s 0 then
+                invoke linux.sys_close
+            end
 
-    .close_handles:
-        mov rdi, [rbx + AppState.surf + abi.Surface.pixels]
-        test rdi, rdi
-        jz .close_tmr
-        mov rsi, [rbx + AppState.surf_cap]
-        call linux.sys_munmap
+            t0:32 = mem32[st + disp.Display.backend]
+            if t0:32 ~= 0 then
+                a0 = st
+                invoke disp.disp_close
+            end
 
-    .close_tmr:
-        mov edi, [rbx + AppState.timerfd]
-        test edi, edi
-        js .close_sig
-        call linux.sys_close
+            a0 = st
+            movi @a1, AppState.SIZE
+            invoke linux.sys_munmap
 
-    .close_sig:
-        mov edi, [rbx + AppState.sigfd]
-        test edi, edi
-        js .close_disp
-        call linux.sys_close
-
-    .close_disp:
-        cmp dword [rbx + AppState.disp + disp.Display.backend], 0
-        je .free_app
-        lea rdi, [rbx + AppState.disp]
-        call disp.disp_close
-
-    .free_app:
-        mov rdi, rbx
-        mov esi, AppState.SIZE
-        call linux.sys_munmap
-
-    .ret_code:
-        mov eax, [rsp + frame.exit_code]
+        .ret_code:
+            res:32 = mem32[stack + frame.exit_code]
+        end
+        ret
     end
-    ret
 
 // ============================================================================
 // Read-Only Strings

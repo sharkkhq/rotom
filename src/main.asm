@@ -1,8 +1,10 @@
-// src/main.asm — Layer 5: Rotom ELF64 Entrypoint, CLI Parser & Region Layout
-// Produces a pure W^X, zero-dependency, static Linux x86-64 ELF64 binary.
-// All routines use SysV AMD64 ABI and have machine-checkable contracts.
+// src/main.asm — Layer 5: Rotom ELF64 Entrypoint, CLI Parser & Region Layout (Dual-Arch Portable)
+// Produces a pure W^X, zero-dependency, static Linux ELF64 binary on both AArch64 and x86-64.
+// All routines have machine-checkable portable contracts.
 
-bits 64
+if_arch x86
+    bits 64
+end
 org 0x400000
 
 import "abi.asm" as abi
@@ -19,7 +21,7 @@ import "screen.asm" as scr
 import "vt.asm" as vt
 import "xkb.asm" as xkb
 import "wayland.asm" as wl
-import "x11.asm" as x11
+import "x11.asm" as x11_be
 import "display.asm" as disp
 import "paint.asm" as paint
 import "app.asm" as app
@@ -32,30 +34,30 @@ ehdr:
     emit abi.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=text_end - ehdr, rw_vaddr=text_end, rw_filesz=0, rw_memsz=bss_end - text_end)
 
 // ============================================================================
-// Machine-Checkable Contracts
+// Machine-Checkable Contracts (3 routines, Dual-Arch Portable)
 // ============================================================================
 
 contract _parse_u32
-    inputs    rdi
-    outputs   rax
-    clobbers  rcx, rdx, rdi, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract main_entry
-    inputs    rdi, rsi, rdx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 20608
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 20640
     stack_net 0
 end
 
 contract _start
     inputs    none
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 20624
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.lr, abi.syscall_clobbers, flags
+    stack_max 20672
     noreturn
 end
 
@@ -64,324 +66,404 @@ end
 // ============================================================================
 
 align 16
-// _parse_u32(rdi=cstr) -> rax=value (0..0xFFFFFFFF) or -1 on error
+// _parse_u32(arg0=cstr) -> ret0=value (0..0xFFFFFFFF) or -1 on error
 _parse_u32:
-    test rdi, rdi
-    jz .bad
-    movzx ecx, byte [rdi]
-    test ecx, ecx
-    jz .bad
-    xor eax, eax
-.lp:
-    movzx ecx, byte [rdi]
-    test ecx, ecx
-    jz .ok
-    sub ecx, '0'
-    cmp ecx, 9
-    ja .bad
-    imul rax, rax, 10
-    add rax, rcx
-    mov edx, 0xFFFFFFFF
-    cmp rax, rdx
-    ja .bad
-    add rdi, 1
-    jmp .lp
-.ok:
-    ret
-.bad:
-    mov rax, -1
-    ret
+    do
+        let a0 @ abi.arg0, ptr @ abi.arg1, lim @ abi.arg2
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+
+        if a0 == 0 then
+            res = -1
+            ret
+        end
+        ptr = a0
+        t0:32 = mem8[ptr]
+        if t0:32 == 0 then
+            res = -1
+            ret
+        end
+        res = 0
+        movi @lim, 0xFFFFFFFF
+    .lp:
+        t0:32 = mem8[ptr]
+        if t0:32 == 0 then
+            ret
+        end
+        t0:32 -= '0'
+        if t0:32 >u 9 then
+            res = -1
+            ret
+        end
+        t1 = 10
+        res *= t1
+        res += t0
+        if res >u lim then
+            res = -1
+            ret
+        end
+        ptr += 1
+        goto .lp
+    end
 
 align 16
-// main_entry(rdi=argc, rsi=argv, rdx=envp) -> eax=exit_code
+// main_entry(arg0=argc, arg1=argv, arg2=envp) -> ret0=exit_code
 main_entry:
-    frame save rbx, r12, r13, r14, r15, locals(cfg: app.AppConfig), align 16
-        mov r12, rdi                    // argc
-        mov r13, rsi                    // argv
-        mov r14, rdx                    // envp
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0, t0 @ abi.t0
+        let cur @ abi.s0, argc @ abi.s1, argv @ abi.s2, envp @ abi.s3, idx @ abi.s4
 
-        // Defaults
-        mov dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_AUTO
-        mov dword [rsp + frame.cfg + app.AppConfig.width], abi.DEFAULT_WIN_W
-        mov dword [rsp + frame.cfg + app.AppConfig.height], abi.DEFAULT_WIN_H
-        mov dword [rsp + frame.cfg + app.AppConfig.bg_alpha], abi.ALPHA_AUTO
-        mov dword [rsp + frame.cfg + app.AppConfig.scale], 1
-        mov dword [rsp + frame.cfg + app.AppConfig.test_card], 0
-        mov qword [rsp + frame.cfg + app.AppConfig.opt_cmd], 0
-        mov dword [rsp + frame.cfg + app.AppConfig.ui_style], abi.STYLE_TAHOE
-        mov dword [rsp + frame.cfg + app.AppConfig._pad], 0
-        mov qword [rsp + frame.cfg + app.AppConfig.opt_font], 0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: app.AppConfig), align 16
+            argc = a0
+            argv = a1
+            envp = a2
 
-        // Iterate argv[1..argc-1]
-        mov r15d, 1
-    .arg_lp:
-        cmp r15, r12
-        jge .run_app
-        mov rbx, [r13 + r15 * 8]
-        test rbx, rbx
-        jz .run_app
+            // Defaults
+            t0 = abi.DISP_AUTO
+            mem32[stack + frame.cfg + app.AppConfig.backend_mode] = t0
+            t0 = abi.DEFAULT_WIN_W
+            mem32[stack + frame.cfg + app.AppConfig.width] = t0
+            t0 = abi.DEFAULT_WIN_H
+            mem32[stack + frame.cfg + app.AppConfig.height] = t0
+            movi @t0, abi.ALPHA_AUTO
+            mem32[stack + frame.cfg + app.AppConfig.bg_alpha] = t0
+            t0 = 1
+            mem32[stack + frame.cfg + app.AppConfig.scale] = t0
+            t0 = 0
+            mem32[stack + frame.cfg + app.AppConfig.test_card] = t0
+            mem64[stack + frame.cfg + app.AppConfig.opt_cmd] = t0
+            t0 = abi.STYLE_TAHOE
+            mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
+            t0 = 0
+            mem32[stack + frame.cfg + app.AppConfig._pad] = t0
+            mem64[stack + frame.cfg + app.AppConfig.opt_font] = t0
 
-        // -h / --help
-        mov rdi, rbx
-        lea rsi, [opt_h]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .show_help
+            // Iterate argv[1..argc-1]
+            idx = 1
+        .arg_lp:
+            if idx >=s argc then
+                goto .run_app
+            end
+            cur = mem64[argv + idx * 8]
+            if cur == 0 then
+                goto .run_app
+            end
 
-        mov rdi, rbx
-        lea rsi, [opt_help]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .show_help
+            // -h / --help
+            a0 = cur
+            addr.near @a1, opt_h
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .show_help
+            end
 
-        // --wayland
-        mov rdi, rbx
-        lea rsi, [opt_wayland]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_wayland
+            a0 = cur
+            addr.near @a1, opt_help
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .show_help
+            end
 
-        // --x11
-        mov rdi, rbx
-        lea rsi, [opt_x11]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_x11
+            // --wayland
+            a0 = cur
+            addr.near @a1, opt_wayland
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_wayland
+            end
 
-        // --ssd
-        mov rdi, rbx
-        lea rsi, [opt_ssd]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_ssd
+            // --x11
+            a0 = cur
+            addr.near @a1, opt_x11
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_x11
+            end
 
-        // --test-card
-        mov rdi, rbx
-        lea rsi, [opt_test_card]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_test_card
+            // --ssd
+            a0 = cur
+            addr.near @a1, opt_ssd
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_ssd
+            end
 
-        // --alpha <0..255>
-        mov rdi, rbx
-        lea rsi, [opt_alpha]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_alpha
+            // --test-card
+            a0 = cur
+            addr.near @a1, opt_test_card
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_test_card
+            end
 
-        // --width <px>
-        mov rdi, rbx
-        lea rsi, [opt_width]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_width
+            // --alpha <0..255>
+            a0 = cur
+            addr.near @a1, opt_alpha
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_alpha
+            end
 
-        // --height <px>
-        mov rdi, rbx
-        lea rsi, [opt_height]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_height
+            // --width <px>
+            a0 = cur
+            addr.near @a1, opt_width
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_width
+            end
 
-        // --scale <1|2>
-        mov rdi, rbx
-        lea rsi, [opt_scale]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_scale
+            // --height <px>
+            a0 = cur
+            addr.near @a1, opt_height
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_height
+            end
 
-        // --style <tahoe|classic|minimal>
-        mov rdi, rbx
-        lea rsi, [opt_style]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_style
+            // --scale <1|2>
+            a0 = cur
+            addr.near @a1, opt_scale
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_scale
+            end
 
-        // --font <path|builtin>
-        mov rdi, rbx
-        lea rsi, [opt_font]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_font
+            // --style <tahoe|classic|minimal>
+            a0 = cur
+            addr.near @a1, opt_style
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_style
+            end
 
-        // -e <cmd>
-        mov rdi, rbx
-        lea rsi, [opt_e]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .set_cmd
+            // --font <path|builtin>
+            a0 = cur
+            addr.near @a1, opt_font
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_font
+            end
 
-        jmp .bad_usage
+            // -e <cmd>
+            a0 = cur
+            addr.near @a1, opt_e
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                goto .set_cmd
+            end
 
-    .set_wayland:
-        and dword [rsp + frame.cfg + app.AppConfig.backend_mode], ~abi.DISP_BACKEND_MASK
-        or  dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_WAYLAND
-        add r15, 1
-        jmp .arg_lp
+            goto .bad_usage
 
-    .set_x11:
-        and dword [rsp + frame.cfg + app.AppConfig.backend_mode], ~abi.DISP_BACKEND_MASK
-        or  dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_X11
-        add r15, 1
-        jmp .arg_lp
+        .set_wayland:
+            t0:32 = mem32[stack + frame.cfg + app.AppConfig.backend_mode]
+            t0:32 &= ~abi.DISP_BACKEND_MASK
+            t0:32 |= abi.DISP_WAYLAND
+            mem32[stack + frame.cfg + app.AppConfig.backend_mode] = t0
+            idx += 1
+            goto .arg_lp
 
-    .set_ssd:
-        or  dword [rsp + frame.cfg + app.AppConfig.backend_mode], abi.DISP_OPT_SSD
-        add r15, 1
-        jmp .arg_lp
+        .set_x11:
+            t0:32 = mem32[stack + frame.cfg + app.AppConfig.backend_mode]
+            t0:32 &= ~abi.DISP_BACKEND_MASK
+            t0:32 |= abi.DISP_X11
+            mem32[stack + frame.cfg + app.AppConfig.backend_mode] = t0
+            idx += 1
+            goto .arg_lp
 
-    .set_test_card:
-        mov dword [rsp + frame.cfg + app.AppConfig.test_card], 1
-        add r15, 1
-        jmp .arg_lp
+        .set_ssd:
+            t0:32 = mem32[stack + frame.cfg + app.AppConfig.backend_mode]
+            t0:32 |= abi.DISP_OPT_SSD
+            mem32[stack + frame.cfg + app.AppConfig.backend_mode] = t0
+            idx += 1
+            goto .arg_lp
 
-    .set_alpha:
-        add r15, 1
-        cmp r15, r12
-        jge .bad_usage
-        mov rdi, [r13 + r15 * 8]
-        call _parse_u32
-        test rax, rax
-        js .bad_usage
-        cmp rax, 255
-        ja .bad_usage
-        mov [rsp + frame.cfg + app.AppConfig.bg_alpha], eax
-        add r15, 1
-        jmp .arg_lp
+        .set_test_card:
+            t0 = 1
+            mem32[stack + frame.cfg + app.AppConfig.test_card] = t0
+            idx += 1
+            goto .arg_lp
 
-    .set_width:
-        add r15, 1
-        cmp r15, r12
-        jge .bad_usage
-        mov rdi, [r13 + r15 * 8]
-        call _parse_u32
-        cmp rax, 160
-        jl .bad_usage
-        cmp rax, 16384
-        jg .bad_usage
-        mov [rsp + frame.cfg + app.AppConfig.width], eax
-        add r15, 1
-        jmp .arg_lp
+        .set_alpha:
+            idx += 1
+            if idx >=s argc then
+                goto .bad_usage
+            end
+            a0 = mem64[argv + idx * 8]
+            invoke _parse_u32
+            if res <s 0 then
+                goto .bad_usage
+            end
+            if res >u 255 then
+                goto .bad_usage
+            end
+            mem32[stack + frame.cfg + app.AppConfig.bg_alpha] = res
+            idx += 1
+            goto .arg_lp
 
-    .set_height:
-        add r15, 1
-        cmp r15, r12
-        jge .bad_usage
-        mov rdi, [r13 + r15 * 8]
-        call _parse_u32
-        cmp rax, 120
-        jl .bad_usage
-        cmp rax, 16384
-        jg .bad_usage
-        mov [rsp + frame.cfg + app.AppConfig.height], eax
-        add r15, 1
-        jmp .arg_lp
+        .set_width:
+            idx += 1
+            if idx >=s argc then
+                goto .bad_usage
+            end
+            a0 = mem64[argv + idx * 8]
+            invoke _parse_u32
+            if res <s 160 then
+                goto .bad_usage
+            end
+            t0 = 16384
+            if res >s t0 then
+                goto .bad_usage
+            end
+            mem32[stack + frame.cfg + app.AppConfig.width] = res
+            idx += 1
+            goto .arg_lp
 
-    .set_scale:
-        add r15, 1
-        cmp r15, r12
-        jge .bad_usage
-        mov rdi, [r13 + r15 * 8]
-        call _parse_u32
-        cmp rax, 1
-        jl .bad_usage
-        cmp rax, 2
-        jg .bad_usage
-        mov [rsp + frame.cfg + app.AppConfig.scale], eax
-        add r15, 1
-        jmp .arg_lp
+        .set_height:
+            idx += 1
+            if idx >=s argc then
+                goto .bad_usage
+            end
+            a0 = mem64[argv + idx * 8]
+            invoke _parse_u32
+            if res <s 120 then
+                goto .bad_usage
+            end
+            t0 = 16384
+            if res >s t0 then
+                goto .bad_usage
+            end
+            mem32[stack + frame.cfg + app.AppConfig.height] = res
+            idx += 1
+            goto .arg_lp
 
-    .set_style:
-        add r15, 1
-        cmp r15, r12
-        jge .bad_usage
-        mov rbx, [r13 + r15 * 8]
-        test rbx, rbx
-        jz .bad_usage
-        mov rdi, rbx
-        lea rsi, [val_tahoe]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .st_tahoe
-        mov rdi, rbx
-        lea rsi, [val_classic]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .st_classic
-        mov rdi, rbx
-        lea rsi, [val_minimal]
-        call linux.cstr_eq
-        test rax, rax
-        jnz .st_minimal
-        jmp .bad_usage
-    .st_tahoe:
-        mov dword [rsp + frame.cfg + app.AppConfig.ui_style], abi.STYLE_TAHOE
-        add r15, 1
-        jmp .arg_lp
-    .st_classic:
-        mov dword [rsp + frame.cfg + app.AppConfig.ui_style], abi.STYLE_CLASSIC
-        add r15, 1
-        jmp .arg_lp
-    .st_minimal:
-        mov dword [rsp + frame.cfg + app.AppConfig.ui_style], abi.STYLE_MINIMAL
-        add r15, 1
-        jmp .arg_lp
+        .set_scale:
+            idx += 1
+            if idx >=s argc then
+                goto .bad_usage
+            end
+            a0 = mem64[argv + idx * 8]
+            invoke _parse_u32
+            if res <s 1 then
+                goto .bad_usage
+            end
+            if res >s 2 then
+                goto .bad_usage
+            end
+            mem32[stack + frame.cfg + app.AppConfig.scale] = res
+            idx += 1
+            goto .arg_lp
 
-    .set_font:
-        add r15, 1
-        cmp r15, r12
-        jge .bad_usage
-        mov rax, [r13 + r15 * 8]
-        test rax, rax
-        jz .bad_usage
-        mov [rsp + frame.cfg + app.AppConfig.opt_font], rax
-        add r15, 1
-        jmp .arg_lp
+        .set_style:
+            idx += 1
+            if idx >=s argc then
+                goto .bad_usage
+            end
+            cur = mem64[argv + idx * 8]
+            if cur == 0 then
+                goto .bad_usage
+            end
+            a0 = cur
+            addr.near @a1, val_tahoe
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                t0 = abi.STYLE_TAHOE
+                mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
+                idx += 1
+                goto .arg_lp
+            end
+            a0 = cur
+            addr.near @a1, val_classic
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                t0 = abi.STYLE_CLASSIC
+                mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
+                idx += 1
+                goto .arg_lp
+            end
+            a0 = cur
+            addr.near @a1, val_minimal
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                t0 = abi.STYLE_MINIMAL
+                mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
+                idx += 1
+                goto .arg_lp
+            end
+            goto .bad_usage
 
-    .set_cmd:
-        add r15, 1
-        cmp r15, r12
-        jge .bad_usage
-        mov rax, [r13 + r15 * 8]
-        test rax, rax
-        jz .bad_usage
-        mov [rsp + frame.cfg + app.AppConfig.opt_cmd], rax
-        add r15, 1
-        jmp .arg_lp
+        .set_font:
+            idx += 1
+            if idx >=s argc then
+                goto .bad_usage
+            end
+            t0 = mem64[argv + idx * 8]
+            if t0 == 0 then
+                goto .bad_usage
+            end
+            mem64[stack + frame.cfg + app.AppConfig.opt_font] = t0
+            idx += 1
+            goto .arg_lp
 
-    .show_help:
-        mov edi, abi.STDOUT
-        lea rsi, [msg_usage]
-        mov rdx, msg_usage_end - msg_usage
-        call linux.sys_write_all
-        xor eax, eax
-        jmp .done
+        .set_cmd:
+            idx += 1
+            if idx >=s argc then
+                goto .bad_usage
+            end
+            t0 = mem64[argv + idx * 8]
+            if t0 == 0 then
+                goto .bad_usage
+            end
+            mem64[stack + frame.cfg + app.AppConfig.opt_cmd] = t0
+            idx += 1
+            goto .arg_lp
 
-    .bad_usage:
-        mov edi, abi.STDERR
-        lea rsi, [msg_usage]
-        mov rdx, msg_usage_end - msg_usage
-        call linux.sys_write_all
-        mov eax, 2
-        jmp .done
+        .show_help:
+            a0 = abi.STDOUT
+            addr.near @a1, msg_usage
+            addr.near @a2, msg_usage_end
+            a2 -= a1
+            invoke linux.sys_write_all
+            res = 0
+            goto .done
 
-    .run_app:
-        lea rdi, [rsp + frame.cfg]
-        mov rsi, r14
-        call app.app_run
+        .bad_usage:
+            a0 = abi.STDERR
+            addr.near @a1, msg_usage
+            addr.near @a2, msg_usage_end
+            a2 -= a1
+            invoke linux.sys_write_all
+            res = 2
+            goto .done
 
-    .done:
+        .run_app:
+            addr_stack @a0, frame.cfg
+            a1 = envp
+            invoke app.app_run
+
+        .done:
+        end
+        ret
     end
-    ret
 
 align 16
 _start:
-    mov rdi, [rsp]
-    lea rsi, [rsp + 8]
-    lea rdx, [rsi + rdi * 8 + 8]
-    call main_entry
-    mov edi, eax
-    call linux.sys_exit_group
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0
+        if_arch x86
+            mov @a0, [rsp]
+            lea @a1, [rsp + 8]
+            lea @a2, [@a1 + @a0 * 8 + 8]
+        elseif_arch aarch64
+            ldr @a0, [sp]
+            add @a1, sp, 8
+            add @a2, @a1, @a0, lsl 3
+            add @a2, @a2, 8
+        end
+        invoke main_entry
+        a0:32 := res:32
+        invoke linux.sys_exit_group
+    end
 
 // ============================================================================
 // Emit Module Text Regions (Clean Dependency Order)
@@ -400,7 +482,7 @@ emit scr.text
 emit vt.text
 emit xkb.text
 emit wl.text
-emit x11.text
+emit x11_be.text
 emit disp.text
 emit paint.text
 emit app.text
@@ -428,7 +510,7 @@ opt_test_card: byte "--test-card", 0
 opt_e:         byte "-e", 0
 
 msg_usage:
-    byte "rotom - pure x86-64 assembly terminal emulator (Wayland + X11)", 10
+    byte "rotom - pure assembly terminal emulator (Wayland + X11)", 10
     byte "Usage: rotom [OPTIONS]", 10
     byte 10
     byte "Options:", 10
