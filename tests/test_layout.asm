@@ -15,7 +15,7 @@ contract _start
     inputs    none
     outputs   none
     clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, abi.lr, abi.syscall_clobbers, flags
-    stack_max 1536
+    stack_max 1600
     noreturn
 end
 
@@ -721,41 +721,20 @@ _start:
             goto .fail8
         end
 
-        // Test layout_set_style clamping (out-of-range -> STYLE_TAHOE)
+        // Test layout_set_style clamping (out-of-range -> STYLE_WINDOWS)
         a0 = p_state
         a1:32 = 99
         invoke layout.layout_set_style
         t0:32 = mem32[p_state + layout.LayoutState.ui_style]
-        if t0:32 ~= abi.STYLE_TAHOE then
+        if t0:32 ~= abi.STYLE_WINDOWS then
             goto .fail8
         end
 
-        // --- 8a. STYLE_TAHOE (0) with 2 tabs ---
-        // Narrow window guard: win_w <= TRAFFIC_LIGHT_W + 6 + 44 (128) -> returns 0
+        // --- 8a. STYLE_WINDOWS (0) with 2 tabs at win_w = 1080 ---
         a0 = p_state
-        a1:32 = abi.TRAFFIC_LIGHT_W + 6 + 44
-        a2 = p_tabs
-        a3:32 = abi.MAX_TABS
-        invoke layout.layout_compute_tabs
-        if res:32 ~= 0 then
-            goto .fail8
-        end
+        a1:32 = abi.UI_FLAG_SETTINGS_BTN
+        invoke layout.layout_set_ui_flags
 
-        // Narrow clamp: win_w = 160 -> tab_w = 38
-        a0 = p_state
-        a1:32 = 160
-        a2 = p_tabs
-        a3:32 = abi.MAX_TABS
-        invoke layout.layout_compute_tabs
-        if res:32 ~= 2 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
-        if t0:32 ~= 38 then
-            goto .fail8
-        end
-
-        // Full-width Tahoe 2-tab at win_w = 1080: tab_w = 474
         a0 = p_state
         a1:32 = 1080
         a2 = p_tabs
@@ -764,95 +743,51 @@ _start:
         if res:32 ~= 2 then
             goto .fail8
         end
-
-        // Tahoe Tab 0: x=84, y=6, w=474, h=28, active=1
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx]
-        if t0:32 ~= 0 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active]
-        if t0:32 ~= 1 then
-            goto .fail8
-        end
+        // Flat tabs: x=8, y=0, w=210 (clamped max), h=37 (38-1 hairline)
         t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
-        if t0:32 ~= 84 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
-        if t0:32 ~= 6 then
+        if t0:32 ~= 8 then
             goto .fail8
         end
         t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
-        if t0:32 ~= 474 then
+        if t0:32 ~= 210 then
             goto .fail8
         end
         t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
-        if t0:32 ~= 28 then
+        if t0:32 ~= 37 then
             goto .fail8
         end
 
-        // Tahoe Tab 1: x=562, y=6, w=474, h=28, active=0
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx]
-        if t0:32 ~= 1 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active]
-        if t0:32 ~= 0 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
-        if t0:32 ~= 562 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
-        if t0:32 ~= 6 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
-        if t0:32 ~= 474 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
-        if t0:32 ~= 28 then
-            goto .fail8
-        end
+        // Windows 11 right caption tiles: Close [1034..1080), Max [988..1034), Min [942..988)
+        t0:32 = 0
+        mem32[p_crect + abi.Rect.x] = t0:32
+        t0:32 = 38
+        mem32[p_crect + abi.Rect.y] = t0:32
+        t0:32 = 1080
+        mem32[p_crect + abi.Rect.w] = t0:32
+        t0:32 = 642
+        mem32[p_crect + abi.Rect.h] = t0:32
 
-        // Tahoe '+' button: {1042, 6, 28, 28}
         a0 = p_state
-        a1:32 = 1080
-        a2 = p_btn
-        invoke layout.layout_new_tab_btn_rect
-        t0:32 = mem32[p_btn + abi.Rect.x]
-        if t0:32 ~= 1042 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.y]
-        if t0:32 ~= 6 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.w]
-        if t0:32 ~= 28 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.h]
-        if t0:32 ~= 28 then
-            goto .fail8
-        end
-
-        // Traffic lights (x=22, 42, 62, y=20)
-        a0 = p_state
-        a1:32 = 22
-        a2:32 = 20
+        a1:32 = 1060
+        a2:32 = 18
         a3 = p_crect
         addr.near @a4, hit_id
         invoke layout.layout_hit_test
         if res:32 ~= abi.HIT_WIN_CLOSE then
             goto .fail8
         end
-
         a0 = p_state
-        a1:32 = 42
-        a2:32 = 20
+        a1:32 = 1010
+        a2:32 = 18
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_WIN_MAX then
+            goto .fail8
+        end
+        a0 = p_state
+        a1:32 = 960
+        a2:32 = 18
         a3 = p_crect
         addr.near @a4, hit_id
         invoke layout.layout_hit_test
@@ -860,8 +795,96 @@ _start:
             goto .fail8
         end
 
+        // Top-bar right toolbar: Settings (slot 3: 1080-174=906..934), Zoom (874..902), Split-H (842..870), Split-V (810..838)
         a0 = p_state
-        a1:32 = 62
+        a1:32 = 920
+        a2:32 = 18
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_SETTINGS then
+            goto .fail8
+        end
+        a0 = p_state
+        a1:32 = 888
+        a2:32 = 18
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_PANE_ZOOM then
+            goto .fail8
+        end
+        a0 = p_state
+        a1:32 = 856
+        a2:32 = 18
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_PANE_SPLIT_H then
+            goto .fail8
+        end
+        a0 = p_state
+        a1:32 = 824
+        a2:32 = 18
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_PANE_SPLIT_V then
+            goto .fail8
+        end
+
+        // --- 8b. STYLE_MACOS (1): left traffic lights [10..26], [30..46], [50..66] ---
+        a0 = p_state
+        a1:32 = abi.STYLE_MACOS
+        invoke layout.layout_set_style
+        a0 = p_state
+        a1:32 = 18
+        a2:32 = 19
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_WIN_CLOSE then
+            goto .fail8
+        end
+        a0 = p_state
+        a1:32 = 38
+        a2:32 = 19
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_WIN_MIN then
+            goto .fail8
+        end
+        a0 = p_state
+        a1:32 = 58
+        a2:32 = 19
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_WIN_MAX then
+            goto .fail8
+        end
+
+        // --- 8c. STYLE_GNOME (2) & STYLE_KDE (3) right circular window buttons ---
+        a0 = p_state
+        a1:32 = abi.STYLE_GNOME
+        invoke layout.layout_set_style
+        a0 = p_state
+        invoke layout.layout_header_h
+        if res:32 ~= 40 then
+            goto .fail8
+        end
+        a0 = p_state
+        a1:32 = 1058
+        a2:32 = 20
+        a3 = p_crect
+        addr.near @a4, hit_id
+        invoke layout.layout_hit_test
+        if res:32 ~= abi.HIT_WIN_CLOSE then
+            goto .fail8
+        end
+        a0 = p_state
+        a1:32 = 1026
         a2:32 = 20
         a3 = p_crect
         addr.near @a4, hit_id
@@ -870,389 +893,28 @@ _start:
             goto .fail8
         end
 
-        // Gap between traffic lights (32, 20) -> HIT_TITLE_DRAG
         a0 = p_state
-        a1:32 = 32
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TITLE_DRAG then
-            goto .fail8
-        end
-
-        // Tahoe hit tests: tab 0 body (200, 20), tab 0 close (550, 20), tab 1 body (700, 20), '+' (1050, 20)
-        a0 = p_state
-        a1:32 = 200
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TAB_ITEM then
-            goto .fail8
-        end
-        addr.near @t1, hit_id
-        t0:32 = mem32[t1]
-        if t0:32 ~= 0 then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = 550
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TAB_CLOSE then
-            goto .fail8
-        end
-        addr.near @t1, hit_id
-        t0:32 = mem32[t1]
-        if t0:32 ~= 0 then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = 700
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TAB_ITEM then
-            goto .fail8
-        end
-        addr.near @t1, hit_id
-        t0:32 = mem32[t1]
-        if t0:32 ~= 1 then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = 1050
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TAB_NEW then
-            goto .fail8
-        end
-
-        // --- 8b. STYLE_CLASSIC (1) with 2 tabs ---
-        a0 = p_state
-        a1:32 = abi.STYLE_CLASSIC
+        a1:32 = abi.STYLE_KDE
         invoke layout.layout_set_style
-        t0:32 = mem32[p_state + layout.LayoutState.ui_style]
-        if t0:32 ~= abi.STYLE_CLASSIC then
-            goto .fail8
-        end
-
-        // Narrow guard: win_w <= TRAFFIC_LIGHT_W + 44 (122) -> 0
         a0 = p_state
-        a1:32 = abi.TRAFFIC_LIGHT_W + 44
-        a2 = p_tabs
-        a3:32 = abi.MAX_TABS
-        invoke layout.layout_compute_tabs
-        if res:32 ~= 0 then
-            goto .fail8
-        end
-
-        // Classic 2-tab at win_w = 1080: x=78, y=8, w=220, h=32, gap=0
-        a0 = p_state
-        a1:32 = 1080
-        a2 = p_tabs
-        a3:32 = abi.MAX_TABS
-        invoke layout.layout_compute_tabs
-        if res:32 ~= 2 then
-            goto .fail8
-        end
-
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx]
-        if t0:32 ~= 0 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active]
-        if t0:32 ~= 1 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
-        if t0:32 ~= abi.TRAFFIC_LIGHT_W then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
-        if t0:32 ~= 8 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
-        if t0:32 ~= 220 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
-        if t0:32 ~= 32 then
-            goto .fail8
-        end
-
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.tab_idx]
-        if t0:32 ~= 1 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.is_active]
-        if t0:32 ~= 0 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
-        if t0:32 ~= 298 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
-        if t0:32 ~= 8 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
-        if t0:32 ~= 220 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
-        if t0:32 ~= 32 then
-            goto .fail8
-        end
-
-        // Classic '+' button: {524, 9, 26, 26}
-        a0 = p_state
-        a1:32 = 1080
-        a2 = p_btn
-        invoke layout.layout_new_tab_btn_rect
-        t0:32 = mem32[p_btn + abi.Rect.x]
-        if t0:32 ~= 524 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.y]
-        if t0:32 ~= 9 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.w]
-        if t0:32 ~= 26 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.h]
-        if t0:32 ~= 26 then
-            goto .fail8
-        end
-
-        // Classic hit tests
-        a0 = p_state
-        a1:32 = 120
-        a2:32 = 39
+        a1:32 = 1059
+        a2:32 = 19
         a3 = p_crect
         addr.near @a4, hit_id
         invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TAB_ITEM then
-            goto .fail8
-        end
-        addr.near @t1, hit_id
-        t0:32 = mem32[t1]
-        if t0:32 ~= 0 then
+        if res:32 ~= abi.HIT_WIN_CLOSE then
             goto .fail8
         end
 
+        // --- 8d. Quiet single-tab mode (returns 0 tabs, '+' placed on leading edge) ---
         a0 = p_state
-        a1:32 = 288
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TAB_CLOSE then
-            goto .fail8
-        end
-        addr.near @t1, hit_id
-        t0:32 = mem32[t1]
-        if t0:32 ~= 0 then
-            goto .fail8
-        end
-
+        invoke layout.layout_init
         a0 = p_state
-        a1:32 = 350
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TAB_ITEM then
-            goto .fail8
-        end
-        addr.near @t1, hit_id
-        t0:32 = mem32[t1]
-        if t0:32 ~= 1 then
-            goto .fail8
-        end
-
+        a1:32 = 20
+        invoke layout.layout_add_tab
         a0 = p_state
-        a1:32 = 530
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TAB_NEW then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = 700
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TITLE_DRAG then
-            goto .fail8
-        end
-
-        // --- 8c. STYLE_MINIMAL (2) with 2 tabs ---
-        a0 = p_state
-        a1:32 = abi.STYLE_MINIMAL
+        a1:32 = abi.STYLE_WINDOWS
         invoke layout.layout_set_style
-        t0:32 = mem32[p_state + layout.LayoutState.ui_style]
-        if t0:32 ~= abi.STYLE_MINIMAL then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = 1080
-        a2 = p_tabs
-        a3:32 = abi.MAX_TABS
-        invoke layout.layout_compute_tabs
-        if res:32 ~= 2 then
-            goto .fail8
-        end
-
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
-        if t0:32 ~= 82 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
-        if t0:32 ~= 6 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
-        if t0:32 ~= 190 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 0 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
-        if t0:32 ~= 34 then
-            goto .fail8
-        end
-
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.x]
-        if t0:32 ~= 276 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.y]
-        if t0:32 ~= 6 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.w]
-        if t0:32 ~= 190 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_tabs + 1 * abi.TabPlacement.SIZE + abi.TabPlacement.rect + abi.Rect.h]
-        if t0:32 ~= 34 then
-            goto .fail8
-        end
-
-        // Minimal '+' button: {472, 7, 26, 26}
-        a0 = p_state
-        a1:32 = 1080
-        a2 = p_btn
-        invoke layout.layout_new_tab_btn_rect
-        t0:32 = mem32[p_btn + abi.Rect.x]
-        if t0:32 ~= 472 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.y]
-        if t0:32 ~= 7 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.w]
-        if t0:32 ~= 26 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.h]
-        if t0:32 ~= 26 then
-            goto .fail8
-        end
-
-        // Minimal hit tests
-        a0 = p_state
-        a1:32 = 274
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TITLE_DRAG then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = 480
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TAB_NEW then
-            goto .fail8
-        end
-
-        // --- 8d. Pane hit tests (left pane 20, right pane 21, divider gap) ---
-        a0 = p_state
-        a1:32 = 100
-        a2:32 = 100
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_PANE then
-            goto .fail8
-        end
-        addr.near @t1, hit_id
-        t0:32 = mem32[t1]
-        if t0:32 ~= 20 then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = 800
-        a2:32 = 100
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_PANE then
-            goto .fail8
-        end
-        addr.near @t1, hit_id
-        t0:32 = mem32[t1]
-        if t0:32 ~= 21 then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = 539
-        a2:32 = 100
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_NONE then
-            goto .fail8
-        end
-
-        // --- 8e. STYLE_TAHOE (0) single-tab progressive disclosure ---
-        a0 = p_state
-        a1:32 = 30
-        invoke layout.layout_close_pane
-        if res:32 ~= 1 then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = abi.STYLE_TAHOE
-        invoke layout.layout_set_style
-
-        // Tahoe 1-tab returns 0 tabs!
         a0 = p_state
         a1:32 = 1080
         a2 = p_tabs
@@ -1261,43 +923,9 @@ _start:
         if res:32 ~= 0 then
             goto .fail8
         end
-
-        // Tahoe 1-tab '+' still sits at trailing right edge {1042, 6, 28, 28}
         a0 = p_state
-        a1:32 = 1080
-        a2 = p_btn
-        invoke layout.layout_new_tab_btn_rect
-        t0:32 = mem32[p_btn + abi.Rect.x]
-        if t0:32 ~= 1042 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.y]
-        if t0:32 ~= 6 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.w]
-        if t0:32 ~= 28 then
-            goto .fail8
-        end
-        t0:32 = mem32[p_btn + abi.Rect.h]
-        if t0:32 ~= 28 then
-            goto .fail8
-        end
-
-        // Center header on 1-tab Tahoe is draggable title area, trailing '+' is HIT_TAB_NEW
-        a0 = p_state
-        a1:32 = 500
-        a2:32 = 20
-        a3 = p_crect
-        addr.near @a4, hit_id
-        invoke layout.layout_hit_test
-        if res:32 ~= abi.HIT_TITLE_DRAG then
-            goto .fail8
-        end
-
-        a0 = p_state
-        a1:32 = 1050
-        a2:32 = 20
+        a1:32 = 24
+        a2:32 = 18
         a3 = p_crect
         addr.near @a4, hit_id
         invoke layout.layout_hit_test

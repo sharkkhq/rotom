@@ -29,6 +29,7 @@ KEY_ENTER      = 28
 KEY_S          = 31
 KEY_D          = 32
 KEY_Z          = 44
+KEY_COMMA      = 51
 KEY_F1         = 59
 KEY_F2         = 60
 KEY_F3         = 61
@@ -159,6 +160,9 @@ keys_lookup_action:
                     when KEY_S then
                         res = abi.ACT_STYLE_CYCLE
                         ret
+                    when KEY_COMMA then
+                        res = abi.ACT_SETTINGS_TOGGLE
+                        ret
                 end
             when MOD_CTRL_ALT then
                 mods:32 = key:32
@@ -179,6 +183,10 @@ keys_lookup_action:
             when abi.MOD_CTRL then
                 if key:32 == KEY_TAB then
                     res = abi.ACT_TAB_NEXT
+                    ret
+                end
+                if key:32 == KEY_COMMA then
+                    res = abi.ACT_SETTINGS_TOGGLE
                     ret
                 end
             when abi.MOD_ALT then

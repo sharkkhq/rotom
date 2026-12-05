@@ -7,6 +7,9 @@ if_arch x86
 end
 org 0x400000
 
+import "std/gfx/blit.asm" as blit
+import "std/gfx/ttf.asm" as sttf
+import "std/gfx/boxdraw.asm" as boxdraw
 import "abi.asm" as abi
 import "linux.asm" as linux
 import "unicode.asm" as unicode
@@ -23,7 +26,12 @@ import "xkb.asm" as xkb
 import "wayland.asm" as wl
 import "x11.asm" as x11_be
 import "display.asm" as disp
+import "svg.asm" as svg
+import "themes.asm" as themes
+import "ui.asm" as ui
 import "paint.asm" as paint
+import "profiles.asm" as prof
+import "settings.asm" as settings
 import "app.asm" as app
 
 // ============================================================================
@@ -125,14 +133,24 @@ main_entry:
             mem32[stack + frame.cfg + app.AppConfig.width] = t0
             t0 = abi.DEFAULT_WIN_H
             mem32[stack + frame.cfg + app.AppConfig.height] = t0
-            movi @t0, abi.ALPHA_AUTO
+            t0 = 255
             mem32[stack + frame.cfg + app.AppConfig.bg_alpha] = t0
             t0 = 1
             mem32[stack + frame.cfg + app.AppConfig.scale] = t0
             t0 = 0
             mem32[stack + frame.cfg + app.AppConfig.test_card] = t0
             mem64[stack + frame.cfg + app.AppConfig.opt_cmd] = t0
-            t0 = abi.STYLE_TAHOE
+            // Linux platform default: KDE Breeze when XDG_CURRENT_DESKTOP starts with "KDE", else GNOME Adwaita
+            t0 = abi.STYLE_GNOME
+            a0 = envp
+            addr.near @a1, env_xdg_desk
+            invoke linux.env_lookup
+            if res ~= 0 then
+                a0:32 = mem8[res]
+                if a0:32 == 'K' then
+                    t0 = abi.STYLE_KDE
+                end
+            end
             mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
             t0 = 0
             mem32[stack + frame.cfg + app.AppConfig._pad] = t0
@@ -363,10 +381,46 @@ main_entry:
                 goto .bad_usage
             end
             a0 = cur
+            addr.near @a1, val_kde
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                t0 = abi.STYLE_KDE
+                mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
+                idx += 1
+                goto .arg_lp
+            end
+            a0 = cur
+            addr.near @a1, val_mavericks
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                t0 = abi.STYLE_KDE
+                mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
+                idx += 1
+                goto .arg_lp
+            end
+            a0 = cur
+            addr.near @a1, val_windows
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                t0 = abi.STYLE_WINDOWS
+                mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
+                idx += 1
+                goto .arg_lp
+            end
+            a0 = cur
             addr.near @a1, val_tahoe
             invoke linux.cstr_eq
             if res ~= 0 then
-                t0 = abi.STYLE_TAHOE
+                t0 = abi.STYLE_WINDOWS
+                mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
+                idx += 1
+                goto .arg_lp
+            end
+            a0 = cur
+            addr.near @a1, val_macos
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                t0 = abi.STYLE_MACOS
                 mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
                 idx += 1
                 goto .arg_lp
@@ -375,7 +429,16 @@ main_entry:
             addr.near @a1, val_classic
             invoke linux.cstr_eq
             if res ~= 0 then
-                t0 = abi.STYLE_CLASSIC
+                t0 = abi.STYLE_MACOS
+                mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
+                idx += 1
+                goto .arg_lp
+            end
+            a0 = cur
+            addr.near @a1, val_gnome
+            invoke linux.cstr_eq
+            if res ~= 0 then
+                t0 = abi.STYLE_GNOME
                 mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
                 idx += 1
                 goto .arg_lp
@@ -384,7 +447,7 @@ main_entry:
             addr.near @a1, val_minimal
             invoke linux.cstr_eq
             if res ~= 0 then
-                t0 = abi.STYLE_MINIMAL
+                t0 = abi.STYLE_GNOME
                 mem32[stack + frame.cfg + app.AppConfig.ui_style] = t0
                 idx += 1
                 goto .arg_lp
@@ -484,7 +547,15 @@ emit xkb.text
 emit wl.text
 emit x11_be.text
 emit disp.text
+emit blit.text
+emit sttf.text
+emit boxdraw.text
+emit svg.text
+emit themes.text
+emit ui.text
 emit paint.text
+emit prof.text
+emit settings.text
 emit app.text
 
 // ============================================================================
@@ -503,9 +574,15 @@ opt_height:    byte "--height", 0
 opt_scale:     byte "--scale", 0
 opt_style:     byte "--style", 0
 opt_font:      byte "--font", 0
+val_windows:   byte "windows", 0
+val_macos:     byte "macos", 0
+val_gnome:     byte "gnome", 0
+val_kde:       byte "kde", 0
+val_mavericks: byte "mavericks", 0
 val_tahoe:     byte "tahoe", 0
 val_classic:   byte "classic", 0
 val_minimal:   byte "minimal", 0
+env_xdg_desk:  byte "XDG_CURRENT_DESKTOP", 0
 opt_test_card: byte "--test-card", 0
 opt_e:         byte "-e", 0
 
@@ -517,7 +594,7 @@ msg_usage:
     byte "  --wayland                Force native Wayland backend", 10
     byte "  --x11                    Force native X11 backend", 10
     byte "  --ssd                    Request server-side window decorations (disable CSD)", 10
-    byte "  --style <tahoe|classic|minimal>  UI theme style (default: tahoe; Ctrl+Shift+S cycles)", 10
+    byte "  --style <mavericks|tahoe|classic|minimal>  UI theme style (default: tahoe; Ctrl+, Settings)", 10
     byte "  --font <path|builtin>    TrueType font path or 'builtin' (default: system monospace font)", 10
     byte "  --alpha <0..255>         Background opacity (default: auto: 186 frosted w/ blur, 244 opaque without)", 10
     byte "  --width <px>             Initial window width (default: 1080)", 10

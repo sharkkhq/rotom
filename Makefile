@@ -2,7 +2,7 @@ KYOGRE ?= $(if $(wildcard /home/sky/Projects/kyogre/kyogre),/home/sky/Projects/k
 HOST_ARCH := $(shell uname -m)
 TARGET ?= $(if $(filter aarch64 arm64,$(HOST_ARCH)),aapcs64,sysv_x64)
 
-.PHONY: all check check-both test test-smoke clean
+.PHONY: all check check-both test test-smoke win32 test-win32 clean
 
 all: rotom
 
@@ -10,6 +10,25 @@ rotom: src/main.asm $(wildcard src/*.asm)
 	$(KYOGRE) build --target $(TARGET) --prune -I src src/main.asm -o $@.tmp
 	chmod +x $@.tmp
 	mv -f $@.tmp $@
+
+WIN32_OUT ?= /mnt/c/Users/skyjohnson/rotom.exe
+
+win32: rotom.exe
+	@if [ -d "$$(dirname "$(WIN32_OUT)")" ]; then \
+		cp -f rotom.exe "$(WIN32_OUT)" && chmod +x "$(WIN32_OUT)"; \
+	fi
+
+rotom.exe: src/win32/main.asm $(wildcard src/win32/*.asm) $(wildcard src/*.asm)
+	$(KYOGRE) build --target aapcs64 -I src -I src/win32 src/win32/main.asm -o $@.tmp
+	mv -f $@.tmp $@
+
+test-win32: rotom.exe
+	@wtmp=$$(wslpath -u "$$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r\n')"); \
+	cp rotom.exe "$$wtmp/rotom_test.exe" && chmod +x "$$wtmp/rotom_test.exe" && \
+	"$$wtmp/rotom_test.exe" --test-card --self-test && \
+	"$$wtmp/rotom_test.exe" --self-test && \
+	rm -f "$$wtmp/rotom_test.exe" && \
+	echo "PASS test-win32 (native Windows 11 ARM64 PE32+ GUI + CascadiaMono TTF + ConPTY + Phosphor icons + 734k premul sweep)"
 
 check: $(wildcard src/*.asm)
 	@for f in src/*.asm; do \
@@ -43,4 +62,4 @@ test: test-smoke
 	done
 
 clean:
-	rm -rf rotom tests/bin build *.lst *.map *.ppm *.png
+	rm -rf rotom rotom.exe tests/bin build *.lst *.map *.ppm *.png

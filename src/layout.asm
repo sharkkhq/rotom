@@ -81,13 +81,14 @@ struct LayoutState
     active_tab: u32                         // +4
     tabs:       TabState[abi.MAX_TABS]      // +8..10503
     ui_style:   u32                         // +10504  abi.STYLE_*
-    _pad_s:     u32                         // +10508
+    ui_flags:   u32                         // +10508  abi.UI_FLAG_* / appearance overrides
 end
 assert LayoutState.SIZE == 10512
 assert LayoutState.tab_count == 0
 assert LayoutState.active_tab == 4
 assert LayoutState.tabs == 8
 assert LayoutState.ui_style == 10504
+assert LayoutState.ui_flags == 10508
 
 // Internal iterative traversal stack entry: 24 bytes
 struct TravItem
@@ -116,6 +117,38 @@ contract layout_set_style
     outputs   none
     clobbers  abi.arg1, flags
     stack_max 0
+    stack_net 0
+end
+
+contract layout_set_ui_flags
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _lay_dpi
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _lay_dp
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract layout_header_h
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
+    stack_max 32
     stack_net 0
 end
 
@@ -243,15 +276,31 @@ contract layout_compute_tabs
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 32
+    stack_max 160
     stack_net 0
 end
 
 contract layout_new_tab_btn_rect
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.ret0, abi.arg0, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 1024
+    stack_net 0
+end
+
+contract layout_top_tool_rect
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract layout_settings_btn_rect
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 160
     stack_net 0
 end
 
@@ -259,7 +308,7 @@ contract layout_hit_test
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 1344
+    stack_max 1536
     stack_net 0
 end
 
@@ -268,6 +317,30 @@ contract layout_hit_resize_edge
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.arg5, abi.t0, flags
     stack_max 0
+    stack_net 0
+end
+
+contract layout_tab_leaf_panes
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract layout_short_title
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract layout_format_tab_title
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 192
     stack_net 0
 end
 
@@ -302,6 +375,85 @@ layout_set_style:
                 style:32 = 0
             end
             mem32[state + LayoutState.ui_style] = style:32
+        end
+        ret
+    end
+
+// 1c. layout_set_ui_flags(arg0=LayoutState*, arg1=ui_flags_u32)
+layout_set_ui_flags:
+    do
+        let state @ abi.arg0, flags_in @ abi.arg1
+        if state ~= 0 then
+            mem32[state + LayoutState.ui_flags] = flags_in:32
+        end
+        ret
+    end
+
+// _lay_dpi(arg0=LayoutState*) -> ret0=dpi (96..480)
+_lay_dpi:
+    do
+        let st @ abi.arg0, res @ abi.ret0
+        if st == 0 then
+            res:32 = 96
+            ret
+        end
+        res:32 = mem32[st + LayoutState.ui_flags]
+        res:32 >>= abi.UI_DPI_SHIFT
+        res:32 &= 0x1FF
+        if res:32 <u 96 then
+            res:32 = 96
+        end
+        if res:32 >u 480 then
+            res:32 = 480
+        end
+        ret
+    end
+
+// _lay_dp(arg0=val_u32, arg1=dpi_u32) -> ret0=(val * dpi + 48) / 96 (fast-path dpi <= 96)
+_lay_dp:
+    do
+        let val @ abi.arg0, dpi @ abi.arg1
+        let t0 @ abi.t0, res @ abi.ret0
+        if dpi:32 <=u 96 then
+            res:32 = val:32
+            ret
+        end
+        t0:32 = val:32
+        t0:32 *= dpi:32
+        t0:32 += 48
+        dpi:32 = 96
+        res:32 = t0:32
+        if_arch x86
+            xor edx, edx
+            div @dpi:32
+        elseif_arch aarch64
+            udiv @res:32, @t0:32, @dpi:32
+        end
+        ret
+    end
+
+// 1d. layout_header_h(arg0=LayoutState*) -> ret0=scaled header bar height in px
+layout_header_h:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, res @ abi.ret0
+        frame save abi.lr, align 16
+            t0:32 = abi.TABBAR_H
+            if a0 ~= 0 then
+                a1:32 = mem32[a0 + LayoutState.ui_style]
+                if a1:32 == abi.STYLE_GNOME then
+                    t0:32 = 40              // GNOME / Adwaita headerbar height
+                end
+                a1:32 = mem32[a0 + LayoutState.ui_flags]
+                a1:32 &= abi.UI_TAB_VIS_MASK
+                a1:32 >>= abi.UI_TAB_VIS_SHIFT
+                if a1:32 == abi.TAB_VIS_COMPACT then
+                    t0:32 = 32              // slim 32dp compact top bar
+                end
+            end
+            invoke _lay_dpi
+            a1:32 = res:32
+            a0:32 = t0:32
+            invoke _lay_dp
         end
         ret
     end
@@ -1854,16 +2006,18 @@ layout_resize_active:
     end
 
 // 16. layout_compute_tabs(arg0=LayoutState*, arg1=win_w_u32, arg2=abi.TabPlacement* out, arg3=max_out) -> ret0=count
+// Unified flat tab strip shared across Windows, macOS, GNOME, and KDE!
+// Quiet single-tab mode (returns 0) when tab_count == 1 unless TAB_VIS_ALWAYS / TAB_VIS_COMPACT.
 layout_compute_tabs:
     do
         let state @ abi.arg0, win_w @ abi.arg1, out_in @ abi.arg2, max_out @ abi.arg3
         let tab_count @ abi.arg4, step @ abi.arg5, tab_y @ abi.t0, tab_h @ abi.t1
         let q @ abi.ret0
-        let out @ abi.s0, active_tab @ abi.s1
-        // Loop aliases (arg1=cur_x, arg2=i, arg3=limit, arg4=tab_w)
+        let out @ abi.s0, active_tab @ abi.s1, left_x @ abi.s2, right_res @ abi.s3
+        let dpi_s @ abi.s4, st_s @ abi.s5
         let cur_x @ abi.arg1, i @ abi.arg2, limit @ abi.arg3, tab_w @ abi.arg4
 
-        frame save abi.s0, abi.s1, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(win_w_s: u32, cnt_s: u32, lim_s: u32, hdr_h: u32, min_w: u32, max_w: u32), align 16
             if state == 0 then
                 goto .ret_zero
             end
@@ -1874,48 +2028,84 @@ layout_compute_tabs:
                 goto .ret_zero
             end
 
-            tab_count:32 = mem32[state + LayoutState.tab_count]
+            st_s = state
+            out = out_in
+            mem32[stack + frame.win_w_s] = win_w:32
+            tab_count:32 = mem32[st_s + LayoutState.tab_count]
             if tab_count:32 == 0 then
                 goto .ret_zero
             end
+            mem32[stack + frame.cnt_s] = tab_count:32
 
-            out = out_in
-            active_tab:32 = mem32[state + LayoutState.active_tab]
-            // limit = min(tab_count, max_out)
-            if tab_count:32 <u max_out:32 then
+            // Quiet single-tab mode unless TAB_VIS_ALWAYS or TAB_VIS_COMPACT
+            q:32 = mem32[st_s + LayoutState.ui_flags]
+            q:32 &= abi.UI_TAB_VIS_MASK
+            q:32 >>= abi.UI_TAB_VIS_SHIFT
+            if tab_count:32 <=u 1 then
+                if q:32 == abi.TAB_VIS_AUTO then
+                    goto .ret_zero
+                end
+                if q:32 == abi.TAB_VIS_PD then
+                    goto .ret_zero
+                end
+            end
+
+            active_tab:32 = mem32[st_s + LayoutState.active_tab]
+            limit:32 = max_out:32
+            if tab_count:32 <u limit:32 then
                 limit:32 = tab_count:32
             end
+            mem32[stack + frame.lim_s] = limit:32
 
-            q:32 = mem32[state + LayoutState.ui_style]
-            if q:32 == abi.STYLE_CLASSIC then
-                goto .style_classic
-            end
-            if q:32 == abi.STYLE_MINIMAL then
-                goto .style_minimal
+            // Resolve DPI & unified header height
+            state = st_s
+            invoke _lay_dpi
+            dpi_s:32 = q:32
+            state = st_s
+            invoke layout_header_h
+            mem32[stack + frame.hdr_h] = q:32
+
+            // Platform-aware leading & trailing chrome insets
+            tab_y:32 = mem32[st_s + LayoutState.ui_style]
+            if tab_y:32 == abi.STYLE_MACOS then
+                left_x:32 = abi.TRAFFIC_LIGHT_W
+                right_res:32 = 10 + 136 + 44        // right margin + 4 top tools + '+' & drag guard
+            elseif tab_y:32 == abi.STYLE_GNOME then
+                left_x:32 = 8
+                right_res:32 = abi.GNOME_ZONE_W + 136 + 44
+            elseif tab_y:32 == abi.STYLE_KDE then
+                left_x:32 = 8
+                right_res:32 = abi.KDE_ZONE_W + 136 + 44
+            else
+                left_x:32 = 8
+                right_res:32 = abi.METRO_ZONE_W + 136 + 44
             end
 
-            // STYLE_TAHOE (0): progressive disclosure (<= 1 tab -> 0)
-            if tab_count:32 <=u 1 then
-                goto .ret_zero
-            end
-            if win_w:32 <=u abi.TRAFFIC_LIGHT_W + 6 + TAB_RIGHT_W then
+            state:32 = left_x:32
+            win_w:32 = dpi_s:32
+            invoke _lay_dp
+            left_x:32 = q:32
+            state:32 = right_res:32
+            win_w:32 = dpi_s:32
+            invoke _lay_dp
+            right_res:32 = q:32
+            state:32 = 96
+            win_w:32 = dpi_s:32
+            invoke _lay_dp
+            mem32[stack + frame.min_w] = q:32
+            state:32 = 210
+            win_w:32 = dpi_s:32
+            invoke _lay_dp
+            mem32[stack + frame.max_w] = q:32
+
+            win_w:32 = mem32[stack + frame.win_w_s]
+            tab_count:32 = mem32[stack + frame.cnt_s]
+            tab_y:32 = left_x:32
+            tab_y:32 += right_res:32
+            if win_w:32 <=u tab_y:32 then
                 goto .ret_zero
             end
             q:32 = win_w:32
-            q:32 -= abi.TRAFFIC_LIGHT_W + 6 + TAB_RIGHT_W
-
-            // If avail < tab_count * 40, clamp avail cleanly
-            tab_y:32 = tab_count:32
-            tab_h:32 = 40
-            tab_y:32 *= tab_h:32
-            if q:32 <u tab_y:32 then
-                q:32 = tab_y:32
-            end
-
-            // tab_w = (avail - (tab_count - 1) * 4) / tab_count
-            tab_y:32 = tab_count:32
-            tab_y:32 -= 1
-            tab_y:32 <<= 2
             q:32 -= tab_y:32
             if_arch x86
                 xor edx, edx
@@ -1923,65 +2113,22 @@ layout_compute_tabs:
             elseif_arch aarch64
                 udiv @q:32, @q:32, @tab_count:32
             end
-            tab_w:32 = q:32
-            cur_x:32 = abi.TRAFFIC_LIGHT_W + 6
-            tab_y:32 = 6
-            tab_h:32 = 28
-            step:32 = tab_w:32
-            step:32 += 4
-            goto .emit_loop
-
-        .style_classic:
-            if win_w:32 <=u abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W then
-                goto .ret_zero
+            tab_h:32 = mem32[stack + frame.min_w]
+            if q:32 <s tab_h:32 then
+                q:32 = tab_h:32
             end
-            q:32 = win_w:32
-            q:32 -= abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
-            if_arch x86
-                xor edx, edx
-                div @tab_count:32
-            elseif_arch aarch64
-                udiv @q:32, @q:32, @tab_count:32
-            end
-            if q:32 <s 110 then
-                q:32 = 110
-            end
-            if q:32 >s 220 then
-                q:32 = 220
+            tab_h:32 = mem32[stack + frame.max_w]
+            if q:32 >s tab_h:32 then
+                q:32 = tab_h:32
             end
             tab_w:32 = q:32
-            cur_x:32 = abi.TRAFFIC_LIGHT_W
-            tab_y:32 = 8
-            tab_h:32 = abi.TABBAR_H - 8
+            cur_x:32 = left_x:32
+            tab_y:32 = 0
+            tab_h:32 = mem32[stack + frame.hdr_h]
+            tab_h:32 -= 1                           // leave 1 physical px for bottom hairline
             step:32 = tab_w:32
-            goto .emit_loop
+            limit:32 = mem32[stack + frame.lim_s]
 
-        .style_minimal:
-            if win_w:32 <=u abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W then
-                goto .ret_zero
-            end
-            q:32 = win_w:32
-            q:32 -= abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
-            if_arch x86
-                xor edx, edx
-                div @tab_count:32
-            elseif_arch aarch64
-                udiv @q:32, @q:32, @tab_count:32
-            end
-            if q:32 <s 100 then
-                q:32 = 100
-            end
-            if q:32 >s 190 then
-                q:32 = 190
-            end
-            tab_w:32 = q:32
-            cur_x:32 = abi.TRAFFIC_LIGHT_W + 4
-            tab_y:32 = 6
-            tab_h:32 = abi.TABBAR_H - 6
-            step:32 = tab_w:32
-            step:32 += 4
-
-        .emit_loop:
             i:32 = 0
             while i:32 <u limit:32 do
                 mem32[out + abi.TabPlacement.tab_idx] = i:32
@@ -2011,117 +2158,188 @@ layout_compute_tabs:
     end
 
 // 16b. layout_new_tab_btn_rect(arg0=LayoutState*, arg1=win_w_u32, arg2=abi.Rect* out)
+// Places '+' immediately after the last visible tab, or at leading inset in quiet 1-tab mode.
 layout_new_tab_btn_rect:
     do
-        let state @ abi.arg0, win_w @ abi.arg1, out_in @ abi.arg2
-        let tab_count @ abi.arg3, btn_x @ abi.arg4, out @ abi.arg5
-        let btn_y @ abi.t0, tmp @ abi.t1, q @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let st @ abi.s0, win_w @ abi.s1, out @ abi.s2, dpi_s @ abi.s3, btn_x @ abi.s4
 
-        out = out_in
-        if out == 0 then
-            ret
-        end
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tabs: abi.TabPlacement[abi.MAX_TABS], guard_x: i32), align 16
+            if a2 == 0 then
+                goto .done
+            end
+            st = a0
+            win_w:32 = a1:32
+            out = a2
 
-        if state == 0 then
-            goto .style_tahoe
-        end
-        tab_count:32 = mem32[state + LayoutState.tab_count]
-        q:32 = mem32[state + LayoutState.ui_style]
-        if q:32 == abi.STYLE_CLASSIC then
-            goto .style_classic
-        end
-        if q:32 == abi.STYLE_MINIMAL then
-            goto .style_minimal
-        end
+            dpi_s:32 = 96
+            if st ~= 0 then
+                a0 = st
+                invoke _lay_dpi
+                dpi_s:32 = res:32
+            end
 
-    .style_tahoe:
-        // Trailing right edge: { x = max(0, win_w - 38), y = 6, w = 28, h = 28 }
-        q:32 = win_w:32
-        q:32 -= 38
-        if q:32 <s 0 then
-            q:32 = 0
+            // Compute visible tabs to place '+' right after the last tab
+            res:32 = 0
+            if st ~= 0 then
+                a0 = st
+                a1:32 = win_w:32
+                addr_stack @a2, frame.tabs
+                a3:32 = abi.MAX_TABS
+                invoke layout_compute_tabs
+            end
+
+            if res:32 ~= 0 then
+                t0:32 = res:32
+                t0:32 -= 1
+                t1 = abi.TabPlacement.SIZE
+                t0 *= t1
+                addr_stack @t1, frame.tabs
+                t0 += t1
+                btn_x:32 = mem32[t0 + abi.TabPlacement.rect + abi.Rect.x]
+                t1:32 = mem32[t0 + abi.TabPlacement.rect + abi.Rect.w]
+                btn_x:32 += t1:32
+                a0:32 = 6
+                a1:32 = dpi_s:32
+                invoke _lay_dp
+                btn_x:32 += res:32
+            else
+                // Quiet 1-tab mode: place '+' neatly on the leading edge
+                a0:32 = 10
+                if st ~= 0 then
+                    t0:32 = mem32[st + LayoutState.ui_style]
+                    if t0:32 == abi.STYLE_MACOS then
+                        a0:32 = abi.TRAFFIC_LIGHT_W
+                    end
+                end
+                a1:32 = dpi_s:32
+                invoke _lay_dp
+                btn_x:32 = res:32
+            end
+
+            // Clamp against left edge of right toolbar cluster
+            a0 = st
+            a1:32 = win_w:32
+            a2:32 = 0
+            addr_stack @a3, frame.tabs
+            invoke layout_top_tool_rect
+            addr_stack @t0, frame.tabs
+            t1:32 = mem32[t0 + abi.Rect.x]
+            a0:32 = 34
+            a1:32 = dpi_s:32
+            invoke _lay_dp
+            t1:32 -= res:32
+            if t1:32 <s 0 then
+                t1:32 = 0
+            end
+            if btn_x:32 >s t1:32 then
+                btn_x:32 = t1:32
+            end
+            mem32[out + abi.Rect.x] = btn_x:32
+
+            a0:32 = abi.TOP_TOOL_BTN_W
+            a1:32 = dpi_s:32
+            invoke _lay_dp
+            mem32[out + abi.Rect.w] = res:32
+            mem32[out + abi.Rect.h] = res:32
+
+            a0 = st
+            invoke layout_header_h
+            t0:32 = mem32[out + abi.Rect.h]
+            res:32 -= t0:32
+            res:32 >>= 1
+            mem32[out + abi.Rect.y] = res:32
+        .done:
         end
-        mem32[out + abi.Rect.x] = q:32
-        q:32 = 6
-        mem32[out + abi.Rect.y] = q:32
-        q:32 = 28
-        mem32[out + abi.Rect.w] = q:32
-        mem32[out + abi.Rect.h] = q:32
         ret
+    end
 
-    .style_classic:
-        btn_x:32 = abi.TRAFFIC_LIGHT_W
-        if tab_count:32 ~= 0 then
-            if win_w:32 >u abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W then
-                q:32 = win_w:32
-                q:32 -= abi.TRAFFIC_LIGHT_W + TAB_RIGHT_W
-                if_arch x86
-                    xor edx, edx
-                    div @tab_count:32
-                elseif_arch aarch64
-                    udiv @q:32, @q:32, @tab_count:32
-                end
-                if q:32 <s 110 then
-                    q:32 = 110
-                end
-                if q:32 >s 220 then
-                    q:32 = 220
-                end
-                q:32 *= tab_count:32
-                btn_x:32 = q:32
-                btn_x:32 += abi.TRAFFIC_LIGHT_W
+// 16c. layout_top_tool_rect(arg0=LayoutState*, arg1=win_w_u32, arg2=slot_0_3, arg3=abi.Rect* out)
+// Right-side unified top bar action buttons: 0=Split-V, 1=Split-H, 2=Zoom, 3=Settings.
+layout_top_tool_rect:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let st @ abi.s0, win_w @ abi.s1, slot @ abi.s2, out @ abi.s3, dpi_s @ abi.s4
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            if a3 == 0 then
+                goto .done
             end
-        end
-        btn_x:32 += TAB_NEW_GAP
-        btn_y:32 = 9
-        goto .clamp_and_store
+            st = a0
+            win_w:32 = a1:32
+            slot:32 = a2:32
+            out = a3
 
-    .style_minimal:
-        btn_x:32 = abi.TRAFFIC_LIGHT_W + 4
-        if tab_count:32 ~= 0 then
-            if win_w:32 >u abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W then
-                q:32 = win_w:32
-                q:32 -= abi.TRAFFIC_LIGHT_W + 4 + TAB_RIGHT_W
-                if_arch x86
-                    xor edx, edx
-                    div @tab_count:32
-                elseif_arch aarch64
-                    udiv @q:32, @q:32, @tab_count:32
-                end
-                if q:32 <s 100 then
-                    q:32 = 100
-                end
-                if q:32 >s 190 then
-                    q:32 = 190
-                end
-                q:32 *= tab_count:32
-                tmp:32 = tab_count:32
-                tmp:32 -= 1
-                tmp:32 <<= 2
-                q:32 += tmp:32
-                btn_x:32 = q:32
-                btn_x:32 += abi.TRAFFIC_LIGHT_W + 4
+            dpi_s:32 = 96
+            if st ~= 0 then
+                a0 = st
+                invoke _lay_dpi
+                dpi_s:32 = res:32
             end
-        end
-        btn_x:32 += TAB_NEW_GAP
-        btn_y:32 = 7
 
-    .clamp_and_store:
-        // Clamp x + 26 <= win_w - 8  =>  x <= max(0, win_w - 34)
-        q:32 = win_w:32
-        q:32 -= 34
-        if q:32 <s 0 then
-            q:32 = 0
+            // Right window-control width in dp (reclaimed to 10dp when controls hidden)
+            t0:32 = abi.METRO_ZONE_W
+            if st ~= 0 then
+                t1:32 = mem32[st + LayoutState.ui_flags]
+                t1:32 &= abi.UI_FLAG_WIN_METRO
+                if t1:32 ~= 0 then
+                    t0:32 = 10
+                else
+                    t1:32 = mem32[st + LayoutState.ui_style]
+                    if t1:32 == abi.STYLE_MACOS then
+                        t0:32 = 10
+                    elseif t1:32 == abi.STYLE_GNOME then
+                        t0:32 = abi.GNOME_ZONE_W
+                    elseif t1:32 == abi.STYLE_KDE then
+                        t0:32 = abi.KDE_ZONE_W
+                    end
+                end
+            end
+
+            // Distance from right window edge in dp: win_ctrl_dp + 8 + (3 - slot) * 32 + 28
+            t1:32 = 3
+            t1:32 -= slot:32
+            t1:32 <<= 5                             // * 32dp (28dp btn + 4dp gap)
+            a0:32 = t0:32
+            a0:32 += 36                             // 8dp gap + 28dp button width
+            a0:32 += t1:32
+            a1:32 = dpi_s:32
+            invoke _lay_dp
+            t0:32 = win_w:32
+            t0:32 -= res:32
+            if t0:32 <s 0 then
+                t0:32 = 0
+            end
+            mem32[out + abi.Rect.x] = t0:32
+
+            a0:32 = abi.TOP_TOOL_BTN_W
+            a1:32 = dpi_s:32
+            invoke _lay_dp
+            mem32[out + abi.Rect.w] = res:32
+            mem32[out + abi.Rect.h] = res:32
+
+            a0 = st
+            invoke layout_header_h
+            t0:32 = mem32[out + abi.Rect.h]
+            res:32 -= t0:32
+            res:32 >>= 1
+            mem32[out + abi.Rect.y] = res:32
+        .done:
         end
-        if btn_x:32 >s q:32 then
-            btn_x:32 = q:32
+        ret
+    end
+
+// 16d. layout_settings_btn_rect(arg0=LayoutState*, arg1=win_w_u32, arg2=abi.Rect* out)
+layout_settings_btn_rect:
+    do
+        let a2 @ abi.arg2, a3 @ abi.arg3
+        frame save abi.lr, align 16
+            a3 = a2
+            a2:32 = 3
+            invoke layout_top_tool_rect
         end
-        mem32[out + abi.Rect.x] = btn_x:32
-        mem32[out + abi.Rect.y] = btn_y:32
-        q:32 = TAB_NEW_W
-        mem32[out + abi.Rect.w] = q:32
-        q:32 = TAB_NEW_H
-        mem32[out + abi.Rect.h] = q:32
         ret
     end
 
@@ -2133,7 +2351,7 @@ layout_hit_test:
         let res @ abi.ret0
         let state @ abi.s0, px @ abi.s1, py @ abi.s2, crect @ abi.s3, out_id @ abi.s4
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: abi.PanePlacement[abi.MAX_LEAVES_TAB]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: abi.PanePlacement[abi.MAX_LEAVES_TAB], dpi_s: u32, hdr_h: u32, close_w: u32), align 16
             state = a0
             px:32 = a1:32
             py:32 = a2:32
@@ -2155,9 +2373,21 @@ layout_hit_test:
                 goto .hit_none
             end
 
-            if py:32 >=s abi.TABBAR_H then
+            a0 = state
+            invoke _lay_dpi
+            mem32[stack + frame.dpi_s] = res:32
+            a0 = state
+            invoke layout_header_h
+            mem32[stack + frame.hdr_h] = res:32
+
+            if py:32 >=s res:32 then
                 goto .test_panes
             end
+
+            a0:32 = TAB_CLOSE_W
+            a1:32 = mem32[stack + frame.dpi_s]
+            invoke _lay_dp
+            mem32[stack + frame.close_w] = res:32
 
             // In top unified header bar: win_w = content_rect.x + content_rect.w
             a1:32 = mem32[crect + abi.Rect.x]
@@ -2170,69 +2400,302 @@ layout_hit_test:
                 goto .hit_none
             end
 
-            // 1. Check traffic lights (py in [12, 28]; discs at x=22, 42, 62, y=20)
-            if py:32 >=s 12 then
-                if py:32 <=s 28 then
-                    if px:32 >=s 14 then
-                        if px:32 <=s 30 then
-                            res:32 = abi.HIT_WIN_CLOSE
-                            goto .done
+            // 1. Check platform-native window controls (Windows / macOS / GNOME / KDE) unless hidden
+            t0:32 = mem32[state + LayoutState.ui_flags]
+            t0:32 &= abi.UI_FLAG_WIN_METRO
+            if t0:32 ~= 0 then
+                goto .chk_top_tools
+            end
+            t0:32 = mem32[state + LayoutState.ui_style]
+            if t0:32 == abi.STYLE_MACOS then
+                // macOS left traffic lights: logical x=[10..26], [30..46], [50..66], centered vertically
+                t0:32 = py:32
+                t1:32 = 96
+                t0:32 *= t1:32
+                a5:32 = mem32[stack + frame.dpi_s]
+                res:32 = t0:32
+                if_arch x86
+                    xor edx, edx
+                    div @a5:32
+                elseif_arch aarch64
+                    udiv @res:32, @t0:32, @a5:32
+                end
+                t0:32 = res:32
+                if t0:32 >=s 9 then
+                    if t0:32 <=s 29 then
+                        t0:32 = px:32
+                        t1:32 = 96
+                        t0:32 *= t1:32
+                        res:32 = t0:32
+                        if_arch x86
+                            xor edx, edx
+                            div @a5:32
+                        elseif_arch aarch64
+                            udiv @res:32, @t0:32, @a5:32
                         end
-                    end
-                    if px:32 >=s 34 then
-                        if px:32 <=s 50 then
-                            res:32 = abi.HIT_WIN_MIN
-                            goto .done
+                        t0:32 = res:32
+                        if t0:32 >=s 10 then
+                            if t0:32 <=s 26 then
+                                res:32 = abi.HIT_WIN_CLOSE
+                                goto .done
+                            end
                         end
-                    end
-                    if px:32 >=s 54 then
-                        if px:32 <=s 70 then
-                            res:32 = abi.HIT_WIN_MAX
-                            goto .done
+                        if t0:32 >=s 30 then
+                            if t0:32 <=s 46 then
+                                res:32 = abi.HIT_WIN_MIN
+                                goto .done
+                            end
+                        end
+                        if t0:32 >=s 50 then
+                            if t0:32 <=s 66 then
+                                res:32 = abi.HIT_WIN_MAX
+                                goto .done
+                            end
                         end
                     end
                 end
+            elseif t0:32 == abi.STYLE_GNOME then
+                // GNOME / Adwaita right circular buttons: 3x24dp, 8dp gap, 10dp right margin
+                a1:32 = mem32[crect + abi.Rect.x]
+                t1:32 = mem32[crect + abi.Rect.w]
+                a1:32 += t1:32              // win_w
+                t0:32 = a1:32
+                t0:32 -= px:32              // dist from right in phys px
+                t1:32 = 96
+                t0:32 *= t1:32
+                a5:32 = mem32[stack + frame.dpi_s]
+                res:32 = t0:32
+                if_arch x86
+                    xor edx, edx
+                    div @a5:32
+                elseif_arch aarch64
+                    udiv @res:32, @t0:32, @a5:32
+                end
+                t0:32 = res:32              // dist from right in dp
+                if t0:32 >=s 10 then
+                    if t0:32 <=s 34 then
+                        res:32 = abi.HIT_WIN_CLOSE
+                        goto .done
+                    end
+                end
+                if t0:32 >=s 42 then
+                    if t0:32 <=s 66 then
+                        res:32 = abi.HIT_WIN_MAX
+                        goto .done
+                    end
+                end
+                if t0:32 >=s 74 then
+                    if t0:32 <=s 98 then
+                        res:32 = abi.HIT_WIN_MIN
+                        goto .done
+                    end
+                end
+            elseif t0:32 == abi.STYLE_KDE then
+                // KDE / Breeze right circular outlined buttons: 3x22dp, 6dp gap, 10dp right margin
+                a1:32 = mem32[crect + abi.Rect.x]
+                t1:32 = mem32[crect + abi.Rect.w]
+                a1:32 += t1:32
+                t0:32 = a1:32
+                t0:32 -= px:32
+                t1:32 = 96
+                t0:32 *= t1:32
+                a5:32 = mem32[stack + frame.dpi_s]
+                res:32 = t0:32
+                if_arch x86
+                    xor edx, edx
+                    div @a5:32
+                elseif_arch aarch64
+                    udiv @res:32, @t0:32, @a5:32
+                end
+                t0:32 = res:32
+                if t0:32 >=s 10 then
+                    if t0:32 <=s 32 then
+                        res:32 = abi.HIT_WIN_CLOSE
+                        goto .done
+                    end
+                end
+                if t0:32 >=s 38 then
+                    if t0:32 <=s 60 then
+                        res:32 = abi.HIT_WIN_MAX
+                        goto .done
+                    end
+                end
+                if t0:32 >=s 66 then
+                    if t0:32 <=s 88 then
+                        res:32 = abi.HIT_WIN_MIN
+                        goto .done
+                    end
+                end
+            else
+                // STYLE_WINDOWS: 3 flush-right 46dp caption tiles
+                a0:32 = abi.METRO_BTN_W
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke _lay_dp
+                t0:32 = res:32
+                a1:32 = mem32[crect + abi.Rect.x]
+                t1:32 = mem32[crect + abi.Rect.w]
+                a1:32 += t1:32
+                t1:32 = a1:32
+                t1:32 -= t0:32
+                if px:32 >=s t1:32 then
+                    res:32 = abi.HIT_WIN_CLOSE
+                    goto .done
+                end
+                t1:32 -= t0:32
+                if px:32 >=s t1:32 then
+                    res:32 = abi.HIT_WIN_MAX
+                    goto .done
+                end
+                t1:32 -= t0:32
+                if px:32 >=s t1:32 then
+                    res:32 = abi.HIT_WIN_MIN
+                    goto .done
+                end
             end
 
-            // 2. Check tab rects from layout_compute_tabs
+            // 1b. Check right-side top toolbar cluster (0=Split-V, 1=Split-H, 2=Zoom, 3=Settings)
+        .chk_top_tools:
+            a2:32 = 0
+            while a2:32 <u 4 do
+                // Skip Settings button if UI_FLAG_SETTINGS_BTN is clear
+                if a2:32 == 3 then
+                    t0:32 = mem32[state + LayoutState.ui_flags]
+                    t0:32 &= abi.UI_FLAG_SETTINGS_BTN
+                    if t0:32 == 0 then
+                        goto .top_tool_nx
+                    end
+                end
+                mem32[stack + frame.hdr_h] = a2:32
+                a0 = state
+                a1:32 = mem32[crect + abi.Rect.x]
+                t0:32 = mem32[crect + abi.Rect.w]
+                a1:32 += t0:32
+                addr_stack @a3, frame.buf
+                invoke layout_top_tool_rect
+                addr_stack @a4, frame.buf
+                a2:32 = mem32[stack + frame.hdr_h]
+                a5:32 = mem32[a4 + abi.Rect.x]
+                t0:32 = mem32[a4 + abi.Rect.w]
+                if px:32 >=s a5:32 then
+                    a5:32 += t0:32
+                    if px:32 <s a5:32 then
+                        a5:32 = mem32[a4 + abi.Rect.y]
+                        t0:32 = mem32[a4 + abi.Rect.h]
+                        if py:32 >=s a5:32 then
+                            a5:32 += t0:32
+                            if py:32 <s a5:32 then
+                                if a2:32 == 3 then
+                                    res:32 = abi.HIT_SETTINGS
+                                    goto .done
+                                end
+                                // Split-V / Split-H / Zoom operate on the active pane!
+                                a0 = state
+                                invoke layout_active_pane
+                                if out_id ~= 0 then
+                                    mem32[out_id] = res:32
+                                end
+                                a2:32 = mem32[stack + frame.hdr_h]
+                                if a2:32 == 0 then
+                                    res:32 = abi.HIT_PANE_SPLIT_V
+                                elseif a2:32 == 1 then
+                                    res:32 = abi.HIT_PANE_SPLIT_H
+                                else
+                                    res:32 = abi.HIT_PANE_ZOOM
+                                end
+                                goto .done
+                            end
+                        end
+                    end
+                end
+            .top_tool_nx:
+                a2:32 += 1
+            end
+
+            // 2. Check tab rects from layout_compute_tabs (active tab first for overlapping Chrome tabs!)
             a0 = state
-            // a1 already = win_w
+            a1:32 = mem32[crect + abi.Rect.x]
+            t0:32 = mem32[crect + abi.Rect.w]
+            a1:32 += t0:32
             addr_stack @a2, frame.buf
             a3:32 = abi.MAX_TABS
             invoke layout_compute_tabs
             a3:32 = res:32                  // count
-            a2:32 = 0                       // i = 0
+
+            // Pass A: active tab first
+            a2:32 = 0
             while a2:32 <u a3:32 do
                 a4 = a2
                 t0 = abi.TabPlacement.SIZE
                 a4 *= t0
                 addr_stack @t0, frame.buf
                 a4 += t0
+                t0:32 = mem32[a4 + abi.TabPlacement.is_active]
+                if t0:32 ~= 0 then
+                    a5:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.x]
+                    t0:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.w]
+                    if px:32 >=s a5:32 then
+                        t1:32 = a5:32
+                        t1:32 += t0:32
+                        if px:32 <s t1:32 then
+                            a5:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.y]
+                            t0:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.h]
+                            if py:32 >=s a5:32 then
+                                a5:32 += t0:32
+                                if py:32 <s a5:32 then
+                                    t0:32 = mem32[a4 + abi.TabPlacement.tab_idx]
+                                    if out_id ~= 0 then
+                                        mem32[out_id] = t0:32
+                                    end
+                                    t0:32 = mem32[stack + frame.close_w]
+                                    t1:32 -= t0:32
+                                    if px:32 <s t1:32 then
+                                        res:32 = abi.HIT_TAB_ITEM
+                                    else
+                                        res:32 = abi.HIT_TAB_CLOSE
+                                    end
+                                    goto .done
+                                end
+                            end
+                        end
+                    end
+                end
+                a2:32 += 1
+            end
 
-                a5:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.x]
-                t0:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.w]
-                if px:32 >=s a5:32 then
-                    t1:32 = a5:32
-                    t1:32 += t0:32          // t1 = right edge
-                    if px:32 <s t1:32 then
-                        a5:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.y]
-                        t0:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.h]
-                        if py:32 >=s a5:32 then
-                            a5:32 += t0:32
-                            if py:32 <s a5:32 then
-                                // Hit tab! Write tab_idx to *out_id
-                                t0:32 = mem32[a4 + abi.TabPlacement.tab_idx]
-                                if out_id ~= 0 then
-                                    mem32[out_id] = t0:32
+            // Pass B: inactive tabs
+            a2:32 = 0
+            while a2:32 <u a3:32 do
+                a4 = a2
+                t0 = abi.TabPlacement.SIZE
+                a4 *= t0
+                addr_stack @t0, frame.buf
+                a4 += t0
+                t0:32 = mem32[a4 + abi.TabPlacement.is_active]
+                if t0:32 == 0 then
+                    a5:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.x]
+                    t0:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.w]
+                    if px:32 >=s a5:32 then
+                        t1:32 = a5:32
+                        t1:32 += t0:32
+                        if px:32 <s t1:32 then
+                            a5:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.y]
+                            t0:32 = mem32[a4 + abi.TabPlacement.rect + abi.Rect.h]
+                            if py:32 >=s a5:32 then
+                                a5:32 += t0:32
+                                if py:32 <s a5:32 then
+                                    t0:32 = mem32[a4 + abi.TabPlacement.tab_idx]
+                                    if out_id ~= 0 then
+                                        mem32[out_id] = t0:32
+                                    end
+                                    t0:32 = mem32[stack + frame.close_w]
+                                    t1:32 -= t0:32
+                                    if px:32 <s t1:32 then
+                                        res:32 = abi.HIT_TAB_ITEM
+                                    else
+                                        res:32 = abi.HIT_TAB_CLOSE
+                                    end
+                                    goto .done
                                 end
-                                // Rightmost TAB_CLOSE_W (22) pixels -> HIT_TAB_CLOSE
-                                t1:32 -= TAB_CLOSE_W
-                                if px:32 <s t1:32 then
-                                    res:32 = abi.HIT_TAB_ITEM
-                                else
-                                    res:32 = abi.HIT_TAB_CLOSE
-                                end
-                                goto .done
                             end
                         end
                     end
@@ -2298,6 +2761,103 @@ layout_hit_test:
                                 t0:32 = mem32[a4 + abi.PanePlacement.pane_id]
                                 if out_id ~= 0 then
                                     mem32[out_id] = t0:32
+                                end
+                                // Hit-test the 4 right-side pane header action icons ONLY when pane header is explicitly enabled
+                                t0:32 = mem32[state + LayoutState.ui_flags]
+                                t0:32 &= abi.UI_PANE_HDR_MASK
+                                t0:32 >>= abi.UI_PANE_HDR_SHIFT
+                                t1:32 = 0
+                                if t0:32 == abi.PANE_HDR_ALWAYS then
+                                    t1:32 = 1
+                                elseif t0:32 == abi.PANE_HDR_SPLITS then
+                                    if a3:32 >u 1 then
+                                        t1:32 = 1
+                                    end
+                                end
+                                if t1:32 ~= 0 then
+                                    // Save pane rect.y and rect.right before calling _lay_dp
+                                    a5:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.y]
+                                    t1:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.x]
+                                    t0:32 = mem32[a4 + abi.PanePlacement.rect + abi.Rect.w]
+                                    t1:32 += t0:32                  // pane_right
+                                    mem32[stack + frame.hdr_h] = a5:32
+                                    mem32[stack + frame.close_w] = t1:32
+
+                                    // Card/gap inset depends on UI_PANE_STYLE_MASK (Auto: 4dp Mavericks, 0dp others)
+                                    t0:32 = mem32[state + LayoutState.ui_flags]
+                                    t0:32 &= abi.UI_PANE_STYLE_MASK
+                                    t0:32 >>= abi.UI_PANE_STYLE_SHIFT
+                                    a0:32 = 0
+                                    if t0:32 == abi.PANE_STYLE_CARDS then
+                                        a0:32 = 4
+                                    elseif t0:32 == abi.PANE_STYLE_GAPPED then
+                                        a0:32 = 6
+                                    elseif t0:32 == abi.PANE_STYLE_AUTO then
+                                        t0:32 = mem32[state + LayoutState.ui_style]
+                                        if t0:32 == abi.STYLE_MAVERICKS then
+                                            a0:32 = 4
+                                        end
+                                    end
+                                    if a0:32 ~= 0 then
+                                        a1:32 = mem32[stack + frame.dpi_s]
+                                        invoke _lay_dp              // card_inset = dp(inset, dpi)
+                                    else
+                                        res:32 = 0
+                                    end
+
+                                    t0:32 = mem32[stack + frame.hdr_h]
+                                    t0:32 += res:32                 // card_y
+                                    t1:32 = mem32[stack + frame.close_w]
+                                    t1:32 -= res:32                 // card_right
+
+                                    if py:32 >=s t0:32 then
+                                        if px:32 <s t1:32 then
+                                            // logical dy = (py - card_y) * 96 / dpi
+                                            a0:32 = py:32
+                                            a0:32 -= t0:32
+                                            t0:32 = 96
+                                            a0:32 *= t0:32
+                                            a5:32 = mem32[stack + frame.dpi_s]
+                                            res:32 = a0:32
+                                            if_arch x86
+                                                xor edx, edx
+                                                div @a5:32
+                                            elseif_arch aarch64
+                                                udiv @res:32, @a0:32, @a5:32
+                                            end
+                                            if res:32 >=s 3 then
+                                                if res:32 <s 28 then
+                                                    // logical dx_right = (card_right - px) * 96 / dpi
+                                                    a0:32 = t1:32
+                                                    a0:32 -= px:32
+                                                    t0:32 = 96
+                                                    a0:32 *= t0:32
+                                                    res:32 = a0:32
+                                                    if_arch x86
+                                                        xor edx, edx
+                                                        div @a5:32
+                                                    elseif_arch aarch64
+                                                        udiv @res:32, @a0:32, @a5:32
+                                                    end
+                                                    if res:32 >=s 7 then
+                                                        if res:32 <s 25 then
+                                                            res:32 = abi.HIT_PANE_CLOSE
+                                                            goto .done
+                                                        elseif res:32 <s 43 then
+                                                            res:32 = abi.HIT_PANE_ZOOM
+                                                            goto .done
+                                                        elseif res:32 <s 61 then
+                                                            res:32 = abi.HIT_PANE_SPLIT_H
+                                                            goto .done
+                                                        elseif res:32 <s 79 then
+                                                            res:32 = abi.HIT_PANE_SPLIT_V
+                                                            goto .done
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
                                 end
                                 res:32 = abi.HIT_PANE
                                 goto .done
@@ -2370,5 +2930,689 @@ layout_hit_resize_edge:
         res:32 = edge:32
         ret
     end
+
+// ============================================================================
+// 19. layout_tab_leaf_panes(arg0=LayoutState*, arg1=tab_idx, arg2=out_ids_u32*, arg3=max_cnt) -> ret0=count
+// Collects leaf pane IDs in left-to-right / top-to-bottom DFS tree order for tab_idx.
+// ============================================================================
+layout_tab_leaf_panes:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let tab @ abi.s0, out @ abi.s1, maxc @ abi.s2, cnt @ abi.s3, top @ abi.s4
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stk: u32[abi.MAX_NODES_PER_TAB]), align 16
+            cnt:32 = 0
+            if a0 == 0 then
+                goto .done
+            end
+            if a2 == 0 then
+                goto .done
+            end
+            if a3:32 == 0 then
+                goto .done
+            end
+            t0:32 = mem32[a0 + LayoutState.tab_count]
+            if a1:32 >=u t0:32 then
+                goto .done
+            end
+            out = a2
+            maxc:32 = a3:32
+
+            t0 = TabState.SIZE
+            tab = a1
+            tab *= t0
+            tab += LayoutState.tabs
+            tab += a0
+
+            t0:32 = mem32[tab + TabState.root_node]
+            if t0:32 >=u abi.MAX_NODES_PER_TAB then
+                goto .done
+            end
+
+            addr_stack @a4, frame.stk
+            mem32[a4] = t0:32
+            top:32 = 1
+
+            while top:32 ~= 0 do
+                top:32 -= 1
+                a5:32 = mem32[a4 + top * 4]
+                if a5:32 >=u abi.MAX_NODES_PER_TAB then
+                    goto .cont
+                end
+                t1 = a5
+                t1 <<= 4
+                t1 += tab
+                t1 += TabState.nodes
+                t0:32 = mem8[t1 + SplitNode.used]
+                if t0:32 == NODE_LEAF then
+                    if cnt:32 <u maxc:32 then
+                        t0:32 = mem32[t1 + SplitNode.pane_id]
+                        mem32[out + cnt * 4] = t0:32
+                        cnt:32 += 1
+                    end
+                elseif t0:32 == NODE_SPLIT then
+                    // Push right then left so left pops first (DFS order!)
+                    t0:32 = mem8[t1 + SplitNode.right]
+                    if top:32 <u abi.MAX_NODES_PER_TAB then
+                        mem32[a4 + top * 4] = t0:32
+                        top:32 += 1
+                    end
+                    t0:32 = mem8[t1 + SplitNode.left]
+                    if top:32 <u abi.MAX_NODES_PER_TAB then
+                        mem32[a4 + top * 4] = t0:32
+                        top:32 += 1
+                    end
+                end
+            .cont:
+            end
+
+        .done:
+            res:32 = cnt:32
+        end
+        ret
+    end
+
+// ============================================================================
+// 20. layout_short_title(arg0=src_ptr, arg1=src_len, arg2=dst_buf, arg3=dst_cap) -> ret0=out_len
+// Extracts a clean, concise short label from a raw terminal title:
+//   "C:\Windows\SYSTEM32\cmd.exe" -> "cmd"
+//   "Claude Code - ~/code/storefront" -> "Claude Code"
+//   "sky@host: ~/projects/rotom" -> "rotom"
+//   "" -> "Terminal"
+// Always NUL-terminates dst_buf (when dst_cap > 0).
+// ============================================================================
+layout_short_title:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let src @ abi.s0, slen @ abi.s1, dst @ abi.s2, cap @ abi.s3, st @ abi.s4, en @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            src = a0
+            slen:32 = a1:32
+            dst = a2
+            cap:32 = a3:32
+
+            if dst == 0 then
+                res:32 = 0
+                goto .done
+            end
+            if cap:32 == 0 then
+                res:32 = 0
+                goto .done
+            end
+
+            if src == 0 then
+                goto .fallback
+            end
+            if slen:32 == 0 then
+                goto .fallback
+            end
+
+            st:32 = 0
+            en:32 = slen:32
+
+            // 1. Trim leading/trailing spaces
+            while st:32 <u en:32 do
+                t0:32 = mem8[src + st]
+                if t0:32 ~= ' ' then
+                    goto .trim_r
+                end
+                st:32 += 1
+            end
+        .trim_r:
+            while en:32 >u st:32 do
+                t0:32 = en:32
+                t0:32 -= 1
+                t1:32 = mem8[src + t0]
+                if t1:32 ~= ' ' then
+                    goto .chk_dash
+                end
+                en:32 = t0:32
+            end
+
+        .chk_dash:
+            if st:32 >=u en:32 then
+                goto .fallback
+            end
+            // 2. If contains " - " (e.g. "Claude Code - ~/code/foo"), keep head before " - "
+            a4:32 = st:32
+        .dash_lp:
+            t0:32 = a4:32
+            t0:32 += 2
+            if t0:32 >=u en:32 then
+                goto .chk_slash
+            end
+            a5 = src
+            a5 += a4
+            t0:32 = mem8[a5 + 0]
+            if t0:32 == ' ' then
+                t1:32 = mem8[a5 + 1]
+                if t1:32 == '-' then
+                    t1:32 = mem8[a5 + 2]
+                    if t1:32 == ' ' then
+                        if a4:32 >u st:32 then
+                            en:32 = a4:32
+                            goto .chk_slash
+                        end
+                    end
+                end
+            end
+            a4:32 += 1
+            goto .dash_lp
+
+        .chk_slash:
+            // 3. Strip trailing '/' or '\' (keep root "/" if length 1)
+            a5:32 = st:32
+            a5:32 += 1
+            while en:32 >u a5:32 do
+                t0:32 = en:32
+                t0:32 -= 1
+                t1:32 = mem8[src + t0]
+                if t1:32 == '/' then
+                    en:32 = t0:32
+                elseif t1:32 == 92 then     // '\'
+                    en:32 = t0:32
+                else
+                    goto .find_last_sep
+                end
+            end
+
+        .find_last_sep:
+            // 4. Find last '/' or '\' -> basename!
+            a5:32 = st:32
+            a4:32 = st:32
+            while a4:32 <u en:32 do
+                t0:32 = mem8[src + a4]
+                if t0:32 == '/' then
+                    a5:32 = a4:32
+                    a5:32 += 1
+                elseif t0:32 == 92 then     // '\'
+                    a5:32 = a4:32
+                    a5:32 += 1
+                end
+                a4:32 += 1
+            end
+            if a5:32 <u en:32 then
+                st:32 = a5:32
+            end
+
+            // 5. Strip case-insensitive ".exe" suffix if len > 4
+            t0:32 = en:32
+            t0:32 -= st:32
+            if t0:32 >u 4 then
+                a4:32 = en:32
+                a4:32 -= 4
+                a5 = src
+                a5 += a4
+                t0:32 = mem8[a5 + 0]
+                if t0:32 == '.' then
+                    t0:32 = mem8[a5 + 1]
+                    t0:32 |= 0x20
+                    if t0:32 == 'e' then
+                        t0:32 = mem8[a5 + 2]
+                        t0:32 |= 0x20
+                        if t0:32 == 'x' then
+                            t0:32 = mem8[a5 + 3]
+                            t0:32 |= 0x20
+                            if t0:32 == 'e' then
+                                en:32 = a4:32
+                            end
+                        end
+                    end
+                end
+            end
+
+            // Copy [st..en) clamped to cap - 1
+            a4:32 = 0
+            a5:32 = cap:32
+            a5:32 -= 1
+            while st:32 <u en:32 do
+                if a4:32 >=u a5:32 then
+                    goto .term
+                end
+                t0:32 = mem8[src + st]
+                mem8[dst + a4] = t0:32
+                st:32 += 1
+                a4:32 += 1
+            end
+            if a4:32 == 0 then
+                goto .fallback
+            end
+            goto .term
+
+        .fallback:
+            // Write "Terminal"
+            a4:32 = 0
+            a5:32 = cap:32
+            a5:32 -= 1
+            addr.near @a0, _lay_str_term
+            while a4:32 <u 8 do
+                if a4:32 >=u a5:32 then
+                    goto .term
+                end
+                t0:32 = mem8[a0 + a4]
+                mem8[dst + a4] = t0:32
+                a4:32 += 1
+            end
+
+        .term:
+            t0:32 = 0
+            mem8[dst + a4] = t0:32
+            res:32 = a4:32
+        .done:
+        end
+        ret
+    end
+
+// ============================================================================
+// 21. layout_format_tab_title(arg0=mode_u32, arg1=active_short_cstr,
+//                             arg2=short_ptrs_u64*, arg3=pane_cnt,
+//                             arg4=out_buf, arg5=out_cap) -> ret0=out_len
+// Formats smart multi-pane tab names:
+//   TAB_TITLE_SMART  (0): 1 pane -> "cmd"; 2 same -> "cmd x2"; 2 diff -> "nvim | vite";
+//                         3+ same -> "cmd x4"; 3+ diff -> "nvim +2"
+//   TAB_TITLE_COUNT  (1): "cmd (3)"
+//   TAB_TITLE_LIST   (2): up to 3 distinct names "nvim | vite | git" (+ "+K" if more)
+//   TAB_TITLE_ACTIVE (3): active short name only
+// ============================================================================
+layout_format_tab_title:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let mode @ abi.s0, act @ abi.s1, ptrs @ abi.s2, pcnt @ abi.s3, out @ abi.s4, omax @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(pos: u32, all_same: u32, ucnt: u32, uniq: u64[4], extra: u32), align 16
+            mode:32 = a0:32
+            act = a1
+            ptrs = a2
+            pcnt:32 = a3:32
+            out = a4
+            omax:32 = a5:32
+
+            if out == 0 then
+                res:32 = 0
+                goto .done
+            end
+            if omax:32 == 0 then
+                res:32 = 0
+                goto .done
+            end
+            omax:32 -= 1                    // reserve NUL
+            t0:32 = 0
+            mem32[stack + frame.pos] = t0:32
+
+            // Helper inline macro-like copy: single pane or TAB_TITLE_ACTIVE -> copy active_short_cstr
+            if pcnt:32 <=u 1 then
+                goto .copy_act_only
+            end
+            if mode:32 == abi.TAB_TITLE_ACTIVE then
+                goto .copy_act_only
+            end
+            if mode:32 == abi.TAB_TITLE_COUNT then
+                goto .do_count
+            end
+            if mode:32 == abi.TAB_TITLE_LIST then
+                goto .do_list
+            end
+
+            // ---- TAB_TITLE_SMART (0) ----
+            // Check if all pane short titles equal ptrs[0]
+            t0:32 = 1
+            mem32[stack + frame.all_same] = t0:32
+            if ptrs == 0 then
+                t0:32 = 0
+                mem32[stack + frame.all_same] = t0:32
+            else
+                a0 = mem64[ptrs + 0]
+                a1:32 = 1
+                while a1:32 <u pcnt:32 do
+                    a2 = mem64[ptrs + a1 * 8]
+                    // Compare cstr a0 vs a2
+                    a3:32 = 0
+                .cmp_lp:
+                    t0:32 = mem8[a0 + a3]
+                    t1:32 = mem8[a2 + a3]
+                    if t0:32 ~= t1:32 then
+                        t0:32 = 0
+                        mem32[stack + frame.all_same] = t0:32
+                        goto .smart_after_cmp
+                    end
+                    if t0:32 == 0 then
+                        goto .cmp_eq
+                    end
+                    a3:32 += 1
+                    goto .cmp_lp
+                .cmp_eq:
+                    a1:32 += 1
+                end
+            end
+
+        .smart_after_cmp:
+            t0:32 = mem32[stack + frame.all_same]
+            if t0:32 ~= 0 then
+                // All identical -> "<name> x<N>"
+                a0 = act
+                a1:32 = 0
+                while a1:32 <u omax:32 do
+                    t0:32 = mem8[a0 + a1]
+                    if t0:32 == 0 then
+                        goto .same_sfx
+                    end
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                end
+            .same_sfx:
+                t1:32 = a1:32
+                t1:32 += 2
+                if t1:32 <=u omax:32 then
+                    t0:32 = ' '
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                    t0:32 = 'x'
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                end
+                // Append pcnt (1..16)
+                if pcnt:32 >=u 10 then
+                    if a1:32 <u omax:32 then
+                        t0:32 = '1'
+                        mem8[out + a1] = t0:32
+                        a1:32 += 1
+                    end
+                    t0:32 = pcnt:32
+                    t0:32 -= 10
+                    t0:32 += '0'
+                else
+                    t0:32 = pcnt:32
+                    t0:32 += '0'
+                end
+                if a1:32 <u omax:32 then
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                end
+                mem32[stack + frame.pos] = a1:32
+                goto .term
+            end
+
+            // Distinct panes! If exactly 2 panes -> "<p0> | <p1>"
+            if pcnt:32 == 2 then
+                if ptrs ~= 0 then
+                    a1:32 = 0
+                    a0 = mem64[ptrs + 0]
+                    a2:32 = 0
+                    while a2:32 <u 14 do
+                        if a1:32 >=u omax:32 then
+                            goto .term_a1
+                        end
+                        t0:32 = mem8[a0 + a2]
+                        if t0:32 == 0 then
+                            goto .two_sep
+                        end
+                        mem8[out + a1] = t0:32
+                        a1:32 += 1
+                        a2:32 += 1
+                    end
+                .two_sep:
+                    t1:32 = a1:32
+                    t1:32 += 3
+                    if t1:32 <=u omax:32 then
+                        t0:32 = ' '
+                        mem8[out + a1] = t0:32
+                        a1:32 += 1
+                        t0:32 = '|'
+                        mem8[out + a1] = t0:32
+                        a1:32 += 1
+                        t0:32 = ' '
+                        mem8[out + a1] = t0:32
+                        a1:32 += 1
+                    end
+                    a0 = mem64[ptrs + 8]
+                    a2:32 = 0
+                    while a2:32 <u 14 do
+                        if a1:32 >=u omax:32 then
+                            goto .term_a1
+                        end
+                        t0:32 = mem8[a0 + a2]
+                        if t0:32 == 0 then
+                            goto .term_a1
+                        end
+                        mem8[out + a1] = t0:32
+                        a1:32 += 1
+                        a2:32 += 1
+                    end
+                .term_a1:
+                    mem32[stack + frame.pos] = a1:32
+                    goto .term
+                end
+            end
+
+            // 3+ distinct panes -> "<active> +<N-1>"
+            a0 = act
+            a1:32 = 0
+            while a1:32 <u omax:32 do
+                t0:32 = mem8[a0 + a1]
+                if t0:32 == 0 then
+                    goto .plus_sfx
+                end
+                mem8[out + a1] = t0:32
+                a1:32 += 1
+            end
+        .plus_sfx:
+            t1:32 = a1:32
+            t1:32 += 2
+            if t1:32 <=u omax:32 then
+                t0:32 = ' '
+                mem8[out + a1] = t0:32
+                a1:32 += 1
+                t0:32 = '+'
+                mem8[out + a1] = t0:32
+                a1:32 += 1
+            end
+            a2:32 = pcnt:32
+            a2:32 -= 1
+            if a2:32 >=u 10 then
+                if a1:32 <u omax:32 then
+                    t0:32 = '1'
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                end
+                a2:32 -= 10
+            end
+            a2:32 += '0'
+            if a1:32 <u omax:32 then
+                mem8[out + a1] = a2:32
+                a1:32 += 1
+            end
+            mem32[stack + frame.pos] = a1:32
+            goto .term
+
+        // ---- TAB_TITLE_COUNT (1): "<active> (<N>)" ----
+        .do_count:
+            a0 = act
+            a1:32 = 0
+            while a1:32 <u omax:32 do
+                t0:32 = mem8[a0 + a1]
+                if t0:32 == 0 then
+                    goto .cnt_sfx
+                end
+                mem8[out + a1] = t0:32
+                a1:32 += 1
+            end
+        .cnt_sfx:
+            t1:32 = a1:32
+            t1:32 += 2
+            if t1:32 <=u omax:32 then
+                t0:32 = ' '
+                mem8[out + a1] = t0:32
+                a1:32 += 1
+                t0:32 = '('
+                mem8[out + a1] = t0:32
+                a1:32 += 1
+            end
+            a2:32 = pcnt:32
+            if a2:32 >=u 10 then
+                if a1:32 <u omax:32 then
+                    t0:32 = '1'
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                end
+                a2:32 -= 10
+            end
+            a2:32 += '0'
+            if a1:32 <u omax:32 then
+                mem8[out + a1] = a2:32
+                a1:32 += 1
+            end
+            if a1:32 <u omax:32 then
+                t0:32 = ')'
+                mem8[out + a1] = t0:32
+                a1:32 += 1
+            end
+            mem32[stack + frame.pos] = a1:32
+            goto .term
+
+        // ---- TAB_TITLE_LIST (2): up to 3 distinct names "a | b | c" (+ " +K") ----
+        .do_list:
+            if ptrs == 0 then
+                goto .copy_act_only
+            end
+            t0:32 = 0
+            mem32[stack + frame.ucnt] = t0:32
+            mem32[stack + frame.extra] = t0:32
+            a1:32 = 0                       // pane i
+            while a1:32 <u pcnt:32 do
+                a0 = mem64[ptrs + a1 * 8]   // candidate cstr
+                // Check if already in uniq[0..ucnt-1]
+                a2:32 = 0
+                a4:32 = mem32[stack + frame.ucnt]
+            .dup_lp:
+                if a2:32 >=u a4:32 then
+                    goto .not_dup
+                end
+                addr_stack @a5, frame.uniq
+                a5 = mem64[a5 + a2 * 8]
+                a3:32 = 0
+            .dcmp:
+                t0:32 = mem8[a0 + a3]
+                t1:32 = mem8[a5 + a3]
+                if t0:32 ~= t1:32 then
+                    goto .dup_nx
+                end
+                if t0:32 == 0 then
+                    goto .list_nx           // already in list
+                end
+                a3:32 += 1
+                goto .dcmp
+            .dup_nx:
+                a2:32 += 1
+                goto .dup_lp
+            .not_dup:
+                if a4:32 <u 3 then
+                    addr_stack @a5, frame.uniq
+                    mem64[a5 + a4 * 8] = a0
+                    a4:32 += 1
+                    mem32[stack + frame.ucnt] = a4:32
+                else
+                    t0:32 = mem32[stack + frame.extra]
+                    t0:32 += 1
+                    mem32[stack + frame.extra] = t0:32
+                end
+            .list_nx:
+                a1:32 += 1
+            end
+
+            // Emit uniq[0..ucnt-1] joined by " | "
+            a1:32 = 0                       // out pos
+            a2:32 = 0                       // u index
+            a4:32 = mem32[stack + frame.ucnt]
+            while a2:32 <u a4:32 do
+                if a2:32 ~= 0 then
+                    t1:32 = a1:32
+                    t1:32 += 3
+                    if t1:32 <=u omax:32 then
+                        t0:32 = ' '
+                        mem8[out + a1] = t0:32
+                        a1:32 += 1
+                        t0:32 = '|'
+                        mem8[out + a1] = t0:32
+                        a1:32 += 1
+                        t0:32 = ' '
+                        mem8[out + a1] = t0:32
+                        a1:32 += 1
+                    end
+                end
+                addr_stack @a5, frame.uniq
+                a0 = mem64[a5 + a2 * 8]
+                a3:32 = 0
+                while a3:32 <u 12 do
+                    if a1:32 >=u omax:32 then
+                        goto .list_done_emit
+                    end
+                    t0:32 = mem8[a0 + a3]
+                    if t0:32 == 0 then
+                        goto .list_emit_nx
+                    end
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                    a3:32 += 1
+                end
+            .list_emit_nx:
+                a2:32 += 1
+            end
+        .list_done_emit:
+            a2:32 = mem32[stack + frame.extra]
+            if a2:32 ~= 0 then
+                t1:32 = a1:32
+                t1:32 += 2
+                if t1:32 <=u omax:32 then
+                    t0:32 = ' '
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                    t0:32 = '+'
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                end
+                if a2:32 >u 9 then
+                    a2:32 = 9
+                end
+                a2:32 += '0'
+                if a1:32 <u omax:32 then
+                    mem8[out + a1] = a2:32
+                    a1:32 += 1
+                end
+            end
+            mem32[stack + frame.pos] = a1:32
+            goto .term
+
+        .copy_act_only:
+            a1:32 = 0
+            if act ~= 0 then
+                while a1:32 <u omax:32 do
+                    t0:32 = mem8[act + a1]
+                    if t0:32 == 0 then
+                        goto .act_done
+                    end
+                    mem8[out + a1] = t0:32
+                    a1:32 += 1
+                end
+            end
+        .act_done:
+            mem32[stack + frame.pos] = a1:32
+
+        .term:
+            a1:32 = mem32[stack + frame.pos]
+            t0:32 = 0
+            mem8[out + a1] = t0:32
+            res:32 = a1:32
+        .done:
+        end
+        ret
+    end
+
+align 4
+_lay_str_term:
+    byte "Terminal", 0
 
 end

@@ -55,24 +55,25 @@ icons_get:
             ret
         end
         dims:32 = id:32
-        addr.near @tbl, icons_ptr_table
-        ptr = mem64[tbl + dims * 8]
+        addr.near @tbl, icons_off_table
+        ptr:32 = mem32[tbl + dims * 4]
+        ptr += tbl
         addr.near @tbl, icons_dim_table
         dims = mem32[tbl + dims * 4]
         ret
     end
 
 align 16
-icons_ptr_table:
-    qword icon_win_close
-    qword icon_win_min
-    qword icon_win_max
-    qword icon_tab_close
-    qword icon_tab_new
-    qword icon_zoom
-    qword icon_terminal
-    qword icon_split_v
-    qword icon_split_h
+icons_off_table:
+    dword icon_win_close - icons_off_table
+    dword icon_win_min - icons_off_table
+    dword icon_win_max - icons_off_table
+    dword icon_tab_close - icons_off_table
+    dword icon_tab_new - icons_off_table
+    dword icon_zoom - icons_off_table
+    dword icon_terminal - icons_off_table
+    dword icon_split_v - icons_off_table
+    dword icon_split_h - icons_off_table
 
 align 16
 icons_dim_table:

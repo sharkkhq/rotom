@@ -1,5 +1,6 @@
 # Build outputs
 rotom
+rotom.exe
 build/
 *.bin
 *.o

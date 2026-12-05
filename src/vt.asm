@@ -212,6 +212,68 @@ _vt_dispatch_osc:
         if len:32 <u 2 then
             ret
         end
+
+        // Check Rex Program Status Protocol: OSC 7501;... (working/waiting/blocked/done/error/idle)
+        if len:32 >=u 6 then
+            cur_ch:32 = mem8[vt + VtParser.osc_buf + 0]
+            if cur_ch:32 == '7' then
+                cur_ch:32 = mem8[vt + VtParser.osc_buf + 1]
+                if cur_ch:32 == '5' then
+                    cur_ch:32 = mem8[vt + VtParser.osc_buf + 2]
+                    if cur_ch:32 == '0' then
+                        cur_ch:32 = mem8[vt + VtParser.osc_buf + 3]
+                        if cur_ch:32 == '1' then
+                            cur_ch:32 = mem8[vt + VtParser.osc_buf + 4]
+                            if cur_ch:32 == ';' then
+                                buf = vt
+                                buf += VtParser.osc_buf + 5
+                                len:32 -= 5
+                                // Optional "state=" prefix
+                                if len:32 >=u 7 then
+                                    cur_ch:32 = mem8[buf + 0]
+                                    if cur_ch:32 == 's' then
+                                        cur_ch:32 = mem8[buf + 5]
+                                        if cur_ch:32 == '=' then
+                                            buf += 6
+                                            len:32 -= 6
+                                        end
+                                    end
+                                end
+                                cur_ch:32 = mem8[buf + 0]
+                                if cur_ch:32 == 'w' then
+                                    // "working" vs "waiting"
+                                    if len:32 >=u 2 then
+                                        cur_ch:32 = mem8[buf + 1]
+                                        if cur_ch:32 == 'a' then
+                                            cur_ch:32 = abi.PROG_STATUS_WAITING
+                                        else
+                                            cur_ch:32 = abi.PROG_STATUS_WORKING
+                                        end
+                                    else
+                                        cur_ch:32 = abi.PROG_STATUS_WORKING
+                                    end
+                                elseif cur_ch:32 == 'b' then
+                                    cur_ch:32 = abi.PROG_STATUS_WAITING
+                                elseif cur_ch:32 == 'd' then
+                                    cur_ch:32 = abi.PROG_STATUS_DONE
+                                elseif cur_ch:32 == 'e' then
+                                    cur_ch:32 = abi.PROG_STATUS_ERROR
+                                elseif cur_ch:32 == 'f' then
+                                    cur_ch:32 = abi.PROG_STATUS_ERROR
+                                else
+                                    cur_ch:32 = abi.PROG_STATUS_IDLE
+                                end
+                                mem32[scr + screen.Screen.prog_status] = cur_ch:32
+                                cur_ch:32 = 1
+                                mem32[scr + screen.Screen.title_dirty] = cur_ch:32
+                                ret
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
         cur_ch:32 = mem8[vt + VtParser.osc_buf + 1]
         if cur_ch:32 ~= ';' then
             ret

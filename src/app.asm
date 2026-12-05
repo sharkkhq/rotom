@@ -17,6 +17,9 @@ import "screen.asm" as scr
 import "vt.asm" as vt
 import "display.asm" as disp
 import "paint.asm" as paint
+import "profiles.asm" as prof
+import "settings.asm" as settings
+import "themes.asm" as themes
 import "sysfont.asm" as sysfont
 
 // ============================================================================
@@ -95,9 +98,15 @@ struct AppState
     last_cursor:         u32
     ui_style:            u32
     has_blur:            u32
-    _pad_app:            u32
+    ui_flags:            u32
+    hover_pane_id:       i32
+    hover_pane_act:      u32
+    settings:            settings.SettingsState
     last_blink_ms:       u64
     last_title_click_ms: u64
+    profiles:            prof.ProfileStore
+    prefs:               abi.RotomPrefs
+    fonts:               abi.FontCatalog
     read_buf:            u8[APP_READ_BUF_CAP]
     font_atlas:          abi.FontAtlas
     panes:               PaneSlot[abi.MAX_PANES]
@@ -118,8 +127,8 @@ end
 contract _app_content_rect
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.t0, abi.t1, flags
-    stack_max 0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+    stack_max 64
     stack_net 0
 end
 
@@ -143,7 +152,7 @@ contract _app_sync_window_title
     inputs    abi.arg0
     outputs   none
     clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
-    stack_max 512
+    stack_max 1536
     stack_net 0
 end
 
@@ -167,7 +176,7 @@ contract app_close_pane
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
-    stack_max 1536
+    stack_max 1792
     stack_net 0
 end
 
@@ -175,7 +184,7 @@ contract app_close_tab
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
-    stack_max 1728
+    stack_max 2048
     stack_net 0
 end
 
@@ -231,7 +240,7 @@ contract _app_drain_pane
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
-    stack_max 1152
+    stack_max 1792
     stack_net 0
 end
 
@@ -239,15 +248,15 @@ contract _app_reap_children
     inputs    abi.arg0
     outputs   none
     clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
-    stack_max 1856
+    stack_max 2048
     stack_net 0
 end
 
 contract _app_paint_and_present
     inputs    abi.arg0
     outputs   none
-    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
-    stack_max 2432
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 12288
     stack_net 0
 end
 
@@ -292,22 +301,30 @@ _app_pane_slot:
 // _app_content_rect(arg0=AppState*, arg1=abi.Rect* out)
 _app_content_rect:
     do
-        let st @ abi.arg0, out @ abi.arg1
-        let t0 @ abi.t0, t1 @ abi.t1
-        t0 = 0
-        mem32[out + abi.Rect.x] = t0
-        t0 = abi.TABBAR_H
-        mem32[out + abi.Rect.y] = t0
-        movi @t1, AppState.surf
-        t1 += st
-        t0:32 = mem32[t1 + abi.Surface.width]
-        mem32[out + abi.Rect.w] = t0
-        t0:32 = mem32[t1 + abi.Surface.height]
-        t0:32 -= abi.TABBAR_H
-        if t0:32 <s 0 then
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, out @ abi.s1
+
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            st = a0
+            out = a1
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_header_h
             t0 = 0
+            mem32[out + abi.Rect.x] = t0
+            mem32[out + abi.Rect.y] = res
+            movi @t1, AppState.surf
+            t1 += st
+            t0:32 = mem32[t1 + abi.Surface.width]
+            mem32[out + abi.Rect.w] = t0
+            t0:32 = mem32[t1 + abi.Surface.height]
+            t0:32 -= res:32
+            if t0:32 <s 0 then
+                t0 = 0
+            end
+            mem32[out + abi.Rect.h] = t0
         end
-        mem32[out + abi.Rect.h] = t0
         ret
     end
 
@@ -456,16 +473,87 @@ _app_ensure_surface:
     end
 
 // _app_sync_window_title(arg0=AppState*)
+// Formats the active tab's smart multi-pane title and syncs it to the OS window title!
 _app_sync_window_title:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1
-        let res @ abi.ret0, st @ abi.s0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, tab_i @ abi.s1, pcnt @ abi.s2, act_pid @ abi.s3, act_ptr @ abi.s4, idx @ abi.s5
 
-        frame save abi.lr, abi.s0, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ids: u32[abi.MAX_LEAVES_TAB], ptrs: u64[abi.MAX_LEAVES_TAB], shorts: u8[abi.MAX_LEAVES_TAB * 32], out_buf: u8[64]), align 16
             st = a0
             movi @a0, AppState.layout
             a0 += st
-            a1:32 = mem32[a0 + lay.LayoutState.active_tab]
+            tab_i:32 = mem32[a0 + lay.LayoutState.active_tab]
+            a1:32 = tab_i:32
+            addr_stack @a2, frame.ids
+            a3:32 = abi.MAX_LEAVES_TAB
+            invoke lay.layout_tab_leaf_panes
+            pcnt:32 = res:32
+            if pcnt:32 == 0 then
+                goto .set_os
+            end
+
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_active_pane
+            act_pid:32 = res:32
+
+            addr_stack @act_ptr, frame.shorts
+            idx:32 = 0
+            while idx:32 <u pcnt:32 do
+                addr_stack @a0, frame.ids
+                a1:32 = mem32[a0 + idx * 4]
+                a0 = st
+                invoke _app_pane_slot       // res = PaneSlot*
+                t0 = idx
+                t0 <<= 5
+                addr_stack @a2, frame.shorts
+                a2 += t0                    // dst = &shorts[idx]
+                addr_stack @a3, frame.ptrs
+                mem64[a3 + idx * 8] = a2
+                addr_stack @t1, frame.ids
+                t1:32 = mem32[t1 + idx * 4]
+                if t1:32 == act_pid:32 then
+                    act_ptr = a2
+                end
+                if res ~= 0 then
+                    movi @t0, PaneSlot.scr
+                    t0 += res
+                    a1:32 = mem32[t0 + scr.Screen.title_len]
+                    a0 = t0
+                    a0 += scr.Screen.title
+                else
+                    a0 = 0
+                    a1:32 = 0
+                end
+                a3:32 = 32
+                invoke lay.layout_short_title
+                idx:32 += 1
+            end
+
+            movi @t0, AppState.ui_flags
+            a0:32 = mem32[st + t0]
+            a0:32 &= abi.UI_TAB_TITLE_MASK
+            a0:32 >>= abi.UI_TAB_TITLE_SHIFT
+            a1 = act_ptr
+            addr_stack @a2, frame.ptrs
+            a3:32 = pcnt:32
+            addr_stack @a4, frame.out_buf
+            a5:32 = 64
+            invoke lay.layout_format_tab_title
+            a3:32 = res:32
+
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = tab_i:32
+            addr_stack @a2, frame.out_buf
+            invoke lay.layout_set_tab_title
+
+        .set_os:
+            movi @a0, AppState.layout
+            a0 += st
+            a1:32 = tab_i:32
             invoke lay.layout_tab_title
             if res ~= 0 then
                 a1 = res
@@ -982,6 +1070,9 @@ _app_handle_action:
             if act:32 == abi.ACT_STYLE_CYCLE then
                 goto .act_style_cycle
             end
+            if act:32 == abi.ACT_SETTINGS_TOGGLE then
+                goto .act_settings_toggle
+            end
 
             // Other shortcuts only apply in normal terminal mode
             movi @t0, AppState.test_card
@@ -1251,6 +1342,28 @@ _app_handle_action:
             mem32[st + t0] = t1
             goto .repaint_only
 
+        .act_settings_toggle:
+            movi @t0, AppState.settings
+            t0 += st
+            t1:32 = mem32[t0 + settings.SettingsState.open]
+            if t1:32 == 0 then
+                t1 = 1
+            else
+                t1 = 0
+            end
+            mem32[t0 + settings.SettingsState.open] = t1
+            t1 = 0
+            mem32[t0 + settings.SettingsState.dragging_alpha] = t1
+            t1 = -1
+            mem32[t0 + settings.SettingsState.hover_row] = t1
+            mem32[t0 + settings.SettingsState.hover_col] = t1
+            movi @t0, AppState.surf
+            t0 += st
+            mem32[t0 + (AppState.hover_pane_id - AppState.surf)] = t1
+            t1 = 0
+            mem32[t0 + (AppState.hover_pane_act - AppState.surf)] = t1
+            goto .repaint_only
+
         .act_style_cycle:
             movi @t0, AppState.ui_style
             t1:32 = mem32[st + t0]
@@ -1263,9 +1376,13 @@ _app_handle_action:
             a0 += st
             a1:32 = t1:32
             invoke lay.layout_set_style
-            movi @t0, AppState.hover_chrome
+            movi @t0, AppState.surf
+            t0 += st
             t1 = 0
-            mem32[st + t0] = t1
+            mem32[t0 + (AppState.hover_chrome - AppState.surf)] = t1
+            mem32[t0 + (AppState.hover_pane_act - AppState.surf)] = t1
+            t1 = -1
+            mem32[t0 + (AppState.hover_pane_id - AppState.surf)] = t1
             goto .repaint_only
 
         .act_scale_inc:
@@ -1357,7 +1474,7 @@ _app_handle_event:
         let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let st @ abi.s0, ev @ abi.s1
 
-        frame save abi.lr, abi.s0, abi.s1, locals(crect: abi.Rect, hit_id: u32, hit_kind: u32, new_hover: u32), align 16
+        frame save abi.lr, abi.s0, abi.s1, locals(crect: abi.Rect, mut: settings.SettingsMut, hit_id: u32, hit_kind: u32, new_hover: u32, new_hov_pid: i32, new_hov_pact: u32, hdr_h: u32), align 16
             st = a0
             ev = a1
 
@@ -1478,11 +1595,67 @@ _app_handle_event:
             goto .done
 
         .ev_motion:
-            // 1. Compute hover_chrome (traffic lights, hovered tab, '+' button)
+            // If Settings panel is open, route pointer motion to Settings (hover + opacity slider drag)
+            movi @t0, AppState.settings
+            t0 += st
+            t1:32 = mem32[t0 + settings.SettingsState.open]
+            if t1:32 ~= 0 then
+                movi @t1, AppState.surf
+                t1 += st
+                a0:32 = mem32[t1 + (AppState.ui_style - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.ui_style] = a0
+                a0:32 = mem32[t1 + (AppState.ui_flags - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.ui_flags] = a0
+                a0:32 = mem32[t1 + (AppState.bg_alpha - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.bg_alpha] = a0
+                a0:32 = mem32[t1 + (AppState.scale - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.scale] = a0
+                movi @a0, AppState.profiles
+                a0 += st
+                mem64[stack + frame.mut + settings.SettingsMut.profiles] = a0
+                a0:32 = -1
+                mem32[stack + frame.mut + settings.SettingsMut.launch_idx] = a0
+                movi @a0, AppState.prefs
+                a0 += st
+                mem64[stack + frame.mut + settings.SettingsMut.prefs] = a0
+                movi @a0, AppState.fonts
+                a0 += st
+                mem64[stack + frame.mut + settings.SettingsMut.fonts] = a0
+
+                a3:32 = mem32[t1 + abi.Surface.height]
+                a3 <<= 32
+                a0:32 = mem32[t1 + abi.Surface.width]
+                a3 |= a0
+                a0 = t0
+                a1:32 = mem32[ev + abi.InputEvent.a]
+                a2:32 = mem32[ev + abi.InputEvent.b]
+                addr_stack @a4, frame.mut
+                invoke settings.settings_handle_motion
+                if res:32 ~= 0 then
+                    movi @t1, AppState.surf
+                    t1 += st
+                    a0:32 = mem32[stack + frame.mut + settings.SettingsMut.bg_alpha]
+                    mem32[t1 + (AppState.bg_alpha - AppState.surf)] = a0
+                    a0 = 1
+                    mem32[t1 + (AppState.full_repaint - AppState.surf)] = a0
+                    mem32[t1 + (AppState.need_paint - AppState.surf)] = a0
+                end
+                goto .done
+            end
+
+            // 1. Compute hover_chrome (traffic lights / Metro buttons, hovered tab, '+', settings) & pane action hover
             t0 = 0
             mem32[stack + frame.new_hover] = t0
+            mem32[stack + frame.new_hov_pact] = t0
+            t0 = -1
+            mem32[stack + frame.new_hov_pid] = t0
             t0 = abi.HIT_NONE
             mem32[stack + frame.hit_kind] = t0
+
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_header_h
+            mem32[stack + frame.hdr_h] = res
 
             a0:32 = mem32[ev + abi.InputEvent.a]
             a1:32 = mem32[ev + abi.InputEvent.b]
@@ -1492,9 +1665,6 @@ _app_handle_event:
             if a1:32 <s 0 then
                 goto .mot_cmp_hover
             end
-            if a1:32 >=s abi.TABBAR_H then
-                goto .mot_cmp_hover
-            end
             movi @t0, AppState.surf
             t0 += st
             t1:32 = mem32[t0 + (AppState.test_card - AppState.surf)]
@@ -1502,17 +1672,24 @@ _app_handle_event:
                 goto .mot_cmp_hover
             end
 
-            // Traffic-light hover cluster: [10..74] x [6..34] when CSD is active
-            t1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
-            t1:32 &= abi.WIN_STATE_CSD
-            if t1:32 ~= 0 then
-                if a0:32 >=s 10 then
-                    if a0:32 <=s 74 then
-                        if a1:32 >=s 6 then
-                            if a1:32 <=s 34 then
-                                t1:32 = mem32[stack + frame.new_hover]
-                                t1:32 |= paint.PAINT_CHROME_HOVER_TL
-                                mem32[stack + frame.new_hover] = t1
+            // Traffic-light hover cluster: [10..74] x [6..34] when in header, CSD & !WIN_METRO
+            t1:32 = mem32[stack + frame.hdr_h]
+            if a1:32 <s t1:32 then
+                t1:32 = mem32[t0 + (AppState.ui_flags - AppState.surf)]
+                t1:32 &= abi.UI_FLAG_WIN_METRO
+                if t1:32 == 0 then
+                    t1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+                    t1:32 &= abi.WIN_STATE_CSD
+                    if t1:32 ~= 0 then
+                        if a0:32 >=s 10 then
+                            if a0:32 <=s 74 then
+                                if a1:32 >=s 6 then
+                                    if a1:32 <=s 34 then
+                                        t1:32 = mem32[stack + frame.new_hover]
+                                        t1:32 |= paint.PAINT_CHROME_HOVER_TL
+                                        mem32[stack + frame.new_hover] = t1
+                                    end
+                                end
                             end
                         end
                     end
@@ -1541,6 +1718,30 @@ _app_handle_event:
                 t0:32 = mem32[stack + frame.new_hover]
                 t0:32 |= paint.PAINT_CHROME_HOVER_NEW
                 mem32[stack + frame.new_hover] = t0
+            elseif res:32 == abi.HIT_SETTINGS then
+                t0:32 = mem32[stack + frame.new_hover]
+                t0:32 |= paint.PAINT_CHROME_HOVER_SETTINGS
+                mem32[stack + frame.new_hover] = t0
+            elseif res:32 == abi.HIT_WIN_MIN then
+                t0:32 = mem32[stack + frame.new_hover]
+                t0:32 |= paint.PAINT_CHROME_HOVER_MIN
+                mem32[stack + frame.new_hover] = t0
+            elseif res:32 == abi.HIT_WIN_MAX then
+                t0:32 = mem32[stack + frame.new_hover]
+                t0:32 |= paint.PAINT_CHROME_HOVER_MAX
+                mem32[stack + frame.new_hover] = t0
+            elseif res:32 == abi.HIT_WIN_CLOSE then
+                t0:32 = mem32[stack + frame.new_hover]
+                t0:32 |= paint.PAINT_CHROME_HOVER_CLOSE
+                mem32[stack + frame.new_hover] = t0
+            elseif res:32 >=u abi.HIT_PANE_SPLIT_V then
+                if res:32 <=u abi.HIT_PANE_CLOSE then
+                    t0:32 = res:32
+                    t0:32 -= abi.HIT_PANE_SPLIT_V - 1
+                    mem32[stack + frame.new_hov_pact] = t0
+                    t0:32 = mem32[stack + frame.hit_id]
+                    mem32[stack + frame.new_hov_pid] = t0
+                end
             end
             goto .mot_cmp_hover
 
@@ -1555,16 +1756,32 @@ _app_handle_event:
         .mot_cmp_hover:
             movi @t0, AppState.surf
             t0 += st
+            a2 = 0
             a0:32 = mem32[stack + frame.new_hover]
             a1:32 = mem32[t0 + (AppState.hover_chrome - AppState.surf)]
             if a0:32 ~= a1:32 then
                 mem32[t0 + (AppState.hover_chrome - AppState.surf)] = a0
+                a2 = 1
+            end
+            a0:32 = mem32[stack + frame.new_hov_pid]
+            a1:32 = mem32[t0 + (AppState.hover_pane_id - AppState.surf)]
+            if a0:32 ~= a1:32 then
+                mem32[t0 + (AppState.hover_pane_id - AppState.surf)] = a0
+                a2 = 1
+            end
+            a0:32 = mem32[stack + frame.new_hov_pact]
+            a1:32 = mem32[t0 + (AppState.hover_pane_act - AppState.surf)]
+            if a0:32 ~= a1:32 then
+                mem32[t0 + (AppState.hover_pane_act - AppState.surf)] = a0
+                a2 = 1
+            end
+            if a2:32 ~= 0 then
                 t1 = 1
                 mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
                 mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
             end
 
-            // 2. Determine desired cursor shape: resize edge -> header bar -> terminal text
+            // 2. Determine desired cursor shape: resize edge -> pane action icons -> header bar -> terminal text
             a0:32 = mem32[ev + abi.InputEvent.a]
             a1:32 = mem32[ev + abi.InputEvent.b]
             a2:32 = mem32[t0 + abi.Surface.width]
@@ -1590,8 +1807,17 @@ _app_handle_event:
                 goto .mot_apply_cur
             end
 
+            a0:32 = mem32[stack + frame.hit_kind]
+            if a0:32 >=u abi.HIT_PANE_SPLIT_V then
+                if a0:32 <=u abi.HIT_PANE_CLOSE then
+                    a2 = abi.CURSOR_SHAPE_POINTER
+                    goto .mot_apply_cur
+                end
+            end
+
             t0:32 = mem32[ev + abi.InputEvent.b]
-            if t0:32 >=s abi.TABBAR_H then
+            t1:32 = mem32[stack + frame.hdr_h]
+            if t0:32 >=s t1:32 then
                 a2 = abi.CURSOR_SHAPE_TEXT
                 goto .mot_apply_cur
             end
@@ -1610,6 +1836,8 @@ _app_handle_event:
             elseif a0:32 == abi.HIT_TAB_CLOSE then
                 a2 = abi.CURSOR_SHAPE_POINTER
             elseif a0:32 == abi.HIT_TAB_NEW then
+                a2 = abi.CURSOR_SHAPE_POINTER
+            elseif a0:32 == abi.HIT_SETTINGS then
                 a2 = abi.CURSOR_SHAPE_POINTER
             elseif a0:32 == abi.HIT_WIN_CLOSE then
                 goto .cur_tl_ptr
@@ -1652,10 +1880,54 @@ _app_handle_event:
             t1:32 = mem32[ev + abi.InputEvent.flags]
             t1:32 &= abi.EVF_PRESS
             if t1:32 == 0 then
+                // Button release stops any active Settings opacity slider drag
+                movi @t0, AppState.settings
+                t0 += st
+                t1 = 0
+                mem32[t0 + settings.SettingsState.dragging_alpha] = t1
                 goto .done
             end
             t1:32 = mem32[ev + abi.InputEvent.c]
             if t1:32 ~= abi.BTN_LEFT then
+                goto .done
+            end
+
+            // If Settings panel is open, route click to Settings
+            movi @a0, AppState.settings
+            a0 += st
+            t1:32 = mem32[a0 + settings.SettingsState.open]
+            if t1:32 ~= 0 then
+                a1:32 = mem32[t0 + (AppState.ui_style - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.ui_style] = a1
+                a1:32 = mem32[t0 + (AppState.ui_flags - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.ui_flags] = a1
+                a1:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.bg_alpha] = a1
+                a1:32 = mem32[t0 + (AppState.scale - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.scale] = a1
+                movi @a1, AppState.profiles
+                a1 += st
+                mem64[stack + frame.mut + settings.SettingsMut.profiles] = a1
+                a1:32 = -1
+                mem32[stack + frame.mut + settings.SettingsMut.launch_idx] = a1
+                movi @a1, AppState.prefs
+                a1 += st
+                mem64[stack + frame.mut + settings.SettingsMut.prefs] = a1
+                movi @a1, AppState.fonts
+                a1 += st
+                mem64[stack + frame.mut + settings.SettingsMut.fonts] = a1
+
+                a3:32 = mem32[t0 + abi.Surface.height]
+                a3 <<= 32
+                a1:32 = mem32[t0 + abi.Surface.width]
+                a3 |= a1
+                a1:32 = mem32[ev + abi.InputEvent.a]
+                a2:32 = mem32[ev + abi.InputEvent.b]
+                addr_stack @a4, frame.mut
+                invoke settings.settings_handle_click
+                if res:32 ~= 0 then
+                    goto .commit_settings_mut
+                end
                 goto .done
             end
 
@@ -1686,6 +1958,12 @@ _app_handle_event:
             addr_stack @a4, frame.hit_id
             invoke lay.layout_hit_test
 
+            if res:32 == abi.HIT_SETTINGS then
+                a0 = st
+                a1 = abi.ACT_SETTINGS_TOGGLE
+                invoke _app_handle_action
+                goto .done
+            end
             if res:32 == abi.HIT_WIN_CLOSE then
                 movi @t0, AppState.surf
                 t0 += st
@@ -1761,6 +2039,38 @@ _app_handle_event:
                 a0 = st
                 a1:32 = mem32[stack + frame.hit_id]
                 invoke app_close_tab
+            elseif res:32 == abi.HIT_PANE_SPLIT_V then
+                movi @a0, AppState.layout
+                a0 += st
+                a1:32 = mem32[stack + frame.hit_id]
+                invoke lay.layout_set_active_pane
+                a0 = st
+                a1 = abi.ACT_SPLIT_RIGHT
+                invoke _app_handle_action
+            elseif res:32 == abi.HIT_PANE_SPLIT_H then
+                movi @a0, AppState.layout
+                a0 += st
+                a1:32 = mem32[stack + frame.hit_id]
+                invoke lay.layout_set_active_pane
+                a0 = st
+                a1 = abi.ACT_SPLIT_DOWN
+                invoke _app_handle_action
+            elseif res:32 == abi.HIT_PANE_ZOOM then
+                movi @a0, AppState.layout
+                a0 += st
+                a1:32 = mem32[stack + frame.hit_id]
+                invoke lay.layout_set_active_pane
+                a0 = st
+                a1 = abi.ACT_PANE_ZOOM
+                invoke _app_handle_action
+            elseif res:32 == abi.HIT_PANE_CLOSE then
+                movi @a0, AppState.layout
+                a0 += st
+                a1:32 = mem32[stack + frame.hit_id]
+                invoke lay.layout_set_active_pane
+                a0 = st
+                a1 = abi.ACT_PANE_CLOSE
+                invoke _app_handle_action
             elseif res:32 == abi.HIT_PANE then
                 movi @a0, AppState.layout
                 a0 += st
@@ -1831,6 +2141,43 @@ _app_handle_event:
                 goto .done
             end
 
+            // If Settings panel is open, route keys to Settings navigation
+            movi @a0, AppState.settings
+            a0 += st
+            t1:32 = mem32[a0 + settings.SettingsState.open]
+            if t1:32 ~= 0 then
+                movi @t0, AppState.surf
+                t0 += st
+                a1:32 = mem32[t0 + (AppState.ui_style - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.ui_style] = a1
+                a1:32 = mem32[t0 + (AppState.ui_flags - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.ui_flags] = a1
+                a1:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.bg_alpha] = a1
+                a1:32 = mem32[t0 + (AppState.scale - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.scale] = a1
+                movi @a1, AppState.profiles
+                a1 += st
+                mem64[stack + frame.mut + settings.SettingsMut.profiles] = a1
+                a1:32 = -1
+                mem32[stack + frame.mut + settings.SettingsMut.launch_idx] = a1
+                movi @a1, AppState.prefs
+                a1 += st
+                mem64[stack + frame.mut + settings.SettingsMut.prefs] = a1
+                movi @a1, AppState.fonts
+                a1 += st
+                mem64[stack + frame.mut + settings.SettingsMut.fonts] = a1
+
+                a1:32 = mem32[ev + abi.InputEvent.a]
+                a2:32 = mem32[ev + abi.InputEvent.b]
+                addr_stack @a3, frame.mut
+                invoke settings.settings_handle_key
+                if res:32 ~= 0 then
+                    goto .commit_settings_mut
+                end
+                goto .done
+            end
+
             a0:32 = mem32[ev + abi.InputEvent.a]
             a1:32 = mem32[ev + abi.InputEvent.b]
             invoke keys.keys_lookup_action
@@ -1887,6 +2234,103 @@ _app_handle_event:
             a0 = st
             a1 = 1
             invoke _app_set_repeat_timer
+            goto .done
+
+        .commit_settings_mut:
+            ev:32 = res:32
+            movi @t0, AppState.surf
+            t0 += st
+            a1:32 = mem32[stack + frame.mut + settings.SettingsMut.ui_style]
+            mem32[t0 + (AppState.ui_style - AppState.surf)] = a1
+            a2:32 = mem32[stack + frame.mut + settings.SettingsMut.ui_flags]
+            mem32[t0 + (AppState.ui_flags - AppState.surf)] = a2
+            mem32[t0 + abi.Surface.reserved] = a2
+            a3:32 = mem32[stack + frame.mut + settings.SettingsMut.bg_alpha]
+            mem32[t0 + (AppState.bg_alpha - AppState.surf)] = a3
+            a4:32 = mem32[stack + frame.mut + settings.SettingsMut.scale]
+            mem32[t0 + (AppState.scale - AppState.surf)] = a4
+
+            movi @a0, AppState.layout
+            a0 += st
+            invoke lay.layout_set_style
+            movi @a0, AppState.layout
+            a0 += st
+            movi @t0, AppState.ui_flags
+            a1:32 = mem32[st + t0]
+            invoke lay.layout_set_ui_flags
+
+            t0:32 = ev:32
+            t0:32 &= settings.SETTINGS_CHG_FONT
+            if t0:32 ~= 0 then
+                movi @t0, AppState.fonts
+                t0 += st
+                a1:32 = mem32[t0 + abi.FontCatalog.selected]
+                if a1:32 <s 0 then
+                    movi @a1, abi.FontCatalog.custom_path
+                    a1 += t0
+                    movi @a0, AppState.font_atlas
+                    a0 += st
+                    invoke sysfont.sysfont_load_custom
+                else
+                    t1:32 = mem32[t0 + abi.FontCatalog.count]
+                    if a1:32 <u t1:32 then
+                        t1:32 = abi.FontEntry.SIZE
+                        a1:32 *= t1:32
+                        a1 += t0
+                        a1 += abi.FontCatalog.items
+                        movi @a0, AppState.font_atlas
+                        a0 += st
+                        invoke sysfont.sysfont_load_entry
+                    end
+                end
+            end
+            t0:32 = ev:32
+            t0:32 &= settings.SETTINGS_CHG_SYNC
+            if t0:32 ~= 0 then
+                a0 = st
+                invoke app_sync_active_tab_sizes
+                a0 = st
+                invoke _app_sync_window_title
+            end
+            t0:32 = ev:32
+            t0:32 &= settings.SETTINGS_CHG_LAUNCH
+            if t0:32 ~= 0 then
+                a1:32 = mem32[stack + frame.mut + settings.SettingsMut.launch_idx]
+                if a1:32 >=s 0 then
+                    movi @a0, AppState.profiles
+                    a0 += st
+                    invoke prof.profiles_get
+                    if res ~= 0 then
+                        a4 = res
+                        a4 += prof.Profile.cmd
+                        a3 = 0
+                        t0:32 = mem32[res + prof.Profile.cwd_len]
+                        if t0:32 ~= 0 then
+                            a3 = res
+                            a3 += prof.Profile.cwd
+                        end
+                        a0 = st
+                        a1:32 = 80
+                        a2:32 = 24
+                        invoke app_spawn_pane
+                        if res:32 >=s 0 then
+                            movi @a0, AppState.layout
+                            a0 += st
+                            a1:32 = res:32
+                            invoke lay.layout_add_tab
+                            a0 = st
+                            invoke app_sync_active_tab_sizes
+                            a0 = st
+                            invoke _app_sync_window_title
+                        end
+                    end
+                end
+            end
+            movi @t0, AppState.surf
+            t0 += st
+            t1 = 1
+            mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+            mem32[t0 + (AppState.need_paint - AppState.surf)] = t1
         .done:
         end
         ret
@@ -2023,15 +2467,8 @@ _app_drain_pane:
             end
 
         .check_win_title:
-            movi @a0, AppState.layout
-            a0 += st
-            invoke lay.layout_active_pane
-            if res:32 == pid:32 then
-                a0 = st
-                movi @a1, PaneSlot.scr + scr.Screen.title
-                a1 += pane
-                invoke disp.disp_set_title
-            end
+            a0 = st
+            invoke _app_sync_window_title
             goto .lp
 
         .finish:
@@ -2125,7 +2562,7 @@ _app_paint_and_present:
         let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let st @ abi.s0, pcount @ abi.s1, pidx @ abi.s2, pl @ abi.s3, pane @ abi.s4
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(crect: abi.Rect, placements: abi.PanePlacement[abi.MAX_LEAVES_TAB], dividers: abi.Rect[abi.MAX_NODES_PER_TAB]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(crect: abi.Rect, mut: settings.SettingsMut, placements: abi.PanePlacement[abi.MAX_LEAVES_TAB], dividers: abi.Rect[abi.MAX_NODES_PER_TAB]), align 16
             st = a0
             movi @t0, AppState.surf
             t0 += st
@@ -2133,6 +2570,10 @@ _app_paint_and_present:
             if t1 == 0 then
                 goto .done
             end
+
+            // Sync ui_flags into Surface.reserved so paint_pane & paint_window_frame see live prefs
+            t1:32 = mem32[t0 + (AppState.ui_flags - AppState.surf)]
+            mem32[t0 + abi.Surface.reserved] = t1
 
             t1:32 = mem32[t0 + (AppState.test_card - AppState.surf)]
             if t1:32 ~= 0 then
@@ -2142,38 +2583,7 @@ _app_paint_and_present:
                 goto .present
             end
 
-            // 1. Unified CSD Header + Tab Bar
-            a3 = 0
-            t1:32 = mem32[t0 + (AppState.focused - AppState.surf)]
-            if t1:32 ~= 0 then
-                a3:32 |= paint.PAINT_CHROME_FOCUSED
-            end
-            t1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
-            t1:32 &= abi.WIN_STATE_CSD
-            if t1:32 ~= 0 then
-                a3:32 |= paint.PAINT_CHROME_CSD
-            end
-            t1:32 = mem32[t0 + (AppState.hover_chrome - AppState.surf)]
-            a3:32 |= t1:32
-            t1:32 = mem32[t0 + (AppState.ui_style - AppState.surf)]
-            t1:32 <<= paint.PAINT_CHROME_STYLE_SHIFT
-            a3:32 |= t1:32
-            t1:32 = mem32[t0 + (AppState.has_blur - AppState.surf)]
-            if t1:32 ~= 0 then
-                a3:32 |= paint.PAINT_CHROME_FROST
-            else
-                t1:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
-                if t1:32 <=u 215 then
-                    a3:32 |= paint.PAINT_CHROME_FROST
-                end
-            end
-            a0 = t0
-            movi @a1, AppState.layout
-            a1 += st
-            a2:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
-            invoke paint.paint_header_bar
-
-            // 2. Content rect, panes & dividers
+            // 1. Compute content rect & visible panes first so we know if any pane needs full_dirty promotion
             a0 = st
             addr_stack @a1, frame.crect
             invoke _app_content_rect
@@ -2186,18 +2596,101 @@ _app_paint_and_present:
             invoke lay.layout_compute_panes
             pcount:32 = res:32
 
-            movi @a0, AppState.layout
-            a0 += st
-            addr_stack @a1, frame.crect
-            addr_stack @a2, frame.dividers
-            a3 = abi.MAX_NODES_PER_TAB
-            invoke lay.layout_compute_dividers
+            // Promote full_repaint = 1 if settings.open != 0 OR any visible pane has scr.full_dirty != 0
+            // (guarantees paint_window_frame & settings scrim NEVER double-blend on partial cursor blinks!)
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[t0 + (AppState.full_repaint - AppState.surf)]
+            if t1:32 == 0 then
+                t1:32 = mem32[t0 + (AppState.settings + settings.SettingsState.open - AppState.surf)]
+                if t1:32 ~= 0 then
+                    t1 = 1
+                    mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
+                else
+                    pidx = 0
+                    while pidx:32 <u pcount:32 do
+                        t0 = pidx
+                        t1 = abi.PanePlacement.SIZE
+                        t0 *= t1
+                        addr_stack @pl, frame.placements
+                        pl += t0
+                        a0 = st
+                        a1:32 = mem32[pl + abi.PanePlacement.pane_id]
+                        invoke _app_pane_slot
+                        if res ~= 0 then
+                            movi @t1, PaneSlot.scr + scr.Screen.full_dirty
+                            t1:32 = mem32[res + t1]
+                            if t1:32 ~= 0 then
+                                movi @t0, AppState.full_repaint
+                                t1 = 1
+                                mem32[st + t0] = t1
+                                goto .chk_chrome
+                            end
+                        end
+                        pidx:32 += 1
+                    end
+                end
+            end
 
-            a2:32 = res:32
-            movi @a0, AppState.surf
-            a0 += st
-            addr_stack @a1, frame.dividers
-            invoke paint.paint_dividers
+        .chk_chrome:
+            // 2. Unified CSD Header + Tab Bar & Dividers (ONLY on full frames!)
+            movi @t0, AppState.surf
+            t0 += st
+            t1:32 = mem32[t0 + (AppState.full_repaint - AppState.surf)]
+            if t1:32 ~= 0 then
+                a3 = 0
+                t1:32 = mem32[t0 + (AppState.focused - AppState.surf)]
+                if t1:32 ~= 0 then
+                    a3:32 |= paint.PAINT_CHROME_FOCUSED
+                end
+                t1:32 = mem32[t0 + (AppState.win_state - AppState.surf)]
+                a2:32 = t1:32
+                a2:32 &= abi.WIN_STATE_CSD
+                if a2:32 ~= 0 then
+                    a3:32 |= paint.PAINT_CHROME_CSD
+                end
+                a2:32 = t1:32
+                a2:32 &= abi.WIN_STATE_MAXIMIZED
+                if a2:32 ~= 0 then
+                    a3:32 |= paint.PAINT_CHROME_MAXIMIZED
+                end
+                t1:32 = mem32[t0 + (AppState.settings - AppState.surf) + settings.SettingsState.open]
+                if t1:32 ~= 0 then
+                    a3:32 |= paint.PAINT_CHROME_SETTINGS_OPEN
+                end
+                t1:32 = mem32[t0 + (AppState.hover_chrome - AppState.surf)]
+                a3:32 |= t1:32
+                t1:32 = mem32[t0 + (AppState.ui_style - AppState.surf)]
+                t1:32 <<= paint.PAINT_CHROME_STYLE_SHIFT
+                a3:32 |= t1:32
+                t1:32 = mem32[t0 + (AppState.has_blur - AppState.surf)]
+                if t1:32 ~= 0 then
+                    a3:32 |= paint.PAINT_CHROME_FROST
+                else
+                    t1:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
+                    if t1:32 <=u 215 then
+                        a3:32 |= paint.PAINT_CHROME_FROST
+                    end
+                end
+                a0 = t0
+                movi @a1, AppState.layout
+                a1 += st
+                a2:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
+                invoke paint.paint_header_bar
+
+                movi @a0, AppState.layout
+                a0 += st
+                addr_stack @a1, frame.crect
+                addr_stack @a2, frame.dividers
+                a3 = abi.MAX_NODES_PER_TAB
+                invoke lay.layout_compute_dividers
+
+                a2:32 = res:32
+                movi @a0, AppState.surf
+                a0 += st
+                addr_stack @a1, frame.dividers
+                invoke paint.paint_dividers
+            end
 
             // 3. Paint each visible pane
             pidx = 0
@@ -2258,6 +2751,31 @@ _app_paint_and_present:
                     t1:32 <<= paint.PAINT_FLAG_STYLE_SHIFT
                     a4:32 |= t1:32
 
+                    // Pack hovered Rex pane header action icon (1..4) if this pane is hovered
+                    t0:32 = mem32[pl + abi.PanePlacement.pane_id]
+                    t1:32 = mem32[a0 + (AppState.hover_pane_id - AppState.surf)]
+                    if t0:32 == t1:32 then
+                        t1:32 = mem32[a0 + (AppState.hover_pane_act - AppState.surf)]
+                        t1:32 &= 7
+                        t1:32 <<= paint.PAINT_FLAG_HOV_ACT_SHIFT
+                        a4:32 |= t1:32
+                    end
+
+                    // Pack PAINT_FLAG_ZOOMED if active tab is zoomed
+                    movi @t0, AppState.layout
+                    t0 += st
+                    t1:32 = mem32[t0 + lay.LayoutState.active_tab]
+                    if t1:32 <u abi.MAX_TABS then
+                        a2 = lay.TabState.SIZE
+                        t1 *= a2
+                        t0 += lay.LayoutState.tabs
+                        t0 += t1
+                        t1:32 = mem32[t0 + lay.TabState.zoomed]
+                        if t1:32 ~= 0 then
+                            a4:32 |= paint.PAINT_FLAG_ZOOMED
+                        end
+                    end
+
                     // a0 = &st->surf, a1 = &pane->scr
                     a2 = pl
                     a2 += abi.PanePlacement.rect
@@ -2272,22 +2790,55 @@ _app_paint_and_present:
                 pidx:32 += 1
             end
 
-            // 4. Rounded corners + frosted-glass specular rim
+            // 3b. Render interactive Settings modal overlay if open
             movi @a0, AppState.surf
             a0 += st
-            a1:32 = mem32[a0 + (AppState.bg_alpha - AppState.surf)]
-            a2:32 = mem32[a0 + (AppState.win_state - AppState.surf)]
-            a3:32 = mem32[st + disp.Display.has_alpha]
-            t1:32 = mem32[a0 + (AppState.ui_style - AppState.surf)]
-            t1:32 <<= paint.PAINT_FRAME_STYLE_SHIFT
-            a3:32 |= t1:32
-            t1:32 = mem32[a0 + (AppState.has_blur - AppState.surf)]
+            t1:32 = mem32[a0 + (AppState.settings - AppState.surf) + settings.SettingsState.open]
             if t1:32 ~= 0 then
-                a3:32 |= paint.PAINT_FRAME_FROST
-            elseif a1:32 <=u 215 then
-                a3:32 |= paint.PAINT_FRAME_FROST
+                t1:32 = mem32[a0 + (AppState.ui_style - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.ui_style] = t1
+                t1:32 = mem32[a0 + (AppState.ui_flags - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.ui_flags] = t1
+                t1:32 = mem32[a0 + (AppState.bg_alpha - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.bg_alpha] = t1
+                t1:32 = mem32[a0 + (AppState.scale - AppState.surf)]
+                mem32[stack + frame.mut + settings.SettingsMut.scale] = t1
+                movi @t1, AppState.profiles
+                t1 += st
+                mem64[stack + frame.mut + settings.SettingsMut.profiles] = t1
+                t1:32 = -1
+                mem32[stack + frame.mut + settings.SettingsMut.launch_idx] = t1
+                movi @t1, AppState.prefs
+                t1 += st
+                mem64[stack + frame.mut + settings.SettingsMut.prefs] = t1
+                movi @t1, AppState.fonts
+                t1 += st
+                mem64[stack + frame.mut + settings.SettingsMut.fonts] = t1
+                movi @a1, AppState.settings
+                a1 += st
+                addr_stack @a2, frame.mut
+                invoke settings.settings_paint
             end
-            invoke paint.paint_window_frame
+
+            // 4. Rounded corners + frosted-glass specular rim (ONLY on full frames -> zero double-blend!)
+            movi @a0, AppState.surf
+            a0 += st
+            t0:32 = mem32[a0 + (AppState.full_repaint - AppState.surf)]
+            if t0:32 ~= 0 then
+                a1:32 = mem32[a0 + (AppState.bg_alpha - AppState.surf)]
+                a2:32 = mem32[a0 + (AppState.win_state - AppState.surf)]
+                a3:32 = mem32[st + disp.Display.has_alpha]
+                t1:32 = mem32[a0 + (AppState.ui_style - AppState.surf)]
+                t1:32 <<= paint.PAINT_FRAME_STYLE_SHIFT
+                a3:32 |= t1:32
+                t1:32 = mem32[a0 + (AppState.has_blur - AppState.surf)]
+                if t1:32 ~= 0 then
+                    a3:32 |= paint.PAINT_FRAME_FROST
+                elseif a1:32 <=u 215 then
+                    a3:32 |= paint.PAINT_FRAME_FROST
+                end
+                invoke paint.paint_window_frame
+            end
 
         .present:
             // is_opaque = 0 whenever bg_alpha < 255 OR rounded corners are active
@@ -2331,7 +2882,7 @@ _app_paint_and_present:
 // app_run(arg0=AppConfig*, arg1=envp) -> ret0=exit_code
 app_run:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0, res1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let st @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4, sv5 @ abi.s5
 
@@ -2356,6 +2907,7 @@ app_run:
             mem32[t0 + (AppState.sigfd - AppState.surf)] = t1
             mem32[t0 + (AppState.timerfd - AppState.surf)] = t1
             mem32[t0 + (AppState.last_cursor - AppState.surf)] = t1
+            mem32[t0 + (AppState.hover_pane_id - AppState.surf)] = t1
             mem64[t0 + (AppState.envp - AppState.surf)] = sv2
             t1 = mem64[sv1 + AppConfig.opt_cmd]
             mem64[t0 + (AppState.opt_cmd - AppState.surf)] = t1
@@ -2385,6 +2937,8 @@ app_run:
                 t1 = 0
             end
             mem32[t0 + (AppState.ui_style - AppState.surf)] = t1
+            movi @t1, abi.UI_FLAG_SETTINGS_BTN
+            mem32[t0 + (AppState.ui_flags - AppState.surf)] = t1
             t1 = 1
             mem32[t0 + (AppState.focused - AppState.surf)] = t1
             mem32[t0 + (AppState.blink_on - AppState.surf)] = t1
@@ -2392,7 +2946,15 @@ app_run:
             mem32[t0 + (AppState.full_repaint - AppState.surf)] = t1
             mem32[t0 + (AppState.running - AppState.surf)] = t1
 
-            // 0. Discover and load system default monospace font (or --font override)
+            // 0. Initialize Rex-inspired RotomPrefs + enumerate Linux monospace fonts + load default
+            movi @a0, AppState.prefs
+            a0 += st
+            invoke themes.prefs_init_default
+            movi @a0, AppState.fonts
+            a0 += st
+            a1 = sv2
+            invoke sysfont.sysfont_enumerate
+
             movi @a0, AppState.font_atlas
             a0 += st
             a1 = sv2
@@ -2403,6 +2965,39 @@ app_run:
             movi @t1, AppState.font_atlas
             t1 += st
             mem64[t0 + abi.Surface.font_atlas] = t1
+            movi @a0, AppState.prefs
+            a0 += st
+            movi @a1, abi.FontAtlas.prefs_ptr
+            mem64[t1 + a1] = a0
+
+            // 0b. Populate default Linux shell profiles (Bash, Zsh, Fish, sh)
+            movi @a0, AppState.profiles
+            a0 += st
+            invoke prof.profiles_init
+            movi @a0, AppState.profiles
+            a0 += st
+            addr.near @a1, _app_pr_bash_nm
+            addr.near @a2, _app_pr_bash_cm
+            a3 = 0
+            movi @a4, prof.PROF_COL_EMERALD
+            a5:32 = prof.PROF_KIND_SHELL
+            invoke prof.profiles_add
+            movi @a0, AppState.profiles
+            a0 += st
+            addr.near @a1, _app_pr_zsh_nm
+            addr.near @a2, _app_pr_zsh_cm
+            a3 = 0
+            movi @a4, prof.PROF_COL_BLUE
+            a5:32 = prof.PROF_KIND_SHELL
+            invoke prof.profiles_add
+            movi @a0, AppState.profiles
+            a0 += st
+            addr.near @a1, _app_pr_sh_nm
+            addr.near @a2, _app_pr_sh_cm
+            a3 = 0
+            movi @a4, prof.PROF_COL_GRAPHITE
+            a5:32 = prof.PROF_KIND_SHELL
+            invoke prof.profiles_add
 
             // 1. Ignore SIGPIPE
             addr_stack @a0, frame.sa
@@ -2478,20 +3073,11 @@ app_run:
             t0 += st
             mem32[t0 + (AppState.has_blur - AppState.surf)] = res
 
-            // Resolve ALPHA_AUTO: heavy frost (186) when compositor blurs, crisp opaque (244) when not
+            // Resolve ALPHA_AUTO: solid opaque (255) by default
             t1:32 = mem32[t0 + (AppState.bg_alpha - AppState.surf)]
             movi @a0, abi.ALPHA_AUTO
             if t1:32 == a0:32 then
-                if res:32 ~= 0 then
-                    t1 = abi.FROST_BG_ALPHA
-                else
-                    t1:32 = mem32[st + disp.Display.has_alpha]
-                    if t1:32 == 0 then
-                        t1 = 255
-                    else
-                        t1 = abi.OPAQUE_BG_ALPHA
-                    end
-                end
+                t1 = abi.OPAQUE_BG_ALPHA
                 mem32[t0 + (AppState.bg_alpha - AppState.surf)] = t1
             end
 
@@ -2521,6 +3107,11 @@ app_run:
             movi @t0, AppState.ui_style
             a1:32 = mem32[st + t0]
             invoke lay.layout_set_style
+            movi @a0, AppState.layout
+            a0 += st
+            movi @t0, AppState.ui_flags
+            a1:32 = mem32[st + t0]
+            invoke lay.layout_set_ui_flags
 
             movi @t0, AppState.test_card
             t1:32 = mem32[st + t0]
@@ -2979,5 +3570,11 @@ app_run:
 
 align 8
 str_rotom_title: byte "rotom", 0
+_app_pr_bash_nm: cstr "Bash"
+_app_pr_bash_cm: cstr "/bin/bash"
+_app_pr_zsh_nm:  cstr "Zsh"
+_app_pr_zsh_cm:  cstr "/bin/zsh"
+_app_pr_sh_nm:   cstr "POSIX sh"
+_app_pr_sh_cm:   cstr "/bin/sh"
 
 end

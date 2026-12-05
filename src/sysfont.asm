@@ -163,6 +163,30 @@ contract sysfont_discover_and_load
     stack_net 0
 end
 
+contract sysfont_enumerate
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract sysfont_load_entry
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 1408
+    stack_net 0
+end
+
+contract sysfont_load_custom
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 1408
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation (pure RX region text, align=16)
 // ============================================================================
@@ -1679,11 +1703,176 @@ sysfont_discover_and_load:
     end
 
 // ============================================================================
+// sysfont_enumerate(arg0=abi.FontCatalog*, arg1=envp)
+// Scans standard Linux font directories for up to 7 monospace families + Built-in fallback.
+// ============================================================================
+sysfont_enumerate:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_cat @ abi.s0, s_envp @ abi.s1, s_work @ abi.s2
+        let s_idx @ abi.s3, s_fb @ abi.s4, s_ent @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            s_cat = a0
+            s_envp = a1
+            if s_cat == 0 then
+                goto .done
+            end
+            t0:32 = 0
+            mem32[s_cat + abi.FontCatalog.count] = t0:32
+            mem32[s_cat + abi.FontCatalog.selected] = t0:32
+            mem32[s_cat + abi.FontCatalog.scroll_off] = t0:32
+
+            movi @a0, SysFontWork.SIZE
+            invoke linux.sys_mmap_anon
+            if r0 <s 0 then
+                goto .add_builtin
+            end
+            s_work = r0
+
+            s_idx = 0
+        .enum_lp:
+            t0:32 = mem32[s_cat + abi.FontCatalog.count]
+            if t0:32 >=u abi.FONT_CATALOG_MAX - 1 then
+                goto .free_work
+            end
+            addr.near @t1, sf_fallback_families
+            s_fb = mem64[t1 + s_idx * 8]
+            if s_fb == 0 then
+                goto .free_work
+            end
+
+            a0 = s_work
+            a1 = s_envp
+            a2 = s_fb
+            invoke _sf_find_in_std_dirs
+            if r0:32 ~= 0 then
+                // Append discovered entry to FontCatalog
+                t0:32 = mem32[s_cat + abi.FontCatalog.count]
+                t1:32 = abi.FontEntry.SIZE
+                t0:32 *= t1:32
+                s_ent = s_cat
+                s_ent += abi.FontCatalog.items
+                s_ent += t0
+
+                a0 = s_ent                      // name[32]
+                a1 = s_fb
+                a2:32 = 32
+                invoke _sf_copy_cstr
+
+                a0 = s_ent
+                a0 += abi.FontEntry.path        // path[128]
+                a1 = s_work                     // SysFontWork.reg_path == 0
+                a2:32 = 128
+                invoke _sf_copy_cstr
+
+                t0:32 = mem32[s_cat + abi.FontCatalog.count]
+                t0:32 += 1
+                mem32[s_cat + abi.FontCatalog.count] = t0:32
+            end
+
+            s_idx += 1
+            goto .enum_lp
+
+        .free_work:
+            a0 = s_work
+            movi @a1, SysFontWork.SIZE
+            invoke linux.sys_munmap
+
+        .add_builtin:
+            t0:32 = mem32[s_cat + abi.FontCatalog.count]
+            if t0:32 <u abi.FONT_CATALOG_MAX then
+                t1:32 = abi.FontEntry.SIZE
+                t0:32 *= t1:32
+                s_ent = s_cat
+                s_ent += abi.FontCatalog.items
+                s_ent += t0
+
+                a0 = s_ent
+                addr.near @a1, str_builtin_disp
+                a2:32 = 32
+                invoke _sf_copy_cstr
+
+                t0:32 = 0
+                mem8[s_ent + abi.FontEntry.path] = t0:32
+                t0:32 = mem32[s_cat + abi.FontCatalog.count]
+                t0:32 += 1
+                mem32[s_cat + abi.FontCatalog.count] = t0:32
+            end
+        .done:
+        end
+        ret
+    end
+
+// ============================================================================
+// sysfont_load_entry(arg0=abi.FontAtlas*, arg1=abi.FontEntry*) -> ret0=0 ok, -1 err
+// ============================================================================
+sysfont_load_entry:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+
+        if a0 == 0 then
+            r0 = -1
+            ret
+        end
+        if a1 == 0 then
+            r0 = -1
+            ret
+        end
+
+        t0:32 = mem8[a1 + abi.FontEntry.path]
+        if t0:32 == 0 then
+            // Switch to embedded JetBrains Mono
+            movi @t0, abi.FontAtlas.loaded
+            t1:32 = 0
+            mem32[a0 + t0] = t1:32
+            movi @t0, abi.FontAtlas.ttf_font
+            t1 = 0
+            mem64[a0 + t0] = t1
+            r0 = 0
+            ret
+        end
+
+        a2 = a0                         // atlas
+        a0 = a1
+        a0 += abi.FontEntry.path        // reg_path
+        a1 = 0                          // synth bold
+        tail_invoke ttf.ttf_load_font_pair
+    end
+
+sysfont_load_custom:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, t0 @ abi.t0
+
+        if a0 == 0 then
+            r0 = -1
+            ret
+        end
+        if a1 == 0 then
+            r0 = -1
+            ret
+        end
+        t0:32 = mem8[a1]
+        if t0:32 == 0 then
+            r0 = -1
+            ret
+        end
+        a2 = a0                         // atlas
+        a0 = a1                         // reg_path
+        a1 = 0                          // synth bold
+        tail_invoke ttf.ttf_load_font_pair
+    end
+
+// ============================================================================
 // Read-Only Strings & Priority Fallback Table (in region text)
 // ============================================================================
 
 align 8
 str_builtin:         byte "builtin", 0
+str_builtin_disp:    byte "Built-in JetBrains Mono", 0
 str_dev_null:        byte "/dev/null", 0
 str_fcmatch_arg0:    byte "fc-match", 0
 str_fcmatch_arg1:    byte "-f", 0

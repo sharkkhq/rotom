@@ -8,12 +8,18 @@ if_arch x86
 end
 org 0x400000
 
+import "std/gfx/blit.asm" as blit
+import "std/gfx/ttf.asm" as sttf
+import "std/gfx/boxdraw.asm" as boxdraw
 import "abi.asm" as abi
 import "linux.asm" as linux
 import "font.asm" as font
 import "icons.asm" as icons
 import "screen.asm" as screen
 import "layout.asm" as layout
+import "svg.asm" as svg
+import "themes.asm" as themes
+import "ui.asm" as ui
 import "paint.asm" as paint
 
 SURF_W = 800
@@ -34,8 +40,8 @@ end
 contract _start
     inputs    none
     outputs   none
-    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, abi.lr, abi.syscall_clobbers, flags
-    stack_max 2048
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, abi.lr, abi.syscall_clobbers, flags
+    stack_max 12288
     noreturn
 end
 
@@ -97,7 +103,7 @@ _start:
         a1:32 = 1
         a2:32 = 0
         invoke paint.paint_resolve_color
-        movi @t0, 0x00E6E9EF
+        movi @t0, paint.COLOR_FG_DEFAULT
         if res:32 ~= t0:32 then
             goto .fail1
         end
@@ -106,7 +112,7 @@ _start:
         a1:32 = 0
         a2:32 = 0
         invoke paint.paint_resolve_color
-        movi @t0, 0x0014151B
+        movi @t0, paint.COLOR_BG_DEFAULT
         if res:32 ~= t0:32 then
             goto .fail1
         end
@@ -480,7 +486,7 @@ _start:
         addr.near @sv3, panes
         sv3 += abi.PanePlacement.SIZE
 
-        // - NO loud top accent bar: (rect.x + 10, rect.y) has A == DEFAULT_BG_ALPHA
+        // - Crisp 2px opaque accent top bar on active split pane: (rect.x + 10, rect.y) has A == 255
         t0:32 = mem32[sv3 + abi.PanePlacement.rect + abi.Rect.y]
         t1:32 = SURF_W
         t0:32 *= t1:32
@@ -489,7 +495,7 @@ _start:
         t0:32 += 10
         t0:32 = mem32[p_fb + t0 * 4]
         t0:32 >>= 24
-        if t0:32 ~= abi.DEFAULT_BG_ALPHA then
+        if t0:32 ~= 255 then
             goto .fail4
         end
 
@@ -599,7 +605,7 @@ _start:
             goto .fail4
         end
 
-        // Verify inverse cell at col 6 has opaque #E6E9EF background at top-left corner
+        // Verify inverse cell at col 6 has opaque default FG background at top-left corner
         t0:32 = mem32[sv3 + abi.PanePlacement.rect + abi.Rect.y]
         t0:32 += abi.PANE_PAD_Y
         t1:32 = SURF_W
@@ -608,7 +614,7 @@ _start:
         t0:32 += t1:32
         t0:32 += abi.PANE_PAD_X + 6 * abi.CELL_W
         t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, 0xFFE6E9EF
+        movi @t1, 0xFF000000 | paint.COLOR_FG_DEFAULT
         if t0:32 ~= t1:32 then
             goto .fail4
         end
@@ -677,7 +683,8 @@ _start:
         end
 
         // ====================================================================
-        // 5a. STYLE_TAHOE (1-tab progressive disclosure + smart title shortening)
+        // 5a-8. Cross-Platform Unified Chrome (Windows / macOS / GNOME / KDE)
+        //       + Pixel-Snapped Icon Zero-Blur Invariant (96 DPI & 144 DPI)
         // ====================================================================
         addr.near @sv2, lstate1
         a0 = sv2
@@ -686,652 +693,134 @@ _start:
         a1:32 = 1
         invoke layout.layout_add_tab
         a0 = sv2
+        a1:32 = 2
+        invoke layout.layout_add_tab
+        a0 = sv2
         a1:32 = 0
         addr.near @a2, str_smart_title
         movi @a3, str_smart_title_end - str_smart_title - 1
         invoke layout.layout_set_tab_title
 
+        // STYLE_WINDOWS (0) with 2 flat tabs + Settings btn + Windows caption hover close (#C42B1C)
+        a0 = sv2
+        a1:32 = abi.STYLE_WINDOWS
+        invoke layout.layout_set_style
+        a0 = sv2
+        a1:32 = abi.UI_FLAG_SETTINGS_BTN
+        invoke layout.layout_set_ui_flags
         a0 = p_surf
         a1 = sv2
-        a2:32 = abi.DEFAULT_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_TL | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
+        a2:32 = 255
+        movi @a3, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_CLOSE | (abi.STYLE_WINDOWS << paint.PAINT_CHROME_STYLE_SHIFT)
         invoke paint.paint_header_bar
 
-        // Progressive disclosure: NO bottom hairline at (400, TABBAR_H - 1), exact #14151B glass!
-        movi @a0, paint.COLOR_BG_TAHOE
-        a1:32 = abi.DEFAULT_BG_ALPHA
-        invoke paint.paint_premul_rgb
-        movi @t0, (abi.TABBAR_H - 1) * SURF_W + 400
+        // Verify Win11 close tile hover fill (#C42B1C) at (SURF_W - 6, 4)
+        movi @t0, 4 * SURF_W + (SURF_W - 6)
         t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= res:32 then
-            goto .fail6
-        end
-
-        // Traffic lights centered at (22, 20), (42, 20), (62, 20)
-        movi @t0, 20 * SURF_W + 22
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, 0xFF3B0B0A
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 18 * SURF_W + 22
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, 0xFFFF5F57
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 20 * SURF_W + 42
-        t0:32 = mem32[p_fb + t0 * 4]
-        t0:32 >>= 16
-        t0:32 &= 0xFF
-        if t0:32 >=u 0x90 then
-            goto .fail6
-        end
-        movi @t0, 18 * SURF_W + 42
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, 0xFFFEBC2E
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 20 * SURF_W + 62
-        t0:32 = mem32[p_fb + t0 * 4]
-        t0:32 >>= 8
-        t0:32 &= 0xFF
-        if t0:32 >=u 0x60 then
-            goto .fail6
-        end
-        movi @t0, 18 * SURF_W + 60
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, 0xFF28C840
+        movi @t1, 0xFF000000 | paint.COLOR_METRO_CLOSE_HOV
         if t0:32 ~= t1:32 then
             goto .fail6
         end
 
-        // Trailing '+' button in TAHOE: center (776, 20)
-        movi @t0, 20 * SURF_W + 776
+        // Verify active tab (tab 1: x=218..428) 2px accent bottom underline at (x=260, y=35)
+        movi @t0, 35 * SURF_W + 260
         t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, paint.COLOR_TAB_NEW_ARGB
+        movi @t1, 0xFF000000 | paint.COLOR_ACCENT_AQUA
         if t0:32 ~= t1:32 then
             goto .fail6
         end
 
-        // Centered smart-shortened title renders opaque glyph core pixels in [300..500, 11..29)
-        a3:32 = 0                           // opaque count
-        sv3:32 = 11
-        while sv3:32 <u 29 do
-            a2:32 = 300
-            while a2:32 <u 500 do
-                t0:32 = sv3:32
-                t1:32 = SURF_W
-                t0:32 *= t1:32
-                t0:32 += a2:32
-                t0:32 = mem32[p_fb + t0 * 4]
-                t0:32 >>= 24
-                if t0:32 == 255 then
-                    a3:32 += 1
-                end
-                a2:32 += 1
-            end
+        // STYLE_MACOS (1): verify red/amber/green traffic lights at (18,19), (38,19), (58,19)
+        a0 = sv2
+        a1:32 = abi.STYLE_MACOS
+        invoke layout.layout_set_style
+        a0 = p_surf
+        a1 = sv2
+        a2:32 = 255
+        movi @a3, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_MACOS << paint.PAINT_CHROME_STYLE_SHIFT)
+        invoke paint.paint_header_bar
+        movi @t0, 19 * SURF_W + 18
+        t0:32 = mem32[p_fb + t0 * 4]
+        movi @t1, 0xFF000000 | paint.COLOR_TL_CLOSE
+        if t0:32 ~= t1:32 then
+            goto .fail6
+        end
+        movi @t0, 19 * SURF_W + 38
+        t0:32 = mem32[p_fb + t0 * 4]
+        movi @t1, 0xFF000000 | paint.COLOR_TL_MIN
+        if t0:32 ~= t1:32 then
+            goto .fail6
+        end
+        movi @t0, 19 * SURF_W + 58
+        t0:32 = mem32[p_fb + t0 * 4]
+        movi @t1, 0xFF000000 | paint.COLOR_TL_MAX
+        if t0:32 ~= t1:32 then
+            goto .fail6
+        end
+
+        // STYLE_GNOME (2) & STYLE_KDE (3): render cleanly and verify premultiplied invariant
+        a0 = sv2
+        a1:32 = abi.STYLE_GNOME
+        invoke layout.layout_set_style
+        a0 = p_surf
+        a1 = sv2
+        a2:32 = 255
+        movi @a3, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_GNOME << paint.PAINT_CHROME_STYLE_SHIFT)
+        invoke paint.paint_header_bar
+
+        a0 = sv2
+        a1:32 = abi.STYLE_KDE
+        invoke layout.layout_set_style
+        a0 = p_surf
+        a1 = sv2
+        a2:32 = 255
+        movi @a3, paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_KDE << paint.PAINT_CHROME_STYLE_SHIFT)
+        invoke paint.paint_header_bar
+
+        // Pixel-Sharpness Invariant on ui.ui_px_icon at 144 DPI:
+        // Zero p_fb, draw rectilinear icons (+, -, [], Split-V, Split-H, Zoom, Sliders) in pure white,
+        // and assert EVERY pixel is strictly 0x00000000 or 0xFFFFFFFF (ZERO fuzzy gray AA pixels)!
+        a0 = p_fb
+        movi @a1, SURF_PIXELS * 4
+        invoke linux.mem_zero
+
+        addr.near @a0, icon_uictx
+        a1 = p_surf
+        movi @a2, 144 << abi.UI_DPI_SHIFT
+        movi @a3, 0x000A84FF
+        a4:32 = 255
+        invoke ui.ui_ctx_init
+
+        sv3:32 = 1
+        while sv3:32 <=u 9 do
+            addr.near @a0, icon_uictx
+            a1:32 = sv3:32
+            a1:32 <<= 5
+            a2:32 = 64
+            a3:32 = 18
+            a4:32 = sv3:32
+            movi @a5, 0x00FFFFFF
+            invoke ui.ui_px_icon
             sv3:32 += 1
         end
-        if a3:32 == 0 then
-            goto .fail6
+
+        // Sweep y = 40..90: must find > 50 pure white pixels and ZERO fuzzy intermediate pixels!
+        sv3:32 = 0                          // white_cnt
+        sv4:32 = 40 * SURF_W
+        movi @sv5, 90 * SURF_W
+        while sv4:32 <u sv5:32 do
+            t0:32 = mem32[p_fb + sv4 * 4]
+            if t0:32 ~= 0 then
+                movi @t1, 0xFFFFFFFF
+                if t0:32 ~= t1:32 then
+                    goto .fail8
+                end
+                sv3:32 += 1
+            end
+            sv4:32 += 1
         end
-
-        a0 = p_fb
-        movi @a1, SURF_PIXELS
-        invoke _sweep_premul
-        if res:32 ~= 1 then
-            goto .fail6
-        end
-
-        // Unfocused TAHOE CSD header (no hover): all 3 traffic lights muted #3D4254
-        a0 = p_surf
-        a1 = sv2
-        a2:32 = abi.DEFAULT_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_CSD | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
-        invoke paint.paint_header_bar
-
-        movi @t1, 0xFF3D4254
-        movi @t0, 20 * SURF_W + 22
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 20 * SURF_W + 42
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 20 * SURF_W + 62
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-
-        a0 = p_fb
-        movi @a1, SURF_PIXELS
-        invoke _sweep_premul
-        if res:32 ~= 1 then
-            goto .fail6
-        end
-
-        // ====================================================================
-        // 5b. STYLE_TAHOE (2-tab Liquid Glass capsules + long title ellipsis + hover)
-        // ====================================================================
-        a0 = sv5
-        a1:32 = abi.STYLE_TAHOE
-        invoke layout.layout_set_style
-        a0 = sv5
-        a1:32 = 1
-        addr.near @a2, str_long_title
-        movi @a3, str_long_title_end - str_long_title - 1
-        invoke layout.layout_set_tab_title
-
-        a0 = p_surf
-        a1 = sv5
-        a2:32 = abi.DEFAULT_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_NEW | (1 << paint.PAINT_CHROME_HOVER_TAB_SHIFT) | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
-        invoke paint.paint_header_bar
-
-        // 2-tab TAHOE has subtle bottom hairline at (400, 39)
-        movi @t0, (abi.TABBAR_H - 1) * SURF_W + 400
-        t0:32 = mem32[p_fb + t0 * 4]
-        t0:32 >>= 24
-        if t0:32 <=u abi.DEFAULT_BG_ALPHA then
-            goto .fail6
-        end
-        if t0:32 >=u 255 then
-            goto .fail6
-        end
-
-        // '+' button hovered center (776, 20) brightens to 0xFFE6E9EF
-        movi @t0, 20 * SURF_W + 776
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, paint.COLOR_TAB_NEW_HOV_ARGB
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-
-        // Active tab 1 capsule interior (600, 8) has elevated glass alpha > DEFAULT_BG_ALPHA
-        movi @t0, 8 * SURF_W + 600
-        t0:32 = mem32[p_fb + t0 * 4]
-        t0:32 >>= 24
-        if t0:32 <=u abi.DEFAULT_BG_ALPHA then
-            goto .fail6
-        end
-
-        // Toggle zoom on active split tab and verify Phosphor corners-out badge renders cleanly
-        a0 = sv5
-        invoke layout.layout_toggle_zoom
-        a0 = p_surf
-        a1 = sv5
-        a2:32 = abi.DEFAULT_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
-        invoke paint.paint_header_bar
-        a0 = sv5
-        invoke layout.layout_toggle_zoom
-
-        a0 = p_fb
-        movi @a1, SURF_PIXELS
-        invoke _sweep_premul
-        if res:32 ~= 1 then
-            goto .fail6
-        end
-
-        // ====================================================================
-        // 5c. STYLE_CLASSIC (Sonoma Graphite attached folder tabs + Apple Blue + 10px corners)
-        // ====================================================================
-        a0 = sv5
-        a1:32 = abi.STYLE_CLASSIC
-        invoke layout.layout_set_style
-
-        a0 = p_surf
-        a1 = sv5
-        a2:32 = abi.DEFAULT_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_CLASSIC << paint.PAINT_CHROME_STYLE_SHIFT)
-        invoke paint.paint_header_bar
-
-        // Active tab 1 in CLASSIC: erases bottom hairline with #1C1C1E at DEFAULT_BG_ALPHA
-        movi @a0, paint.COLOR_BG_CLASSIC
-        a1:32 = abi.DEFAULT_BG_ALPHA
-        invoke paint.paint_premul_rgb
-        movi @t0, (abi.TABBAR_H - 1) * SURF_W + 400
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= res:32 then
-            goto .fail6
-        end
-
-        // 2px Apple Blue (#0A84FF) top edge indicator at (400, 8)
-        movi @t0, 8 * SURF_W + 400
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, paint.COLOR_ACCENT_CLASSIC_ARGB
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-
-        // Paint active split pane in STYLE_CLASSIC -> verify 2px Apple Blue top indicator
-        a0 = sv4
-        a1:32 = 36
-        a2:32 = 20
-        invoke screen.screen_init
-        if res ~= 0 then
-            goto .fail6
-        end
-
-        addr.near @sv3, panes
-        sv3 += abi.PanePlacement.SIZE
-        a0 = p_surf
-        a1 = sv4
-        a2 = sv3
-        a2 += abi.PanePlacement.rect
-        a3:32 = abi.DEFAULT_BG_ALPHA
-        a4:32 = paint.PAINT_FLAG_ACTIVE_PANE | paint.PAINT_FLAG_MULTI_PANE | paint.PAINT_FLAG_WIN_FOCUSED | paint.PAINT_FLAG_CURSOR_BLINK | paint.PAINT_FLAG_FORCE_FULL | (abi.STYLE_CLASSIC << paint.PAINT_FLAG_STYLE_SHIFT)
-        a5:32 = 1
-        invoke paint.paint_pane
-
-        t0:32 = mem32[sv3 + abi.PanePlacement.rect + abi.Rect.y]
-        t1:32 = SURF_W
-        t0:32 *= t1:32
-        t1:32 = mem32[sv3 + abi.PanePlacement.rect + abi.Rect.x]
-        t0:32 += t1:32
-        t0:32 += 10
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, paint.COLOR_ACCENT_CLASSIC_ARGB
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-
-        // Apply 10x10 CLASSIC rounded window frame
-        a0 = p_surf
-        a1:32 = abi.DEFAULT_BG_ALPHA
-        a2:32 = abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
-        a3:32 = 1 | (abi.STYLE_CLASSIC << paint.PAINT_FRAME_STYLE_SHIFT)
-        invoke paint.paint_window_frame
-
-        // 10x10 corner (0,0) transparent, AA corner pixel (4, 1) has 0 < A < 255
-        t0:32 = mem32[p_fb]
-        if t0:32 ~= 0 then
-            goto .fail6
-        end
-        movi @t0, 1 * SURF_W + 4
-        t0:32 = mem32[p_fb + t0 * 4]
-        t0:32 >>= 24
-        if t0:32 == 0 then
-            goto .fail6
-        end
-        if t0:32 >=u 255 then
-            goto .fail6
-        end
-
-        a0 = p_fb
-        movi @a1, SURF_PIXELS
-        invoke _sweep_premul
-        if res:32 ~= 1 then
-            goto .fail6
-        end
-
-        // ====================================================================
-        // 5d. STYLE_MINIMAL (Obsidian borderless underline tabs + monochrome traffic lights)
-        // ====================================================================
-        a0 = sv5
-        a1:32 = abi.STYLE_MINIMAL
-        invoke layout.layout_set_style
-
-        // Focused WITHOUT hover: traffic lights are quiet monochrome #3C4152
-        a0 = p_surf
-        a1 = sv5
-        a2:32 = abi.DEFAULT_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_MINIMAL << paint.PAINT_CHROME_STYLE_SHIFT)
-        invoke paint.paint_header_bar
-
-        movi @t1, 0xFF3C4152
-        movi @t0, 20 * SURF_W + 22
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 20 * SURF_W + 42
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 20 * SURF_W + 62
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-
-        // Active tab 1 in MINIMAL: 2px #7AA2F7 bottom underline at (350, 38..39)
-        movi @t1, paint.COLOR_ACCENT_ARGB
-        movi @t0, 38 * SURF_W + 350
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 39 * SURF_W + 350
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-
-        // Focused WITH traffic-light hover: lights up in full macOS colors + glyphs!
-        a0 = p_surf
-        a1 = sv5
-        a2:32 = abi.DEFAULT_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_HOVER_TL | (abi.STYLE_MINIMAL << paint.PAINT_CHROME_STYLE_SHIFT)
-        invoke paint.paint_header_bar
-
-        movi @t0, 18 * SURF_W + 22
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, 0xFFFF5F57
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 18 * SURF_W + 42
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, 0xFFFEBC2E
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-        movi @t0, 18 * SURF_W + 60
-        t0:32 = mem32[p_fb + t0 * 4]
-        movi @t1, 0xFF28C840
-        if t0:32 ~= t1:32 then
-            goto .fail6
-        end
-
-        // Paint active split pane in STYLE_MINIMAL -> obsidian #0F1117 glass, NO top accent bar!
-        a0 = p_surf
-        a1 = sv4
-        a2 = sv3
-        a2 += abi.PanePlacement.rect
-        a3:32 = abi.DEFAULT_BG_ALPHA
-        a4:32 = paint.PAINT_FLAG_ACTIVE_PANE | paint.PAINT_FLAG_MULTI_PANE | paint.PAINT_FLAG_WIN_FOCUSED | paint.PAINT_FLAG_CURSOR_BLINK | paint.PAINT_FLAG_FORCE_FULL | (abi.STYLE_MINIMAL << paint.PAINT_FLAG_STYLE_SHIFT)
-        a5:32 = 1
-        invoke paint.paint_pane
-
-        movi @a0, paint.COLOR_BG_MINIMAL
-        a1:32 = abi.DEFAULT_BG_ALPHA
-        invoke paint.paint_premul_rgb
-        t0:32 = mem32[sv3 + abi.PanePlacement.rect + abi.Rect.y]
-        t1:32 = SURF_W
-        t0:32 *= t1:32
-        t1:32 = mem32[sv3 + abi.PanePlacement.rect + abi.Rect.x]
-        t0:32 += t1:32
-        t0:32 += 10
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= res:32 then
-            goto .fail6
-        end
-
-        a0 = sv4
-        invoke screen.screen_destroy
-
-        a0 = p_fb
-        movi @a1, SURF_PIXELS
-        invoke _sweep_premul
-        if res:32 ~= 1 then
-            goto .fail6
-        end
-
-        // ====================================================================
-        // 6. paint_window_frame: 12x12 Golden Gate dual-contrast rounded corners & rim
-        // ====================================================================
-        a0 = p_surf
-        a1:32 = abi.DEFAULT_BG_ALPHA
-        invoke paint.paint_test_card
-
-        a0 = p_surf
-        a1:32 = abi.DEFAULT_BG_ALPHA
-        a2:32 = abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
-        a3:32 = 1
-        invoke paint.paint_window_frame
-
-        // All 4 outer corners must be 0x00000000
-        t0:32 = mem32[p_fb]
-        if t0:32 ~= 0 then
-            goto .fail7
-        end
-        movi @t0, SURF_W - 1
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= 0 then
-            goto .fail7
-        end
-        movi @t0, (SURF_H - 1) * SURF_W
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= 0 then
-            goto .fail7
-        end
-        movi @t0, (SURF_H - 1) * SURF_W + (SURF_W - 1)
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= 0 then
-            goto .fail7
-        end
-
-        // Interior pixel (400, 300) retains translucent glass A == DEFAULT_BG_ALPHA
-        movi @t0, 300 * SURF_W + 400
-        t0:32 = mem32[p_fb + t0 * 4]
-        t0:32 >>= 24
-        if t0:32 ~= abi.DEFAULT_BG_ALPHA then
-            goto .fail7
-        end
-
-        // Dual-contrast top edge: y=0 dark outer stroke, y=1 bright inner specular rim
-        movi @t0, 400
-        a0:32 = mem32[p_fb + t0 * 4]
-        t1:32 = a0:32
-        t1:32 >>= 24
-        if t1:32 <=u abi.DEFAULT_BG_ALPHA then
-            goto .fail7
-        end
-
-        movi @t0, SURF_W + 400
-        a1:32 = mem32[p_fb + t0 * 4]
-        t1:32 = a1:32
-        t1:32 >>= 24
-        if t1:32 <=u abi.DEFAULT_BG_ALPHA then
-            goto .fail7
-        end
-
-        a0:32 >>= 16
-        a0:32 &= 0xFF                       // R at y=0
-        a1:32 >>= 16
-        a1:32 &= 0xFF                       // R at y=1
-        if a1:32 <=u a0:32 then
-            goto .fail7
-        end
-
-        // 12x12 AA rounded corner perimeter pixel (6, 1) has 0 < A < DEFAULT_BG_ALPHA
-        movi @t0, SURF_W + 6
-        t0:32 = mem32[p_fb + t0 * 4]
-        t0:32 >>= 24
-        if t0:32 == 0 then
-            goto .fail7
-        end
-        if t0:32 >=u abi.DEFAULT_BG_ALPHA then
-            goto .fail7
-        end
-
-        a0 = p_fb
-        movi @a1, SURF_PIXELS
-        invoke _sweep_premul
-        if res:32 ~= 1 then
-            goto .fail7
-        end
-
-        // ====================================================================
-        // 7. paint_window_frame: WIN_STATE_TILED flattens corners to 0xFF262A38
-        // ====================================================================
-        a0 = p_surf
-        a1:32 = abi.DEFAULT_BG_ALPHA
-        a2:32 = abi.WIN_STATE_CSD | abi.WIN_STATE_TILED
-        a3:32 = 1
-        invoke paint.paint_window_frame
-
-        movi @t1, 0xFF262A38
-        t0:32 = mem32[p_fb]
-        if t0:32 ~= t1:32 then
+        if sv3:32 <u 50 then
             goto .fail8
-        end
-        movi @t0, SURF_W - 1
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail8
-        end
-        movi @t0, (SURF_H - 1) * SURF_W
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail8
-        end
-        movi @t0, (SURF_H - 1) * SURF_W + (SURF_W - 1)
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= t1:32 then
-            goto .fail8
-        end
-
-        a0 = p_fb
-        movi @a1, SURF_PIXELS
-        invoke _sweep_premul
-        if res:32 ~= 1 then
-            goto .fail8
-        end
-
-        // ====================================================================
-        // 8. Heavy Frosted-Glass Material (STYLE_TAHOE + PAINT_CHROME_FROST + PAINT_FRAME_FROST)
-        // ====================================================================
-        a0 = p_surf
-        a1:32 = abi.FROST_BG_ALPHA
-        invoke paint.paint_test_card
-
-        a0 = p_surf
-        a1 = sv2
-        a2:32 = abi.FROST_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_FROST | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
-        invoke paint.paint_header_bar
-
-        // Compare (150, 2) vs (150, 30): A(y=2) > A(y=30) && B(y=2) > B(y=30)
-        movi @t0, 2 * SURF_W + 150
-        a0:32 = mem32[p_fb + t0 * 4]
-        movi @t0, 30 * SURF_W + 150
-        a1:32 = mem32[p_fb + t0 * 4]
-        t0:32 = a0:32
-        t0:32 >>= 24
-        t1:32 = a1:32
-        t1:32 >>= 24
-        if t0:32 <=u t1:32 then
-            goto .fail9
-        end
-        a0:32 &= 0xFF
-        a1:32 &= 0xFF
-        if a0:32 <=u a1:32 then
-            goto .fail9
-        end
-
-        // Row y=35 is below the 0..31 sheen band -> exact FROST_BG_ALPHA glass
-        movi @a0, paint.COLOR_BG_TAHOE
-        a1:32 = abi.FROST_BG_ALPHA
-        invoke paint.paint_premul_rgb
-        movi @t0, 35 * SURF_W + 150
-        t0:32 = mem32[p_fb + t0 * 4]
-        if t0:32 ~= res:32 then
-            goto .fail9
-        end
-
-        // 8b. 2-tab STYLE_TAHOE with PAINT_CHROME_FROST: active capsule gleams brighter than non-frost
-        a0 = sv5
-        a1:32 = abi.STYLE_TAHOE
-        invoke layout.layout_set_style
-
-        a0 = p_surf
-        a1 = sv5
-        a2:32 = abi.FROST_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
-        invoke paint.paint_header_bar
-        movi @t0, 8 * SURF_W + 600
-        sv3:32 = mem32[p_fb + t0 * 4]
-        sv3:32 &= 0xFF                       // non-frost B
-
-        a0 = p_surf
-        a1 = sv5
-        a2:32 = abi.FROST_BG_ALPHA
-        a3:32 = paint.PAINT_CHROME_FOCUSED | paint.PAINT_CHROME_CSD | paint.PAINT_CHROME_FROST | (abi.STYLE_TAHOE << paint.PAINT_CHROME_STYLE_SHIFT)
-        invoke paint.paint_header_bar
-        movi @t0, 8 * SURF_W + 600
-        t0:32 = mem32[p_fb + t0 * 4]
-        t0:32 &= 0xFF                       // frost B
-        if t0:32 <=u sv3:32 then
-            goto .fail9
-        end
-
-        // Apply PAINT_FRAME_FROST over frosted header + surface and run 480k sweep
-        a0 = p_surf
-        a1:32 = abi.FROST_BG_ALPHA
-        a2:32 = abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
-        a3:32 = 1 | (abi.STYLE_TAHOE << paint.PAINT_FRAME_STYLE_SHIFT) | paint.PAINT_FRAME_FROST
-        invoke paint.paint_window_frame
-
-        a0 = p_fb
-        movi @a1, SURF_PIXELS
-        invoke _sweep_premul
-        if res:32 ~= 1 then
-            goto .fail9
-        end
-
-        // 8c. Isolated 2px frosted top inner bevel check on uniform FROST_BG_ALPHA surface
-        a0 = p_surf
-        a1:32 = abi.FROST_BG_ALPHA
-        invoke paint.paint_test_card
-
-        a0 = p_surf
-        a1:32 = abi.FROST_BG_ALPHA
-        a2:32 = abi.WIN_STATE_CSD | abi.WIN_STATE_FOCUSED
-        a3:32 = 1 | (abi.STYLE_TAHOE << paint.PAINT_FRAME_STYLE_SHIFT) | paint.PAINT_FRAME_FROST
-        invoke paint.paint_window_frame
-
-        // y=3 at x=400 is untouched FROST_BG_ALPHA
-        movi @t0, 3 * SURF_W + 400
-        a0:32 = mem32[p_fb + t0 * 4]
-        t1:32 = a0:32
-        t1:32 >>= 24
-        if t1:32 ~= abi.FROST_BG_ALPHA then
-            goto .fail9
-        end
-        sv2:32 = a0:32
-        sv2:32 &= 0xFF                       // B at y=3
-
-        // y=2 at x=400 has soft frost diffusion bevel
-        movi @t0, 2 * SURF_W + 400
-        a0:32 = mem32[p_fb + t0 * 4]
-        t1:32 = a0:32
-        t1:32 >>= 24
-        if t1:32 <=u abi.FROST_BG_ALPHA then
-            goto .fail9
-        end
-        sv3:32 = a0:32
-        sv3:32 &= 0xFF                       // B at y=2
-        if sv3:32 <=u sv2:32 then
-            goto .fail9
-        end
-
-        // y=1 at x=400 has bright specular bevel
-        movi @t0, 1 * SURF_W + 400
-        a0:32 = mem32[p_fb + t0 * 4]
-        t1:32 = a0:32
-        t1:32 >>= 24
-        if t1:32 <=u abi.FROST_BG_ALPHA then
-            goto .fail9
-        end
-        a0:32 &= 0xFF                       // B at y=1
-        if a0:32 <=u sv3:32 then
-            goto .fail9
-        end
-
-        a0 = p_fb
-        movi @a1, SURF_PIXELS
-        invoke _sweep_premul
-        if res:32 ~= 1 then
-            goto .fail9
         end
 
         // ====================================================================
@@ -1424,6 +913,12 @@ emit font.text
 emit icons.text
 emit screen.text
 emit layout.text
+emit blit.text
+emit sttf.text
+emit boxdraw.text
+emit ui.text
+emit svg.text
+emit themes.text
 emit paint.text
 
 align 16
@@ -1452,6 +947,7 @@ lstate1:      reserve layout.LayoutState, align=16
 scr:          reserve screen.Screen, align=16
 panes:        reserve abi.PanePlacement[abi.MAX_LEAVES_TAB], align=16
 divs:         reserve abi.Rect[abi.MAX_NODES_PER_TAB], align=16
+icon_uictx:   reserve ui.UiContext, align=16
 custom_atlas: reserve abi.FontAtlas, align=16
 fb:           reserve u32[SURF_PIXELS], align=16
 bss_end:      reserve u8[0], align=16

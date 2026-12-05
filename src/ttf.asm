@@ -167,11 +167,19 @@ contract _ttf_raster_glyph
     stack_net 0
 end
 
+contract ttf_rasterize_mem_work
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 960
+    stack_net 0
+end
+
 contract ttf_rasterize_mem
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
-    stack_max 1024
+    stack_max 1088
     stack_net 0
 end
 
@@ -1847,14 +1855,90 @@ _ttf_raster_glyph:
 
 // ----------------------------------------------------------------------------
 // ttf_rasterize_mem(arg0=ttf_bytes, arg1=ttf_size, arg2=out_atlas_15390) -> ret0=0 ok, -1 err
+// ----------------------------------------------------------------------------
+// ttf_rasterize_mem_work(arg0=ttf_bytes, arg1=ttf_size, arg2=out_atlas_15390, arg3=TtfWork*) -> ret0=0 ok, -1 err
+// OS-independent (0 syscalls) TTF/TTC parser & 8x8 SSAA ASCII rasterizer using caller workspace.
+// ----------------------------------------------------------------------------
+ttf_rasterize_mem_work:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_work @ abi.s0, s_data @ abi.s1, s_size @ abi.s2
+        let s_out @ abi.s3, s_idx @ abi.s4
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_data = a0
+            s_size = a1
+            s_out = a2
+            s_work = a3
+
+            if s_data == 0 then
+                goto .ret_err
+            end
+            if s_out == 0 then
+                goto .ret_err
+            end
+            if s_work == 0 then
+                goto .ret_err
+            end
+            if s_size <u 64 then
+                goto .ret_err
+            end
+
+            a0 = s_work
+            a1 = s_data
+            a2 = s_size
+            invoke _ttf_parse_face
+            if r0:32 <s 0 then
+                goto .ret_err
+            end
+
+            // Sanity-check that ASCII letters exist ('A' maps to gid != 0)
+            a0 = s_work
+            a1:32 = 'A'
+            invoke _ttf_cmap_lookup
+            if r0:32 == 0 then
+                goto .ret_err
+            end
+
+            // Rasterize all 95 printable ASCII glyphs 0x20..0x7E
+            s_idx:32 = 0
+            while s_idx:32 <u abi.FONT_ATLAS_GLYPHS do
+                a0 = s_work
+                a1:32 = s_idx:32
+                a1:32 += 0x20
+                invoke _ttf_cmap_lookup             // r0 = gid
+
+                a2:32 = s_idx:32
+                t0:32 = abi.FONT_GLYPH_BYTES
+                a2:32 *= t0:32
+                a2 += s_out
+                a1:32 = r0:32
+                a0 = s_work
+                invoke _ttf_raster_glyph
+
+                s_idx:32 += 1
+            end
+
+            r0:32 = 0
+            goto .done
+
+        .ret_err:
+            r0 = -1
+        .done:
+        end
+        ret
+    end
+
+// ----------------------------------------------------------------------------
+// ttf_rasterize_mem(arg0=ttf_bytes, arg1=ttf_size, arg2=out_atlas_15390) -> ret0=0 ok, -1 err
 // Parses an in-memory TTF/TTC buffer and rasterizes ASCII 0x20..0x7E into 9x18 atlas.
 // ----------------------------------------------------------------------------
 ttf_rasterize_mem:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-        let t0 @ abi.t0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_work @ abi.s0, s_data @ abi.s1, s_size @ abi.s2
-        let s_out @ abi.s3, s_idx @ abi.s4
+        let s_out @ abi.s3, s_rc @ abi.s4
 
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_data = a0
@@ -1879,51 +1963,19 @@ ttf_rasterize_mem:
             end
             s_work = r0
 
-            a0 = s_work
-            a1 = s_data
-            a2 = s_size
-            invoke _ttf_parse_face
-            if r0:32 <s 0 then
-                goto .fail_free
-            end
-
-            // Sanity-check that ASCII letters exist ('A' maps to gid != 0)
-            a0 = s_work
-            a1:32 = 'A'
-            invoke _ttf_cmap_lookup
-            if r0:32 == 0 then
-                goto .fail_free
-            end
-
-            // Rasterize all 95 printable ASCII glyphs 0x20..0x7E
-            s_idx:32 = 0
-            while s_idx:32 <u abi.FONT_ATLAS_GLYPHS do
-                a0 = s_work
-                a1:32 = s_idx:32
-                a1:32 += 0x20
-                invoke _ttf_cmap_lookup             // r0 = gid
-
-                a2:32 = s_idx:32
-                t0:32 = abi.FONT_GLYPH_BYTES
-                a2:32 *= t0:32
-                a2 += s_out
-                a1:32 = r0:32
-                a0 = s_work
-                invoke _ttf_raster_glyph
-
-                s_idx:32 += 1
-            end
+            a0 = s_data
+            a1 = s_size
+            a2 = s_out
+            a3 = s_work
+            invoke ttf_rasterize_mem_work
+            s_rc = r0
 
             a0 = s_work
             movi @a1, TtfWork.SIZE
             invoke linux.sys_munmap
-            r0:32 = 0
+            r0 = s_rc
             goto .done
 
-        .fail_free:
-            a0 = s_work
-            movi @a1, TtfWork.SIZE
-            invoke linux.sys_munmap
         .ret_err:
             r0 = -1
         .done:

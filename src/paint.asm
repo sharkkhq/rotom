@@ -8,30 +8,46 @@ if_arch x86
     bits 64
 end
 
+import "std/gfx/blit.asm" as blit
+import "std/gfx/ttf.asm" as sttf
+import "std/gfx/boxdraw.asm" as boxdraw
 import "abi.asm" as abi
 import "font.asm" as font
 import "icons.asm" as icons
 import "screen.asm" as screen
 import "layout.asm" as layout
+import "svg.asm" as svg
+import "themes.asm" as themes
+import "ui.asm" as ui
 
 // ============================================================================
 // Palette, UI Colors & Style / Flag Constants
 // ============================================================================
 
-COLOR_BG_TAHOE     = 0x0014151B
-COLOR_BG_CLASSIC   = 0x001C1C1E
-COLOR_BG_MINIMAL   = 0x000F1117
+COLOR_BG_TAHOE     = 0x00101216
+COLOR_BG_CLASSIC   = 0x00101216
+COLOR_BG_MINIMAL   = 0x00090A0D
+COLOR_BG_MAVERICKS = 0x00101216
+COLOR_BG_LIGHT     = 0x00FAFAFC
+COLOR_BG_MIDNIGHT  = 0x000B101B
 COLOR_BG_DEFAULT   = COLOR_BG_TAHOE
 
-COLOR_FG_TAHOE     = 0x00E6E9EF
-COLOR_FG_CLASSIC   = 0x00F5F5F7
-COLOR_FG_MINIMAL   = 0x00E6E9EF
+COLOR_FG_TAHOE     = 0x00ECEFF4
+COLOR_FG_CLASSIC   = 0x00ECEFF4
+COLOR_FG_MINIMAL   = 0x00ECEFF4
+COLOR_FG_MAVERICKS = 0x00ECEFF4
+COLOR_FG_LIGHT     = 0x0014171C
 COLOR_FG_DEFAULT   = COLOR_FG_TAHOE
 
 COLOR_ACCENT              = 0x007AA2F7
 COLOR_ACCENT_ARGB         = 0xFF7AA2F7
 COLOR_ACCENT_CLASSIC      = 0x000A84FF
 COLOR_ACCENT_CLASSIC_ARGB = 0xFF0A84FF
+COLOR_ACCENT_AQUA         = 0x000A84FF
+COLOR_ACCENT_EMERALD      = 0x0028C840
+COLOR_ACCENT_AMBER        = 0x00FEBC2E
+COLOR_ACCENT_ROSE         = 0x00FF5F57
+COLOR_METRO_CLOSE_HOV     = 0x00C42B1C
 
 COLOR_TABBAR_BG          = 0x00131315
 COLOR_HDR_CLASSIC        = 0x00131315
@@ -59,10 +75,16 @@ PAINT_CHROME_FOCUSED         = 1 << 0
 PAINT_CHROME_CSD             = 1 << 1
 PAINT_CHROME_HOVER_TL        = 1 << 2
 PAINT_CHROME_HOVER_NEW       = 1 << 3
-PAINT_CHROME_STYLE_SHIFT     = 4            // bits 4..5: 0=TAHOE, 1=CLASSIC, 2=MINIMAL
+PAINT_CHROME_STYLE_SHIFT     = 4            // bits 4..5: 0=TAHOE, 1=CLASSIC, 2=MINIMAL, 3=MAVERICKS
 PAINT_CHROME_STYLE_MASK      = 0x30
 PAINT_CHROME_FROST           = 1 << 6       // bit 6: compositor backdrop blur active (heavier frost)
-PAINT_CHROME_HOVER_TAB_SHIFT = 8
+PAINT_CHROME_HOVER_SETTINGS  = 1 << 7       // bit 7: hovering header Settings sliders button
+PAINT_CHROME_HOVER_TAB_SHIFT = 8            // bits 8..15: hovered tab index + 1
+PAINT_CHROME_HOVER_MIN       = 1 << 16      // bit 16: hovering Metro Minimize button
+PAINT_CHROME_HOVER_MAX       = 1 << 17      // bit 17: hovering Metro Maximize/Restore button
+PAINT_CHROME_HOVER_CLOSE     = 1 << 18      // bit 18: hovering Metro Close button (#E81123)
+PAINT_CHROME_MAXIMIZED       = 1 << 19      // bit 19: draw Restore double-square on Metro Max button
+PAINT_CHROME_SETTINGS_OPEN   = 1 << 20      // bit 20: Settings panel currently open (highlight btn)
 
 // paint_window_frame style packing in arg3 (bit 0 = has_alpha, bits 8..9 = style, bit 10 = frost)
 PAINT_FRAME_STYLE_SHIFT      = 8
@@ -106,9 +128,12 @@ PAINT_FLAG_ACTIVE_PANE  = 1 << 0
 PAINT_FLAG_WIN_FOCUSED  = 1 << 1
 PAINT_FLAG_CURSOR_BLINK = 1 << 2
 PAINT_FLAG_MULTI_PANE   = 1 << 3
-PAINT_FLAG_FORCE_FULL   = 1 << 4
-PAINT_FLAG_STYLE_SHIFT  = 5                 // bits 5..6: 0=TAHOE, 1=CLASSIC, 2=MINIMAL
-PAINT_FLAG_STYLE_MASK   = 0x60
+PAINT_FLAG_FORCE_FULL    = 1 << 4
+PAINT_FLAG_STYLE_SHIFT   = 5                 // bits 5..6: 0=TAHOE, 1=CLASSIC, 2=MINIMAL, 3=MAVERICKS
+PAINT_FLAG_STYLE_MASK    = 0x60
+PAINT_FLAG_HOV_ACT_SHIFT = 8                 // bits 8..10: hovered pane header icon (0=none, 1=split-v, 2=split-h, 3=zoom, 4=close)
+PAINT_FLAG_HOV_ACT_MASK  = 0x700
+PAINT_FLAG_ZOOMED        = 1 << 11           // bit 11: pane is zoomed (highlights zoom icon in accent!)
 
 // ============================================================================
 // Machine-Checkable Contracts (21 routines)
@@ -189,8 +214,8 @@ end
 contract _paint_draw_icon
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
-    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 224
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 8320
     stack_net 0
 end
 
@@ -199,6 +224,46 @@ contract _paint_apply_corner_px
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 64
+    stack_net 0
+end
+
+contract _paint_resolve_accent_rgb
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _paint_resolve_bg_rgb
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _paint_chrome_tab
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   none
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract _paint_metro_controls
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 8448
+    stack_net 0
+end
+
+contract _paint_settings_btn
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   none
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 8832
     stack_net 0
 end
 
@@ -237,16 +302,16 @@ end
 contract paint_header_bar
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
-    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 1280
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 10752
     stack_net 0
 end
 
 contract paint_tabbar
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 1280
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 10752
     stack_net 0
 end
 
@@ -269,16 +334,16 @@ end
 contract paint_pane
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
-    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 1280
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 11264
     stack_net 0
 end
 
 contract paint_test_card
     inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 384
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 8704
     stack_net 0
 end
 
@@ -1395,16 +1460,16 @@ _paint_draw_disc12:
 
 // ----------------------------------------------------------------------------
 // Internal: _paint_draw_icon(arg0=abi.Surface*, arg1=cx, arg2=cy, arg3=icon_id_u32, arg4=rgb24)
-// Draws a vendored anti-aliased Phosphor icon centered at (cx, cy) via premultiplied src-over.
+// Draws a native runtime SVG Phosphor icon centered at (cx, cy) at exact physical DPI!
 // ----------------------------------------------------------------------------
 _paint_draw_icon:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
-        let res0 @ abi.ret0, res1 @ abi.ret1
-        let surf @ abi.s0, center_x @ abi.s1, cy @ abi.s2, rgb @ abi.s3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0
+        let res @ abi.ret0
+        let surf @ abi.s0, center_x @ abi.s1, cy @ abi.s2, rgb @ abi.s3, svg_id @ abi.s4, lsz @ abi.s5
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(bsurf: blit.BlitSurface), align 16
             if a0 == 0 then
                 goto .done
             end
@@ -1413,44 +1478,64 @@ _paint_draw_icon:
             cy:32 = a2:32
             rgb:32 = a4:32
 
-            a0:32 = a3:32
-            invoke icons.icons_get          // res0 = cov_ptr, res1 = (h << 16) | w
-            if res0 == 0 then
+            // Map legacy icons.ICON_* enum -> native svg.SVG_ICON_* + logical dp size
+            if a3:32 == icons.ICON_TAB_CLOSE then
+                svg_id:32 = svg.SVG_ICON_CLOSE
+                lsz:32 = 10
+            elseif a3:32 == icons.ICON_TAB_NEW then
+                svg_id:32 = svg.SVG_ICON_PLUS
+                lsz:32 = 13
+            elseif a3:32 == icons.ICON_WIN_CLOSE then
+                svg_id:32 = svg.SVG_ICON_TL_CLOSE
+                lsz:32 = 7
+            elseif a3:32 == icons.ICON_WIN_MIN then
+                svg_id:32 = svg.SVG_ICON_TL_MIN
+                lsz:32 = 7
+            elseif a3:32 == icons.ICON_WIN_MAX then
+                svg_id:32 = svg.SVG_ICON_TL_MAX
+                lsz:32 = 7
+            elseif a3:32 == icons.ICON_SPLIT_V then
+                svg_id:32 = svg.SVG_ICON_SPLIT_V
+                lsz:32 = 12
+            elseif a3:32 == icons.ICON_SPLIT_H then
+                svg_id:32 = svg.SVG_ICON_SPLIT_H
+                lsz:32 = 12
+            elseif a3:32 == icons.ICON_ZOOM then
+                svg_id:32 = svg.SVG_ICON_ZOOM
+                lsz:32 = 12
+            elseif a3:32 == icons.ICON_TERMINAL then
+                svg_id:32 = svg.SVG_ICON_TERMINAL
+                lsz:32 = 13
+            else
                 goto .done
             end
 
-            t0 = res0                       // save cov_ptr
-            t1:32 = res1:32                 // save dims
-            a4:32 = t1:32
-            a4:32 &= 0xFFFF                 // w
-            a5:32 = t1:32
-            a5:32 >>= 16                    // h
+            // Init BlitSurface from abi.Surface
+            addr_stack @a0, frame.bsurf
+            a1 = mem64[surf + abi.Surface.pixels]
+            if a1 == 0 then
+                goto .done
+            end
+            a2:32 = mem32[surf + abi.Surface.width]
+            a3:32 = mem32[surf + abi.Surface.height]
+            a4:32 = mem32[surf + abi.Surface.stride_bytes]
+            a4:32 >>= 2
+            invoke blit.blit_surface_init
 
-            // dst_x = center_x - (w >> 1), dst_y = cy - (h >> 1)
-            a3:32 = a4:32
-            a3:32 >>= 1
-            center_x:32 -= a3:32
-            a3:32 = a5:32
-            a3:32 >>= 1
-            cy:32 -= a3:32
+            // Scale logical dp -> physical px from Surface.reserved UI flags
+            a0:32 = mem32[surf + abi.Surface.reserved]
+            invoke ui.ui_dpi_from_flags
+            a1:32 = res:32
+            a0:32 = lsz:32
+            invoke ui.ui_dp
 
-            // Pack a2 = (dst_y << 32) | (dst_x & 0xFFFFFFFF)
+            a3:32 = res:32
+            addr_stack @a0, frame.bsurf
+            a1:32 = center_x:32
             a2:32 = cy:32
-            a2 <<= 32
-            t1:32 = center_x:32
-            a2 |= t1
-
-            // Pack a3 = (h << 32) | w
-            a3:32 = a5:32
-            a3 <<= 32
-            a3 |= a4
-
-            a0 = surf
-            a1 = t0
-            a4:32 = rgb:32
-            a5 = 0                          // full surface clip
-            invoke _paint_blit_alpha
-
+            a4:32 = svg_id:32
+            a5:32 = rgb:32
+            invoke svg.svg_blit_icon
         .done:
         end
         ret
@@ -1875,19 +1960,987 @@ paint_draw_text_line:
     end
 
 // ============================================================================
+// 4f. _paint_resolve_accent_rgb(arg0=style_u32, arg1=ui_flags_u32) -> ret0=0x00RRGGBB
+// ============================================================================
+_paint_resolve_accent_rgb:
+    do
+        let style @ abi.arg0, uif @ abi.arg1, t0 @ abi.t0, res @ abi.ret0
+        if uif:32 == 0 then
+            if style:32 == abi.STYLE_CLASSIC then
+                movi @res, COLOR_ACCENT_CLASSIC
+                ret
+            end
+            if style:32 == abi.STYLE_MAVERICKS then
+                movi @res, COLOR_ACCENT_AQUA
+                ret
+            end
+            movi @res, COLOR_ACCENT
+            ret
+        end
+        t0:32 = uif:32
+        t0:32 &= abi.UI_ACCENT_MASK
+        t0:32 >>= abi.UI_ACCENT_SHIFT
+        if t0:32 == abi.ACCENT_PERIWINKLE then
+            movi @res, 0x008B5CF6
+            ret
+        end
+        if t0:32 == abi.ACCENT_EMERALD then
+            movi @res, COLOR_ACCENT_EMERALD
+            ret
+        end
+        if t0:32 == abi.ACCENT_AMBER then
+            movi @res, COLOR_ACCENT_AMBER
+            ret
+        end
+        if t0:32 == abi.ACCENT_ROSE then
+            movi @res, COLOR_ACCENT_ROSE
+            ret
+        end
+        movi @res, COLOR_ACCENT_AQUA
+        ret
+    end
+
+// ============================================================================
+// 4g. _paint_resolve_bg_rgb(arg0=style_u32, arg1=ui_flags_u32) -> ret0=0x00RRGGBB
+// ============================================================================
+_paint_resolve_bg_rgb:
+    do
+        let style @ abi.arg0, uif @ abi.arg1, t0 @ abi.t0, res @ abi.ret0
+        t0:32 = uif:32
+        t0:32 &= abi.UI_THEME_MASK
+        t0:32 >>= abi.UI_THEME_SHIFT
+        if t0:32 == abi.THEME_GRAPHITE then
+            movi @res, COLOR_BG_MIDNIGHT
+            ret
+        end
+        if t0:32 == abi.THEME_LIGHT then
+            movi @res, COLOR_BG_LIGHT
+            ret
+        end
+        if t0:32 == abi.THEME_OBSIDIAN then
+            movi @res, COLOR_BG_MINIMAL
+            ret
+        end
+        movi @res, COLOR_BG_TAHOE
+        ret
+    end
+
+// ============================================================================
+// 4h. _paint_chrome_tab(arg0=Surface*, arg1=tx_y_packed, arg2=tw_h_packed,
+//                       arg3=alpha_and_flags, arg4=base_bg_rgb, arg5=accent_rgb)
+// Tightened Mavericks / Rex classic Chrome sloped trapezoidal tab:
+// DPI-proportional AA diagonal shoulders, whisper-quiet beveled edges, smooth
+// vertical Mavericks gradient, and light/dark theme adaptation.
+// arg3: bits 0..7 = bg_alpha, bit 8 = is_active, bit 9 = is_hover, bit 10 = is_light.
+// ============================================================================
+_paint_chrome_tab:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let surf @ abi.s0, row_ptr @ abi.s1, row_i @ abi.s2
+        let ins @ abi.s3, frac @ abi.s4, fill_argb @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(tx: i32, ty: i32, tw: i32, th: i32, bg_a: u32, is_act: u32, is_hov: u32, is_lite: u32, top_rgb: u32, bot_rgb: u32, accent_rgb: u32, surf_w: i32, surf_h: i32, stride: u32, rim_a: u32, bdr_a: u32, slope_w: u32, slope_step: u32), align 16
+            surf = a0
+            mem32[stack + frame.tx] = a1:32
+            a1 >>= 32
+            mem32[stack + frame.ty] = a1:32
+            mem32[stack + frame.tw] = a2:32
+            a2 >>= 32
+            mem32[stack + frame.th] = a2:32
+
+            t0:32 = a3:32
+            t0:32 &= 0xFF
+            mem32[stack + frame.bg_a] = t0:32
+            t0:32 = a3:32
+            t0:32 >>= 8
+            t0:32 &= 1
+            mem32[stack + frame.is_act] = t0:32
+            t0:32 = a3:32
+            t0:32 >>= 9
+            t0:32 &= 1
+            mem32[stack + frame.is_hov] = t0:32
+            t0:32 = a3:32
+            t0:32 >>= 10
+            t0:32 &= 1
+            mem32[stack + frame.is_lite] = t0:32
+            mem32[stack + frame.accent_rgb] = a5:32
+
+            t0:32 = mem32[surf + abi.Surface.width]
+            mem32[stack + frame.surf_w] = t0:32
+            t0:32 = mem32[surf + abi.Surface.height]
+            mem32[stack + frame.surf_h] = t0:32
+            t0:32 = mem32[surf + abi.Surface.stride_bytes]
+            mem32[stack + frame.stride] = t0:32
+
+            // Inactive unhovered Chrome tabs: transparent (no muddy overlapping trapezoids!)
+            t0:32 = mem32[stack + frame.is_act]
+            t1:32 = mem32[stack + frame.is_hov]
+            t0:32 |= t1:32
+            if t0:32 == 0 then
+                goto .rows_done
+            end
+
+            // Crisp analytic AA Chrome slope: 72/256 (~0.28 px/row -> clean ~74-deg slope)
+            t0:32 = 72
+            mem32[stack + frame.slope_step] = t0:32
+            t0:32 = mem32[stack + frame.th]
+            t1:32 = 72
+            t0:32 *= t1:32
+            t0:32 >>= 8
+            mem32[stack + frame.slope_w] = t0:32
+
+            // Active tab merges cleanly into window gutter (#1A1B21 dark / #ECEBF1 light)!
+            t0:32 = mem32[stack + frame.is_lite]
+            if t0:32 ~= 0 then
+                t1:32 = 22
+                mem32[stack + frame.bdr_a] = t1:32
+                t1:32 = mem32[stack + frame.is_act]
+                if t1:32 ~= 0 then
+                    movi @t0, 0x00F6F5FA
+                    mem32[stack + frame.top_rgb] = t0:32
+                    movi @t0, ui.UI_LITE_GUTTER
+                    mem32[stack + frame.bot_rgb] = t0:32
+                    t1:32 = 150
+                    mem32[stack + frame.rim_a] = t1:32
+                else
+                    movi @t0, 0x00E4E3EC
+                    mem32[stack + frame.top_rgb] = t0:32
+                    movi @t0, 0x00DDDCE6
+                    mem32[stack + frame.bot_rgb] = t0:32
+                    t1:32 = 40
+                    mem32[stack + frame.rim_a] = t1:32
+                end
+            else
+                t1:32 = 36
+                mem32[stack + frame.bdr_a] = t1:32
+                t1:32 = mem32[stack + frame.is_act]
+                if t1:32 ~= 0 then
+                    movi @t0, 0x0023252E
+                    mem32[stack + frame.top_rgb] = t0:32
+                    movi @t0, ui.UI_DARK_GUTTER
+                    mem32[stack + frame.bot_rgb] = t0:32
+                    t1:32 = 22
+                    mem32[stack + frame.rim_a] = t1:32
+                else
+                    movi @t0, 0x001E2028
+                    mem32[stack + frame.top_rgb] = t0:32
+                    movi @t0, 0x001A1C23
+                    mem32[stack + frame.bot_rgb] = t0:32
+                    t1:32 = 10
+                    mem32[stack + frame.rim_a] = t1:32
+                end
+            end
+
+            row_i:32 = 0
+            while row_i:32 <u 96 do
+                t0:32 = mem32[stack + frame.th]
+                if row_i:32 >=u t0:32 then
+                    goto .rows_done
+                end
+
+                // py = ty + row_i
+                t0:32 = mem32[stack + frame.ty]
+                t0:32 += row_i:32
+                if t0:32 <s 0 then
+                    goto .next_row
+                end
+                t1:32 = mem32[stack + frame.surf_h]
+                if t0:32 >=s t1:32 then
+                    goto .rows_done
+                end
+
+                // row_ptr = surf.pixels + py * stride
+                t1:32 = mem32[stack + frame.stride]
+                t0 *= t1
+                row_ptr = mem64[surf + abi.Surface.pixels]
+                row_ptr += t0
+
+                // Sloped diagonal inset: ins_fp = (th - 1 - row_i) * slope_step
+                t0:32 = mem32[stack + frame.th]
+                t0:32 -= 1
+                t0:32 -= row_i:32
+                if t0:32 <s 0 then
+                    t0:32 = 0
+                end
+                t1:32 = mem32[stack + frame.slope_step]
+                t0:32 *= t1:32
+                ins:32 = t0:32
+                ins:32 >>= 8
+                frac:32 = t0:32
+                frac:32 &= 255
+                t0:32 = 255
+                t0:32 -= frac:32
+                frac:32 = t0:32
+
+                // Smooth vertical Mavericks gradient via ui_lerp_rgb(top_rgb, bot_rgb, row_t)
+                // row_t = min(255, (row_i * 255) / max(1, th - 1)) -> approx (row_i * 256) / th
+                t0:32 = row_i:32
+                t0:32 <<= 8
+                t1:32 = mem32[stack + frame.th]
+                if t1:32 == 0 then
+                    t1:32 = 1
+                end
+                a0:32 = t0:32
+                a1:32 = t1:32
+                invoke ui._ui_udiv32
+                if res:32 >u 255 then
+                    res:32 = 255
+                end
+                a2:32 = res:32
+                a0:32 = mem32[stack + frame.top_rgb]
+                a1:32 = mem32[stack + frame.bot_rgb]
+                invoke ui.ui_lerp_rgb
+                a0:32 = res:32
+                a1:32 = mem32[stack + frame.bg_a]
+                t0:32 = mem32[stack + frame.is_act]
+                if t0:32 == 0 then
+                    a1:32 += 12
+                    if a1:32 >s 248 then
+                        a1:32 = 248
+                    end
+                end
+                invoke paint_premul_rgb
+                fill_argb:32 = res:32
+
+                // Span [xL .. xR]
+                a2:32 = mem32[stack + frame.tx]
+                a2:32 += ins:32
+                a3:32 = mem32[stack + frame.tx]
+                t0:32 = mem32[stack + frame.tw]
+                a3:32 += t0:32
+                a3:32 -= 1
+                a3:32 -= ins:32
+                if a2:32 >=s a3:32 then
+                    goto .next_row
+                end
+
+                // Left smooth AA diagonal pixel (xL - 1): blend fill_argb by frac
+                t0:32 = a2:32
+                t0:32 -= 1
+                if t0:32 >=s 0 then
+                    t1:32 = mem32[stack + frame.surf_w]
+                    if t0:32 <s t1:32 then
+                        a0:32 = mem32[row_ptr + t0 * 4]
+                        a1:32 = fill_argb:32
+                        a2:32 = frac:32
+                        invoke _paint_lerp_premul
+                        // Whisper-quiet anti-aliased edge tint
+                        a0:32 = res:32
+                        a1:32 = 0
+                        a2:32 = mem32[stack + frame.bdr_a]
+                        a2:32 *= frac:32
+                        a2:32 >>= 8
+                        invoke _paint_blend_over
+                        t0:32 = mem32[stack + frame.tx]
+                        t0:32 += ins:32
+                        t0:32 -= 1
+                        mem32[row_ptr + t0 * 4] = res:32
+                    end
+                end
+
+                // Right smooth AA diagonal pixel (xR + 1)
+                t0:32 = mem32[stack + frame.tx]
+                t1:32 = mem32[stack + frame.tw]
+                t0:32 += t1:32
+                t0:32 -= ins:32
+                if t0:32 >=s 0 then
+                    t1:32 = mem32[stack + frame.surf_w]
+                    if t0:32 <s t1:32 then
+                        a0:32 = mem32[row_ptr + t0 * 4]
+                        a1:32 = fill_argb:32
+                        a2:32 = frac:32
+                        invoke _paint_lerp_premul
+                        a0:32 = res:32
+                        a1:32 = 0
+                        a2:32 = mem32[stack + frame.bdr_a]
+                        a2:32 *= frac:32
+                        a2:32 >>= 8
+                        invoke _paint_blend_over
+                        t0:32 = mem32[stack + frame.tx]
+                        t1:32 = mem32[stack + frame.tw]
+                        t0:32 += t1:32
+                        t0:32 -= ins:32
+                        mem32[row_ptr + t0 * 4] = res:32
+                    end
+                end
+
+                // Fill interior [xL .. xR]
+                a2:32 = mem32[stack + frame.tx]
+                a2:32 += ins:32
+                a3:32 = mem32[stack + frame.tx]
+                t0:32 = mem32[stack + frame.tw]
+                a3:32 += t0:32
+                a3:32 -= 1
+                a3:32 -= ins:32
+                t0:32 = a2:32
+                t1:32 = mem32[stack + frame.surf_w]
+                if t0:32 <s 0 then
+                    t0:32 = 0
+                end
+                a5:32 = a3:32
+                if a5:32 >=s t1:32 then
+                    a5:32 = t1:32
+                    a5:32 -= 1
+                end
+                while t0:32 <=s a5:32 do
+                    mem32[row_ptr + t0 * 4] = fill_argb:32
+                    t0:32 += 1
+                end
+
+                // Whisper-quiet 1px soft outer border at xL & xR (blended over fill_argb, never harsh black!)
+                t1:32 = mem32[stack + frame.surf_w]
+                if a2:32 >=s 0 then
+                    if a2:32 <s t1:32 then
+                        a0:32 = mem32[row_ptr + a2 * 4]
+                        a1:32 = 0
+                        a2:32 = mem32[stack + frame.bdr_a]
+                        invoke _paint_blend_over
+                        t0:32 = mem32[stack + frame.tx]
+                        t0:32 += ins:32
+                        mem32[row_ptr + t0 * 4] = res:32
+                    end
+                end
+                t0:32 = mem32[stack + frame.tx]
+                t1:32 = mem32[stack + frame.tw]
+                t0:32 += t1:32
+                t0:32 -= 1
+                t0:32 -= ins:32
+                if t0:32 >=s 0 then
+                    t1:32 = mem32[stack + frame.surf_w]
+                    if t0:32 <s t1:32 then
+                        a0:32 = mem32[row_ptr + t0 * 4]
+                        a1:32 = 0
+                        a2:32 = mem32[stack + frame.bdr_a]
+                        invoke _paint_blend_over
+                        t0:32 = mem32[stack + frame.tx]
+                        t1:32 = mem32[stack + frame.tw]
+                        t0:32 += t1:32
+                        t0:32 -= 1
+                        t0:32 -= ins:32
+                        mem32[row_ptr + t0 * 4] = res:32
+                    end
+                end
+
+                // Subtle 1px inner specular highlight on shoulders (row >= 1)
+                if row_i:32 >=u 1 then
+                    t0:32 = mem32[stack + frame.tx]
+                    t0:32 += ins:32
+                    t0:32 += 1
+                    if t0:32 >=s 0 then
+                        t1:32 = mem32[stack + frame.surf_w]
+                        if t0:32 <s t1:32 then
+                            a0:32 = mem32[row_ptr + t0 * 4]
+                            movi @a1, 0x00FFFFFF
+                            a2:32 = mem32[stack + frame.rim_a]
+                            invoke _paint_blend_over
+                            t0:32 = mem32[stack + frame.tx]
+                            t0:32 += ins:32
+                            t0:32 += 1
+                            mem32[row_ptr + t0 * 4] = res:32
+                        end
+                    end
+
+                    t0:32 = mem32[stack + frame.tx]
+                    t1:32 = mem32[stack + frame.tw]
+                    t0:32 += t1:32
+                    t0:32 -= 2
+                    t0:32 -= ins:32
+                    if t0:32 >=s 0 then
+                        t1:32 = mem32[stack + frame.surf_w]
+                        if t0:32 <s t1:32 then
+                            a0:32 = mem32[row_ptr + t0 * 4]
+                            movi @a1, 0x00FFFFFF
+                            a2:32 = mem32[stack + frame.rim_a]
+                            invoke _paint_blend_over
+                            t0:32 = mem32[stack + frame.tx]
+                            t1:32 = mem32[stack + frame.tw]
+                            t0:32 += t1:32
+                            t0:32 -= 2
+                            t0:32 -= ins:32
+                            mem32[row_ptr + t0 * 4] = res:32
+                        end
+                    end
+                end
+
+                // Top horizontal edge (row 0 = subtle dark top border, row 1 = subtle bright specular)
+                if row_i:32 == 0 then
+                    a1:32 = mem32[stack + frame.tx]
+                    a1:32 += ins:32
+                    a3:32 = mem32[stack + frame.tw]
+                    a3:32 -= ins:32
+                    a3:32 -= ins:32
+                    if a3:32 >s 0 then
+                        a0 = surf
+                        a2:32 = mem32[stack + frame.ty]
+                        a4:32 = 1
+                        a5:32 = mem32[stack + frame.bdr_a]
+                        a5:32 <<= 24
+                        invoke _paint_blend_color_rect
+                    end
+                elseif row_i:32 == 1 then
+                    a1:32 = mem32[stack + frame.tx]
+                    a1:32 += ins:32
+                    a1:32 += 1
+                    a3:32 = mem32[stack + frame.tw]
+                    a3:32 -= ins:32
+                    a3:32 -= ins:32
+                    a3:32 -= 2
+                    if a3:32 >s 0 then
+                        a0 = surf
+                        a2:32 = mem32[stack + frame.ty]
+                        a2:32 += 1
+                        a4:32 = 1
+                        a5:32 = mem32[stack + frame.rim_a]
+                        invoke _paint_blend_white_rect
+                    end
+                end
+
+            .next_row:
+                row_i:32 += 1
+            end
+
+        .rows_done:
+        end
+        ret
+    end
+
+// ============================================================================
+// 4i. _paint_metro_controls(arg0=Surface*, arg1=chrome_flags, arg2=bg_alpha)
+// Native-DPI Windows Metro caption buttons flush top-right on Mavericks chrome:
+//   Minimize, Maximize/Restore, Close (#E81123 hover) rendered via native runtime Phosphor SVGs!
+// ============================================================================
+_paint_metro_controls:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let res @ abi.ret0
+        let surf @ abi.s0, cflags @ abi.s1, win_w @ abi.s2, fg_rgb @ abi.s3, btn_x @ abi.s4
+        let bw @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(uictx: ui.UiContext, dpi: u32, hdr_h: u32, g_sz: u32, mid_y: u32, is_lite: u32, style: u32, rad: u32), align 16
+            surf = a0
+            cflags:32 = a1:32
+            win_w:32 = mem32[surf + abi.Surface.width]
+
+            t0:32 = cflags:32
+            t0:32 >>= PAINT_CHROME_STYLE_SHIFT
+            t0:32 &= 3
+            mem32[stack + frame.style] = t0:32
+
+            // Init UiContext for crisp pixel-snapped icon rendering
+            addr_stack @a0, frame.uictx
+            a1 = surf
+            a2:32 = mem32[surf + abi.Surface.reserved]
+            movi @a3, COLOR_ACCENT_AQUA
+            a4:32 = 255
+            invoke ui.ui_ctx_init
+
+            t0:32 = mem32[stack + frame.uictx + ui.UiContext.dpi]
+            mem32[stack + frame.dpi] = t0:32
+            t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+            mem32[stack + frame.is_lite] = t1:32
+
+            // Header height matching layout_header_h
+            a0:32 = abi.TABBAR_H
+            t0:32 = mem32[stack + frame.style]
+            if t0:32 == abi.STYLE_GNOME then
+                a0:32 = 40
+            end
+            t0:32 = mem32[surf + abi.Surface.reserved]
+            t0:32 &= abi.UI_TAB_VIS_MASK
+            t0:32 >>= abi.UI_TAB_VIS_SHIFT
+            if t0:32 == abi.TAB_VIS_COMPACT then
+                a0:32 = 32
+            end
+            a1:32 = mem32[stack + frame.dpi]
+            invoke ui.ui_dp
+            mem32[stack + frame.hdr_h] = res:32
+            res:32 >>= 1
+            mem32[stack + frame.mid_y] = res:32
+
+            // Pixel-snapped 10dp caption glyph size (10px @ 96 DPI, 15px @ 144 DPI, 20px @ 192 DPI)
+            a0:32 = 10
+            a1:32 = mem32[stack + frame.dpi]
+            invoke ui.ui_dp
+            mem32[stack + frame.g_sz] = res:32
+
+            // Base icon foreground color (dimmed on window blur)
+            t1:32 = mem32[stack + frame.is_lite]
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_FOCUSED
+            if t1:32 ~= 0 then
+                if t0:32 ~= 0 then
+                    movi @fg_rgb, 0x001E222B
+                else
+                    movi @fg_rgb, 0x008A92A0
+                end
+            else
+                if t0:32 ~= 0 then
+                    movi @fg_rgb, 0x00D8DEE9
+                else
+                    movi @fg_rgb, 0x00646D7E
+                end
+            end
+
+            t0:32 = mem32[stack + frame.style]
+            if t0:32 == abi.STYLE_GNOME then
+                goto .draw_gnome
+            elseif t0:32 == abi.STYLE_KDE then
+                goto .draw_kde
+            end
+
+            // ================================================================
+            // STYLE_WINDOWS (0): 3 flush-right 46dp square Win11 caption tiles
+            // ================================================================
+            a0:32 = abi.METRO_BTN_W
+            a1:32 = mem32[stack + frame.dpi]
+            invoke ui.ui_dp
+            bw:32 = res:32
+
+            // 1. Minimize tile
+            btn_x:32 = win_w:32
+            btn_x:32 -= bw:32
+            btn_x:32 -= bw:32
+            btn_x:32 -= bw:32
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_HOVER_MIN
+            if t0:32 ~= 0 then
+                a0 = surf
+                a1:32 = btn_x:32
+                a2:32 = 0
+                a3:32 = bw:32
+                a4:32 = mem32[stack + frame.hdr_h]
+                a4:32 -= 1
+                t1:32 = mem32[stack + frame.is_lite]
+                if t1:32 ~= 0 then
+                    movi @a5, (18 << 24) | 0x00000000
+                else
+                    movi @a5, (20 << 24) | 0x00FFFFFF
+                end
+                invoke _paint_blend_color_rect
+            end
+            addr_stack @a0, frame.uictx
+            a1:32 = bw:32
+            a1:32 >>= 1
+            a1:32 += btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.g_sz]
+            a4:32 = ui.UI_ICO_MIN
+            a5:32 = fg_rgb:32
+            invoke ui.ui_px_icon
+
+            // 2. Maximize / Restore tile
+            btn_x:32 += bw:32
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_HOVER_MAX
+            if t0:32 ~= 0 then
+                a0 = surf
+                a1:32 = btn_x:32
+                a2:32 = 0
+                a3:32 = bw:32
+                a4:32 = mem32[stack + frame.hdr_h]
+                a4:32 -= 1
+                t1:32 = mem32[stack + frame.is_lite]
+                if t1:32 ~= 0 then
+                    movi @a5, (18 << 24) | 0x00000000
+                else
+                    movi @a5, (20 << 24) | 0x00FFFFFF
+                end
+                invoke _paint_blend_color_rect
+            end
+            addr_stack @a0, frame.uictx
+            a1:32 = bw:32
+            a1:32 >>= 1
+            a1:32 += btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.g_sz]
+            a4:32 = ui.UI_ICO_MAX
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_MAXIMIZED
+            if t0:32 ~= 0 then
+                a4:32 = ui.UI_ICO_RESTORE
+            end
+            a5:32 = fg_rgb:32
+            invoke ui.ui_px_icon
+
+            // 3. Close tile (authentic Win11 #C42B1C red fill + pure white 'x' on hover)
+            btn_x:32 += bw:32
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_HOVER_CLOSE
+            if t0:32 ~= 0 then
+                a0 = surf
+                a1:32 = btn_x:32
+                a2:32 = 0
+                a3:32 = bw:32
+                a4:32 = mem32[stack + frame.hdr_h]
+                a4:32 -= 1
+                movi @a5, 0xFF000000 | COLOR_METRO_CLOSE_HOV
+                invoke paint_fill_rect
+                movi @fg_rgb, 0x00FFFFFF
+            end
+            addr_stack @a0, frame.uictx
+            a1:32 = bw:32
+            a1:32 >>= 1
+            a1:32 += btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.g_sz]
+            a4:32 = ui.UI_ICO_CLOSE
+            a5:32 = fg_rgb:32
+            invoke ui.ui_px_icon
+            goto .done
+
+            // ================================================================
+            // STYLE_GNOME (2): 3x24dp Adwaita circular buttons (8dp gap, 10dp margin)
+            // ================================================================
+        .draw_gnome:
+            a0:32 = 12
+            a1:32 = mem32[stack + frame.dpi]
+            invoke ui.ui_dp
+            mem32[stack + frame.rad] = res:32
+            a0:32 = 32
+            a1:32 = mem32[stack + frame.dpi]
+            invoke ui.ui_dp
+            bw:32 = res:32                      // center-to-center pitch = 32dp
+            a0:32 = 86
+            a1:32 = mem32[stack + frame.dpi]
+            invoke ui.ui_dp
+            btn_x:32 = win_w:32
+            btn_x:32 -= res:32                  // Min center x = win_w - dp(86)
+
+            // Min circle
+            t1:32 = mem32[stack + frame.is_lite]
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_HOVER_MIN
+            if t1:32 ~= 0 then
+                a0:32 = 0x00000000
+                a1:32 = 14
+                if t0:32 ~= 0 then
+                    a1:32 = 30
+                end
+            else
+                movi @a0, 0x00FFFFFF
+                a1:32 = 14
+                if t0:32 ~= 0 then
+                    a1:32 = 34
+                end
+            end
+            invoke blit.premul_rgb
+            a4:32 = res:32
+            addr_stack @a0, frame.uictx
+            a1:32 = btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.rad]
+            invoke blit.fill_disc_aa
+            addr_stack @a0, frame.uictx
+            a1:32 = btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.g_sz]
+            a4:32 = ui.UI_ICO_MIN
+            a5:32 = fg_rgb:32
+            invoke ui.ui_px_icon
+
+            // Max circle
+            btn_x:32 += bw:32
+            t1:32 = mem32[stack + frame.is_lite]
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_HOVER_MAX
+            if t1:32 ~= 0 then
+                a0:32 = 0x00000000
+                a1:32 = 14
+                if t0:32 ~= 0 then
+                    a1:32 = 30
+                end
+            else
+                movi @a0, 0x00FFFFFF
+                a1:32 = 14
+                if t0:32 ~= 0 then
+                    a1:32 = 34
+                end
+            end
+            invoke blit.premul_rgb
+            a4:32 = res:32
+            addr_stack @a0, frame.uictx
+            a1:32 = btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.rad]
+            invoke blit.fill_disc_aa
+            addr_stack @a0, frame.uictx
+            a1:32 = btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.g_sz]
+            a4:32 = ui.UI_ICO_MAX
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_MAXIMIZED
+            if t0:32 ~= 0 then
+                a4:32 = ui.UI_ICO_RESTORE
+            end
+            a5:32 = fg_rgb:32
+            invoke ui.ui_px_icon
+
+            // Close circle (quiet neutral until hover -> red disc + white 'x')
+            btn_x:32 += bw:32
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_HOVER_CLOSE
+            if t0:32 ~= 0 then
+                movi @a0, COLOR_METRO_CLOSE_HOV
+                a1:32 = 235
+                invoke blit.premul_rgb
+                a4:32 = res:32
+                movi @fg_rgb, 0x00FFFFFF
+            else
+                t1:32 = mem32[stack + frame.is_lite]
+                if t1:32 ~= 0 then
+                    a0:32 = 0x00000000
+                    a1:32 = 16
+                else
+                    movi @a0, 0x00FFFFFF
+                    a1:32 = 16
+                end
+                invoke blit.premul_rgb
+                a4:32 = res:32
+            end
+            addr_stack @a0, frame.uictx
+            a1:32 = btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.rad]
+            invoke blit.fill_disc_aa
+            addr_stack @a0, frame.uictx
+            a1:32 = btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.g_sz]
+            a4:32 = ui.UI_ICO_CLOSE
+            a5:32 = fg_rgb:32
+            invoke ui.ui_px_icon
+            goto .done
+
+            // ================================================================
+            // STYLE_KDE (3): 3x22dp Breeze circular outlined buttons (6dp gap)
+            // ================================================================
+        .draw_kde:
+            a0:32 = 11
+            a1:32 = mem32[stack + frame.dpi]
+            invoke ui.ui_dp
+            mem32[stack + frame.rad] = res:32
+            a0:32 = 28
+            a1:32 = mem32[stack + frame.dpi]
+            invoke ui.ui_dp
+            bw:32 = res:32                      // pitch = 28dp
+            a0:32 = 77
+            a1:32 = mem32[stack + frame.dpi]
+            invoke ui.ui_dp
+            btn_x:32 = win_w:32
+            btn_x:32 -= res:32                  // Min center x = win_w - dp(77)
+
+            // Min Breeze button (outlined disc on hover)
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_HOVER_MIN
+            if t0:32 ~= 0 then
+                t1:32 = mem32[stack + frame.is_lite]
+                if t1:32 ~= 0 then
+                    a0:32 = 0x00000000
+                    a1:32 = 28
+                else
+                    movi @a0, 0x00FFFFFF
+                    a1:32 = 34
+                end
+                invoke blit.premul_rgb
+                a4:32 = res:32
+                addr_stack @a0, frame.uictx
+                a1:32 = btn_x:32
+                a2:32 = mem32[stack + frame.mid_y]
+                a3:32 = mem32[stack + frame.rad]
+                invoke blit.fill_disc_aa
+            end
+            addr_stack @a0, frame.uictx
+            a1:32 = btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.g_sz]
+            a4:32 = ui.UI_ICO_MIN
+            a5:32 = fg_rgb:32
+            invoke ui.ui_px_icon
+
+            // Max Breeze button
+            btn_x:32 += bw:32
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_HOVER_MAX
+            if t0:32 ~= 0 then
+                t1:32 = mem32[stack + frame.is_lite]
+                if t1:32 ~= 0 then
+                    a0:32 = 0x00000000
+                    a1:32 = 28
+                else
+                    movi @a0, 0x00FFFFFF
+                    a1:32 = 34
+                end
+                invoke blit.premul_rgb
+                a4:32 = res:32
+                addr_stack @a0, frame.uictx
+                a1:32 = btn_x:32
+                a2:32 = mem32[stack + frame.mid_y]
+                a3:32 = mem32[stack + frame.rad]
+                invoke blit.fill_disc_aa
+            end
+            addr_stack @a0, frame.uictx
+            a1:32 = btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.g_sz]
+            a4:32 = ui.UI_ICO_MAX
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_MAXIMIZED
+            if t0:32 ~= 0 then
+                a4:32 = ui.UI_ICO_RESTORE
+            end
+            a5:32 = fg_rgb:32
+            invoke ui.ui_px_icon
+
+            // Close Breeze button (crisp red circle on hover, subtle ring idle)
+            btn_x:32 += bw:32
+            t0:32 = cflags:32
+            t0:32 &= PAINT_CHROME_HOVER_CLOSE
+            if t0:32 ~= 0 then
+                movi @a0, 0x00DA4453
+                a1:32 = 230
+                invoke blit.premul_rgb
+                a4:32 = res:32
+                addr_stack @a0, frame.uictx
+                a1:32 = btn_x:32
+                a2:32 = mem32[stack + frame.mid_y]
+                a3:32 = mem32[stack + frame.rad]
+                invoke blit.fill_disc_aa
+                movi @fg_rgb, 0x00FFFFFF
+            else
+                movi @a0, 0x00DA4453
+                a1:32 = 42
+                invoke blit.premul_rgb
+                a4:32 = res:32
+                addr_stack @a0, frame.uictx
+                a1:32 = btn_x:32
+                a2:32 = mem32[stack + frame.mid_y]
+                a3:32 = mem32[stack + frame.rad]
+                invoke blit.fill_disc_aa
+            end
+            addr_stack @a0, frame.uictx
+            a1:32 = btn_x:32
+            a2:32 = mem32[stack + frame.mid_y]
+            a3:32 = mem32[stack + frame.g_sz]
+            a4:32 = ui.UI_ICO_CLOSE
+            a5:32 = fg_rgb:32
+            invoke ui.ui_px_icon
+
+        .done:
+        end
+        ret
+    end
+
+// ============================================================================
+// 4j. _paint_settings_btn(arg0=Surface*, arg1=abi.Rect*, arg2=chrome_flags, arg3=accent_rgb)
+// Pixel-snapped Settings button (6dp hover pill + crisp sliders icon).
+// ============================================================================
+_paint_settings_btn:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+        let surf @ abi.s0, rx @ abi.s1, ry @ abi.s2, rw @ abi.s3, rh @ abi.s4, fg_rgb @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(uictx: ui.UiContext, rect: abi.Rect, cflags: u32, acc: u32), align 16
+            surf = a0
+            rx:32 = mem32[a1 + abi.Rect.x]
+            ry:32 = mem32[a1 + abi.Rect.y]
+            rw:32 = mem32[a1 + abi.Rect.w]
+            rh:32 = mem32[a1 + abi.Rect.h]
+            mem32[stack + frame.rect + abi.Rect.x] = rx:32
+            mem32[stack + frame.rect + abi.Rect.y] = ry:32
+            mem32[stack + frame.rect + abi.Rect.w] = rw:32
+            mem32[stack + frame.rect + abi.Rect.h] = rh:32
+            mem32[stack + frame.cflags] = a2:32
+            mem32[stack + frame.acc] = a3:32
+
+            addr_stack @a0, frame.uictx
+            a1 = surf
+            a2:32 = mem32[surf + abi.Surface.reserved]
+            a3:32 = mem32[stack + frame.acc]
+            a4:32 = 255
+            invoke ui.ui_ctx_init
+
+            t0:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
+            fg_rgb:32 = t0:32
+
+            t0:32 = mem32[stack + frame.cflags]
+            t1:32 = t0:32
+            t1:32 &= PAINT_CHROME_SETTINGS_OPEN
+            if t1:32 ~= 0 then
+                a0:32 = mem32[stack + frame.acc]
+                a1:32 = 42
+                invoke blit.premul_rgb
+                a5:32 = res:32
+                a3:32 = rh:32
+                a3:32 <<= 16
+                a3:32 |= rw:32
+                a4:32 = 6
+                addr_stack @a0, frame.uictx
+                a1:32 = rx:32
+                a2:32 = ry:32
+                invoke blit.fill_round_rect_aa
+                fg_rgb:32 = mem32[stack + frame.acc]
+            else
+                t1:32 = t0:32
+                t1:32 &= PAINT_CHROME_HOVER_SETTINGS
+                if t1:32 ~= 0 then
+                    t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                    if t1:32 ~= 0 then
+                        a0:32 = 0x00000000
+                        a1:32 = 16
+                    else
+                        movi @a0, 0x00FFFFFF
+                        a1:32 = 18
+                    end
+                    invoke blit.premul_rgb
+                    a5:32 = res:32
+                    a3:32 = rh:32
+                    a3:32 <<= 16
+                    a3:32 |= rw:32
+                    a4:32 = 6
+                    addr_stack @a0, frame.uictx
+                    a1:32 = rx:32
+                    a2:32 = ry:32
+                    invoke blit.fill_round_rect_aa
+                    fg_rgb:32 = mem32[stack + frame.uictx + ui.UiContext.fg_pri]
+                end
+            end
+
+            a0:32 = 12
+            a1:32 = mem32[stack + frame.uictx + ui.UiContext.dpi]
+            invoke ui.ui_dp
+            a3:32 = res:32
+            a1:32 = rw:32
+            a1:32 >>= 1
+            a1:32 += rx:32
+            a2:32 = rh:32
+            a2:32 >>= 1
+            a2:32 += ry:32
+            a4:32 = ui.UI_ICO_SLIDERS
+            a5:32 = fg_rgb:32
+            addr_stack @a0, frame.uictx
+            invoke ui.ui_px_icon
+        end
+        ret
+    end
+
+// ============================================================================
 // 5a. paint_header_bar(arg0=abi.Surface*, arg1=layout.LayoutState*, arg2=bg_alpha_u32, arg3=chrome_flags_u32)
-// Renders Rotom's 3 cohesive visual styles (STYLE_TAHOE, STYLE_CLASSIC, STYLE_MINIMAL)
-// packed in chrome_flags bits 4..5.
+// Unified calm flat top bar across Windows 11, macOS, GNOME/Adwaita, and KDE/Breeze.
 // ============================================================================
 paint_header_bar:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
-        let res @ abi.ret0
+        let res @ abi.ret0, res1 @ abi.ret1
         let surf @ abi.s0, lstate @ abi.s1, bg_alpha @ abi.s2
         let sv3 @ abi.s3, sv4 @ abi.s4, sv5 @ abi.s5
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(tabs: abi.TabPlacement[abi.MAX_TABS], btn_rect: abi.Rect, act_argb: u32, tab_cnt: u32, layout_tab_cnt: u32, chrome_flags: u32, style: u32, hover_tab: u32, tab_hov: u32, tx: i32, ty: i32, tw: i32, th: i32, title_y: i32, cdy: i32, cdx: i32, c_cov: u32, c_rim: u32), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(uictx: ui.UiContext, tabs: abi.TabPlacement[abi.MAX_TABS], btn_rect: abi.Rect, prefs_p: u64, tab_cnt: u32, chrome_flags: u32, style: u32, ui_flags: u32, accent_rgb: u32, hdr_h: u32, dpi_s: u32, hover_tab: u32, tx: i32, ty: i32, tw: i32, th: i32, ico_sz: u32, is_zoomed: u32), align 16
             if a0 == 0 then
                 goto .done
             end
@@ -1901,7 +2954,6 @@ paint_header_bar:
             bg_alpha:32 = a2:32
             mem32[stack + frame.chrome_flags] = a3:32
 
-            // Unpack style (bits 4..5), default invalid 3 -> STYLE_TAHOE
             t0:32 = a3:32
             t0:32 >>= PAINT_CHROME_STYLE_SHIFT
             t0:32 &= 3
@@ -1910,254 +2962,484 @@ paint_header_bar:
             end
             mem32[stack + frame.style] = t0:32
 
-            t0:32 = a3:32
+            t1:32 = mem32[surf + abi.Surface.reserved]
+            if lstate ~= 0 then
+                t1:32 = mem32[lstate + layout.LayoutState.ui_flags]
+            end
+            mem32[stack + frame.ui_flags] = t1:32
+
+            a0:32 = t0:32
+            a1:32 = t1:32
+            invoke _paint_resolve_accent_rgb
+            mem32[stack + frame.accent_rgb] = res:32
+
+            addr_stack @a0, frame.uictx
+            a1 = surf
+            a2:32 = mem32[stack + frame.ui_flags]
+            a3:32 = mem32[stack + frame.accent_rgb]
+            a4:32 = 255
+            invoke ui.ui_ctx_init
+
+            t0:32 = mem32[stack + frame.uictx + ui.UiContext.dpi]
+            mem32[stack + frame.dpi_s] = t0:32
+
+            if lstate ~= 0 then
+                a0 = lstate
+                invoke layout.layout_header_h
+                mem32[stack + frame.hdr_h] = res:32
+            else
+                a0:32 = abi.TABBAR_H
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                mem32[stack + frame.hdr_h] = res:32
+            end
+
+            t0:32 = mem32[stack + frame.chrome_flags]
             t0:32 >>= PAINT_CHROME_HOVER_TAB_SHIFT
             t0:32 &= 0xFF
             mem32[stack + frame.hover_tab] = t0:32
 
-            // Clamp bg_alpha to [0, 255]
-            if bg_alpha:32 <s 0 then
-                bg_alpha:32 = 0
-            end
-            if bg_alpha:32 >s 255 then
-                bg_alpha:32 = 255
-            end
-
+            // Check if active tab is zoomed (for top-bar Zoom icon state)
             t0:32 = 0
             if lstate ~= 0 then
-                t0:32 = mem32[lstate + layout.LayoutState.tab_count]
-            end
-            mem32[stack + frame.layout_tab_cnt] = t0:32
-
-            // 1. Style-specific header background + bottom hairline
-            t0:32 = mem32[stack + frame.style]
-            if t0:32 == abi.STYLE_CLASSIC then
-                // STYLE_CLASSIC: recessed #131315 at min(bg_alpha + 16, 242)
-                a1:32 = bg_alpha:32
-                a1:32 += 16
-                if a1:32 >s 242 then
-                    a1:32 = 242
+                t1:32 = mem32[lstate + layout.LayoutState.tab_count]
+                a0:32 = mem32[lstate + layout.LayoutState.active_tab]
+                if a0:32 <u t1:32 then
+                    a1 = a0
+                    a2 = layout.TabState.SIZE
+                    a1 *= a2
+                    a1 += layout.LayoutState.tabs
+                    a1 += lstate
+                    t0:32 = mem32[a1 + layout.TabState.zoomed]
                 end
-                movi @a0, COLOR_HDR_CLASSIC
-                invoke paint_premul_rgb
-                a5:32 = res:32
-                a0 = surf
-                a1:32 = 0
-                a2:32 = 0
-                a3:32 = mem32[surf + abi.Surface.width]
-                a4:32 = abi.TABBAR_H
-                invoke paint_fill_rect
+            end
+            mem32[stack + frame.is_zoomed] = t0:32
 
-                // Subtle rgba(255,255,255,22) bottom hairline at y = 39
-                a0 = surf
-                a1:32 = 0
-                a2:32 = abi.TABBAR_H - 1
-                a3:32 = mem32[surf + abi.Surface.width]
-                a4:32 = 1
-                a5:32 = 22
-                invoke _paint_blend_white_rect
-            elseif t0:32 == abi.STYLE_MINIMAL then
-                // STYLE_MINIMAL: seamless obsidian #0F1117 at bg_alpha
-                movi @a0, COLOR_BG_MINIMAL
-                a1:32 = bg_alpha:32
-                invoke paint_premul_rgb
-                a5:32 = res:32
-                a0 = surf
-                a1:32 = 0
-                a2:32 = 0
-                a3:32 = mem32[surf + abi.Surface.width]
-                a4:32 = abi.TABBAR_H
-                invoke paint_fill_rect
+            // Extract optional RotomPrefs* from surf->font_atlas->prefs_ptr
+            t0 = 0
+            a0 = mem64[surf + abi.Surface.font_atlas]
+            if a0 ~= 0 then
+                movi @t1, abi.FontAtlas.prefs_ptr
+                t0 = mem64[a0 + t1]
+            end
+            mem64[stack + frame.prefs_p] = t0
+            if t0 ~= 0 then
+                t1:32 = mem32[t0 + abi.RotomPrefs.flags]
+                t1:32 &= abi.PREF_CUSTOM_ACC
+                if t1:32 ~= 0 then
+                    t1:32 = mem32[t0 + abi.RotomPrefs.custom_acc]
+                    mem32[stack + frame.accent_rgb] = t1:32
+                    mem32[stack + frame.uictx + ui.UiContext.accent] = t1:32
+                end
+            end
 
-                // Ultra-subtle rgba(255,255,255,14) bottom hairline at y = 39
-                a0 = surf
-                a1:32 = 0
-                a2:32 = abi.TABBAR_H - 1
-                a3:32 = mem32[surf + abi.Surface.width]
-                a4:32 = 1
-                a5:32 = 14
-                invoke _paint_blend_white_rect
+            // ---- 1. elementary OS sculpted vertical gradient + brushed micro-texture ----
+            t0:32 = mem32[stack + frame.ui_flags]
+            t0:32 &= abi.UI_THEME_MASK
+            t0:32 >>= abi.UI_THEME_SHIFT
+            if t0:32 == abi.THEME_LIGHT then
+                movi @a4, (255 << 24) | ui.UI_LITE_HDR_TOP
+                movi @a5, ui.UI_LITE_HDR_BOT
+            elseif t0:32 == abi.THEME_GRAPHITE then
+                movi @a4, (255 << 24) | 0x001B253A
+                movi @a5, 0x000F1624
+            elseif t0:32 == abi.THEME_OBSIDIAN then
+                movi @a4, (255 << 24) | 0x001A1D26
+                movi @a5, 0x000F1117
             else
-                // STYLE_TAHOE: continuous #14151B glass at exact bg_alpha
-                movi @a0, COLOR_BG_TAHOE
-                a1:32 = bg_alpha:32
-                invoke paint_premul_rgb
-                a5:32 = res:32
+                movi @a4, (255 << 24) | ui.UI_DARK_HDR_TOP
+                movi @a5, ui.UI_DARK_HDR_BOT
+            end
+            // If RotomPrefs.PREF_TINT_CHROME is enabled, tint chrome with the selected built-in theme!
+            t0 = mem64[stack + frame.prefs_p]
+            if t0 ~= 0 then
+                t1:32 = mem32[t0 + abi.RotomPrefs.flags]
+                t1:32 &= abi.PREF_TINT_CHROME
+                if t1:32 ~= 0 then
+                    a0:32 = mem32[t0 + abi.RotomPrefs.theme_id]
+                    invoke themes.themes_get
+                    a4:32 = mem32[res + themes.ThemeDesc.chrome_top]
+                    a4:32 |= 0xFF000000
+                    a5:32 = mem32[res + themes.ThemeDesc.chrome_bot]
+                end
+            end
+            a3:32 = mem32[stack + frame.hdr_h]
+            a3:32 <<= 16
+            t0:32 = mem32[surf + abi.Surface.width]
+            a3:32 |= t0:32
+            addr_stack @a0, frame.uictx
+            a1:32 = 0
+            a2:32 = 0
+            invoke ui.ui_vgrad_rect
+
+            // Signature elementary OS 1px inner top specular highlight (controlled by PREF_SPECULAR!)
+            t1:32 = 1
+            t0 = mem64[stack + frame.prefs_p]
+            if t0 ~= 0 then
+                t1:32 = mem32[t0 + abi.RotomPrefs.flags]
+                t1:32 &= abi.PREF_SPECULAR
+            end
+            if t1:32 ~= 0 then
+                t0:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                if t0:32 ~= 0 then
+                    movi @a5, (190 << 24) | 0x00FFFFFF
+                else
+                    movi @a5, (22 << 24) | 0x00FFFFFF
+                end
                 a0 = surf
                 a1:32 = 0
-                a2:32 = 0
+                a2:32 = 1
                 a3:32 = mem32[surf + abi.Surface.width]
-                a4:32 = abi.TABBAR_H
-                invoke paint_fill_rect
-
-                // Subtle rgba(255,255,255,14) bottom hairline ONLY when tab_count >= 2
-                t0:32 = mem32[stack + frame.layout_tab_cnt]
-                if t0:32 >=u 2 then
-                    a0 = surf
-                    a1:32 = 0
-                    a2:32 = abi.TABBAR_H - 1
-                    a3:32 = mem32[surf + abi.Surface.width]
-                    a4:32 = 1
-                    a5:32 = 14
-                    invoke _paint_blend_white_rect
-                end
+                a4:32 = 1
+                invoke _paint_blend_color_rect
             end
 
-            // 1b. Etched frosted-glass top sheen (y = 0..31) when compositor blur is active
-            t0:32 = mem32[stack + frame.chrome_flags]
-            t0:32 &= PAINT_CHROME_FROST
+            // Whisper-quiet 1px inner bottom catch-light (y = hdr_h - 2)
+            t0:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
             if t0:32 ~= 0 then
-                sv3:32 = 0                   // y = 0..31
-                while sv3:32 <u 32 do
-                    t0:32 = 32
-                    t0:32 -= sv3:32
-                    t1:32 = 18
-                    t0:32 *= t1:32
-                    t0:32 >>= 5             // sheen_a = ((32 - y) * 18) >> 5
-                    if t0:32 ~= 0 then
-                        t0:32 <<= 24
-                        movi @t1, COLOR_FROST_SHEEN
-                        t0:32 |= t1:32
-                        a0 = surf
-                        a1:32 = 0
-                        a2:32 = sv3:32
-                        a3:32 = mem32[surf + abi.Surface.width]
-                        a4:32 = 1
-                        a5:32 = t0:32
-                        invoke _paint_blend_color_rect
-                    end
-                    sv3:32 += 1
-                end
+                movi @a5, (90 << 24) | 0x00FFFFFF
+            else
+                movi @a5, (8 << 24) | 0x00FFFFFF
             end
+            a0 = surf
+            a1:32 = 0
+            a2:32 = mem32[stack + frame.hdr_h]
+            a2:32 -= 2
+            a3:32 = mem32[surf + abi.Surface.width]
+            a4:32 = 1
+            invoke _paint_blend_color_rect
 
-            // 2. macOS Traffic-light CSD controls centered at (22, 20), (42, 20), (62, 20)
+            // Exact 1 physical pixel crisp bottom border hairline (y = hdr_h - 1)
+            t0:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+            if t0:32 ~= 0 then
+                movi @a5, (48 << 24) | 0x00000000
+            else
+                movi @a5, (115 << 24) | 0x00000000
+            end
+            a0 = surf
+            a1:32 = 0
+            a2:32 = mem32[stack + frame.hdr_h]
+            a2:32 -= 1
+            a3:32 = mem32[surf + abi.Surface.width]
+            a4:32 = 1
+            invoke _paint_blend_color_rect
+
+            // ---- 2. Platform-native window controls (hidden when UI_FLAG_WIN_METRO / Hide Controls set) ----
             t0:32 = mem32[stack + frame.chrome_flags]
             t0:32 &= PAINT_CHROME_CSD
+            if t0:32 == 0 then
+                goto .draw_top_tools
+            end
+            t0:32 = mem32[stack + frame.ui_flags]
+            t0:32 &= abi.UI_FLAG_WIN_METRO
             if t0:32 ~= 0 then
-                t0:32 = mem32[stack + frame.style]
-                if t0:32 == abi.STYLE_MINIMAL then
-                    t1:32 = mem32[stack + frame.chrome_flags]
-                    t1:32 &= PAINT_CHROME_HOVER_TL
-                    if t1:32 ~= 0 then
-                        movi @sv3, COLOR_TL_CLOSE
-                        movi @sv4, COLOR_TL_MIN
-                        movi @sv5, COLOR_TL_MAX
-                    else
-                        movi @sv3, COLOR_TL_MINIMAL_UNFOC
-                        t1:32 = mem32[stack + frame.chrome_flags]
-                        t1:32 &= PAINT_CHROME_FOCUSED
-                        if t1:32 ~= 0 then
-                            movi @sv3, COLOR_TL_MINIMAL_FOC
-                        end
-                        sv4:32 = sv3:32
-                        sv5:32 = sv3:32
-                    end
+                goto .draw_top_tools
+            end
+            t0:32 = mem32[stack + frame.style]
+            if t0:32 == abi.STYLE_MACOS then
+                // macOS left traffic lights: 3x12dp discs at logical x = 18, 38, 58
+                a0:32 = 6
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                sv4:32 = res:32                     // radius = dp(6)
+                sv5:32 = mem32[stack + frame.hdr_h]
+                sv5:32 >>= 1                        // cy = hdr_h / 2
+
+                // Close disc (#FF5F57)
+                a0:32 = 18
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                sv3:32 = res:32
+                t0:32 = mem32[stack + frame.chrome_flags]
+                t0:32 &= PAINT_CHROME_FOCUSED
+                if t0:32 ~= 0 then
+                    movi @a4, 0xFF000000 | COLOR_TL_CLOSE
                 else
-                    movi @sv3, COLOR_TL_MUTED
-                    movi @sv4, COLOR_TL_MUTED
-                    movi @sv5, COLOR_TL_MUTED
-                    t1:32 = mem32[stack + frame.chrome_flags]
-                    t0:32 = PAINT_CHROME_FOCUSED | PAINT_CHROME_HOVER_TL
-                    t1:32 &= t0:32
-                    if t1:32 ~= 0 then
-                        movi @sv3, COLOR_TL_CLOSE
-                        movi @sv4, COLOR_TL_MIN
-                        movi @sv5, COLOR_TL_MAX
-                    end
+                    movi @a4, 0xFF4B505A
                 end
-
-                a0 = surf
-                a1:32 = 22
-                a2:32 = 20
-                a3:32 = sv3:32
-                invoke _paint_draw_disc12
-
-                a0 = surf
-                a1:32 = 42
-                a2:32 = 20
+                addr_stack @a0, frame.uictx
+                a1:32 = sv3:32
+                a2:32 = sv5:32
                 a3:32 = sv4:32
-                invoke _paint_draw_disc12
-
-                a0 = surf
-                a1:32 = 62
-                a2:32 = 20
-                a3:32 = sv5:32
-                invoke _paint_draw_disc12
-
-                // Vendored Phosphor hover icons over traffic lights
+                invoke blit.fill_disc_aa
                 t0:32 = mem32[stack + frame.chrome_flags]
                 t0:32 &= PAINT_CHROME_HOVER_TL
                 if t0:32 ~= 0 then
-                    a0 = surf
-                    a1:32 = 22
-                    a2:32 = 20
-                    a3:32 = icons.ICON_WIN_CLOSE
-                    movi @a4, COLOR_TL_GLYPH_CLOSE
-                    invoke _paint_draw_icon
-
-                    a0 = surf
-                    a1:32 = 42
-                    a2:32 = 20
-                    a3:32 = icons.ICON_WIN_MIN
-                    movi @a4, COLOR_TL_GLYPH_MIN
-                    invoke _paint_draw_icon
-
-                    a0 = surf
-                    a1:32 = 62
-                    a2:32 = 20
-                    a3:32 = icons.ICON_WIN_MAX
-                    movi @a4, COLOR_TL_GLYPH_MAX
-                    invoke _paint_draw_icon
+                    addr_stack @a0, frame.uictx
+                    a1:32 = sv3:32
+                    a2:32 = sv5:32
+                    a3:32 = sv4:32
+                    a3:32 += 1
+                    a4:32 = ui.UI_ICO_CLOSE
+                    movi @a5, COLOR_TL_GLYPH_CLOSE
+                    invoke ui.ui_px_icon
                 end
+
+                // Minimize disc (#FEBC2E)
+                a0:32 = 38
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                sv3:32 = res:32
+                t0:32 = mem32[stack + frame.chrome_flags]
+                t0:32 &= PAINT_CHROME_FOCUSED
+                if t0:32 ~= 0 then
+                    movi @a4, 0xFF000000 | COLOR_TL_MIN
+                else
+                    movi @a4, 0xFF4B505A
+                end
+                addr_stack @a0, frame.uictx
+                a1:32 = sv3:32
+                a2:32 = sv5:32
+                a3:32 = sv4:32
+                invoke blit.fill_disc_aa
+                t0:32 = mem32[stack + frame.chrome_flags]
+                t0:32 &= PAINT_CHROME_HOVER_TL
+                if t0:32 ~= 0 then
+                    addr_stack @a0, frame.uictx
+                    a1:32 = sv3:32
+                    a2:32 = sv5:32
+                    a3:32 = sv4:32
+                    a3:32 += 1
+                    a4:32 = ui.UI_ICO_MIN
+                    movi @a5, COLOR_TL_GLYPH_MIN
+                    invoke ui.ui_px_icon
+                end
+
+                // Maximize disc (#28C840)
+                a0:32 = 58
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                sv3:32 = res:32
+                t0:32 = mem32[stack + frame.chrome_flags]
+                t0:32 &= PAINT_CHROME_FOCUSED
+                if t0:32 ~= 0 then
+                    movi @a4, 0xFF000000 | COLOR_TL_MAX
+                else
+                    movi @a4, 0xFF4B505A
+                end
+                addr_stack @a0, frame.uictx
+                a1:32 = sv3:32
+                a2:32 = sv5:32
+                a3:32 = sv4:32
+                invoke blit.fill_disc_aa
+                t0:32 = mem32[stack + frame.chrome_flags]
+                t0:32 &= PAINT_CHROME_HOVER_TL
+                if t0:32 ~= 0 then
+                    addr_stack @a0, frame.uictx
+                    a1:32 = sv3:32
+                    a2:32 = sv5:32
+                    a3:32 = sv4:32
+                    a3:32 += 1
+                    a4:32 = ui.UI_ICO_PLUS
+                    movi @a5, COLOR_TL_GLYPH_MAX
+                    invoke ui.ui_px_icon
+                end
+            else
+                // Windows / GNOME / KDE right-side window controls
+                a0 = surf
+                a1:32 = mem32[stack + frame.chrome_flags]
+                a2:32 = bg_alpha:32
+                invoke _paint_metro_controls
             end
 
-            // Precompute CLASSIC active tab glass (#1C1C1E at bg_alpha)
-            movi @a0, COLOR_BG_CLASSIC
-            a1:32 = bg_alpha:32
-            invoke paint_premul_rgb
-            mem32[stack + frame.act_argb] = res:32
-
-            // 3. Integrated tabs (when LayoutState* != 0 and tab_count > 0)
+            // ---- 3. Right-side top toolbar: [Split-V] [Split-H] [Zoom] [Settings] ----
+        .draw_top_tools:
             if lstate == 0 then
-                goto .draw_new_btn
+                goto .done
             end
-            t0:32 = mem32[stack + frame.layout_tab_cnt]
-            if t0:32 == 0 then
-                goto .draw_new_btn
+            a0:32 = 12
+            a1:32 = mem32[stack + frame.dpi_s]
+            invoke ui.ui_dp
+            mem32[stack + frame.ico_sz] = res:32
+
+            // Slot 0: Split-V
+            a0 = lstate
+            a1:32 = mem32[surf + abi.Surface.width]
+            a2:32 = 0
+            addr_stack @a3, frame.btn_rect
+            invoke layout.layout_top_tool_rect
+            addr_stack @a0, frame.uictx
+            a1:32 = mem32[stack + frame.btn_rect + abi.Rect.w]
+            a1:32 >>= 1
+            t0:32 = mem32[stack + frame.btn_rect + abi.Rect.x]
+            a1:32 += t0:32
+            a2:32 = mem32[stack + frame.btn_rect + abi.Rect.h]
+            a2:32 >>= 1
+            t0:32 = mem32[stack + frame.btn_rect + abi.Rect.y]
+            a2:32 += t0:32
+            a3:32 = mem32[stack + frame.ico_sz]
+            a4:32 = ui.UI_ICO_SPLIT_V
+            a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
+            invoke ui.ui_px_icon
+
+            // Slot 1: Split-H
+            a0 = lstate
+            a1:32 = mem32[surf + abi.Surface.width]
+            a2:32 = 1
+            addr_stack @a3, frame.btn_rect
+            invoke layout.layout_top_tool_rect
+            addr_stack @a0, frame.uictx
+            a1:32 = mem32[stack + frame.btn_rect + abi.Rect.w]
+            a1:32 >>= 1
+            t0:32 = mem32[stack + frame.btn_rect + abi.Rect.x]
+            a1:32 += t0:32
+            a2:32 = mem32[stack + frame.btn_rect + abi.Rect.h]
+            a2:32 >>= 1
+            t0:32 = mem32[stack + frame.btn_rect + abi.Rect.y]
+            a2:32 += t0:32
+            a3:32 = mem32[stack + frame.ico_sz]
+            a4:32 = ui.UI_ICO_SPLIT_H
+            a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
+            invoke ui.ui_px_icon
+
+            // Slot 2: Zoom / Unzoom (highlighted in accent when zoomed!)
+            a0 = lstate
+            a1:32 = mem32[surf + abi.Surface.width]
+            a2:32 = 2
+            addr_stack @a3, frame.btn_rect
+            invoke layout.layout_top_tool_rect
+            t0:32 = mem32[stack + frame.is_zoomed]
+            if t0:32 ~= 0 then
+                a0:32 = mem32[stack + frame.accent_rgb]
+                a1:32 = 40
+                invoke blit.premul_rgb
+                a5:32 = res:32
+                a3:32 = mem32[stack + frame.btn_rect + abi.Rect.h]
+                a3:32 <<= 16
+                t1:32 = mem32[stack + frame.btn_rect + abi.Rect.w]
+                a3:32 |= t1:32
+                a4:32 = 6
+                addr_stack @a0, frame.uictx
+                a1:32 = mem32[stack + frame.btn_rect + abi.Rect.x]
+                a2:32 = mem32[stack + frame.btn_rect + abi.Rect.y]
+                invoke blit.fill_round_rect_aa
+                a4:32 = ui.UI_ICO_UNZOOM
+                a5:32 = mem32[stack + frame.accent_rgb]
+            else
+                a4:32 = ui.UI_ICO_ZOOM
+                a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
+            end
+            addr_stack @a0, frame.uictx
+            a1:32 = mem32[stack + frame.btn_rect + abi.Rect.w]
+            a1:32 >>= 1
+            t0:32 = mem32[stack + frame.btn_rect + abi.Rect.x]
+            a1:32 += t0:32
+            a2:32 = mem32[stack + frame.btn_rect + abi.Rect.h]
+            a2:32 >>= 1
+            t0:32 = mem32[stack + frame.btn_rect + abi.Rect.y]
+            a2:32 += t0:32
+            a3:32 = mem32[stack + frame.ico_sz]
+            invoke ui.ui_px_icon
+
+            // Slot 3: Settings button (when enabled)
+            t0:32 = mem32[stack + frame.ui_flags]
+            t0:32 &= abi.UI_FLAG_SETTINGS_BTN
+            if t0:32 ~= 0 then
+                a0 = lstate
+                a1:32 = mem32[surf + abi.Surface.width]
+                addr_stack @a2, frame.btn_rect
+                invoke layout.layout_settings_btn_rect
+                a0 = surf
+                addr_stack @a1, frame.btn_rect
+                a2:32 = mem32[stack + frame.chrome_flags]
+                a3:32 = mem32[stack + frame.accent_rgb]
+                invoke _paint_settings_btn
             end
 
-            // STYLE_TAHOE progressive disclosure: single tab -> centered smart title, no tab chrome!
-            t1:32 = mem32[stack + frame.style]
-            if t1:32 == abi.STYLE_TAHOE then
-                if t0:32 <=u 1 then
-                    goto .draw_single_centered
-                end
-            end
-
-            // Compute tab placements
+            // ---- 4. Flat Tabs (or Quiet Single-Tab Title) + '+' Button ----
             a0 = lstate
             a1:32 = mem32[surf + abi.Surface.width]
             addr_stack @a2, frame.tabs
             a3:32 = abi.MAX_TABS
             invoke layout.layout_compute_tabs
             mem32[stack + frame.tab_cnt] = res:32
+
             if res:32 == 0 then
-                goto .draw_single_centered
+                // Quiet single-tab mode: centered clean title
+                t0:32 = mem32[lstate + layout.LayoutState.tab_count]
+                if t0:32 ~= 0 then
+                    a0 = lstate
+                    a1:32 = mem32[lstate + layout.LayoutState.active_tab]
+                    invoke layout.layout_tab_title
+                    a3 = res
+                    t1:32 = 0
+                    if a3 ~= 0 then
+                        while t1:32 <u 64 do
+                            t0:32 = mem8[a3 + t1]
+                            if t0:32 == 0 then
+                                goto .qtitle_len_ok
+                            end
+                            t1:32 += 1
+                        end
+                    end
+                .qtitle_len_ok:
+                    if t1:32 == 0 then
+                        addr.near @a3, s_pane_def_title
+                        t1:32 = 8
+                    end
+                    mem32[stack + frame.tw] = t1:32
+                    // Measure width for crisp horizontal centering
+                    addr_stack @a0, frame.uictx
+                    a1 = a3
+                    a2:32 = t1:32
+                    a3:32 = 0
+                    invoke ui.ui_measure_text
+                    // res = text_w; center horizontally & vertically using 14dp UI text height
+                    t0:32 = mem32[surf + abi.Surface.width]
+                    t0:32 -= res:32
+                    t0:32 >>= 1
+                    mem32[stack + frame.tx] = t0:32
+                    a0:32 = 14
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    t1:32 = mem32[stack + frame.hdr_h]
+                    t1:32 -= res:32
+                    t1:32 >>= 1
+                    mem32[stack + frame.ty] = t1:32
+
+                    a0 = lstate
+                    a1:32 = mem32[lstate + layout.LayoutState.active_tab]
+                    invoke layout.layout_tab_title
+                    a3 = res
+                    a4:32 = mem32[stack + frame.tw]
+                    if a3 == 0 then
+                        addr.near @a3, s_pane_def_title
+                        a4:32 = 8
+                    else
+                        t0:32 = mem8[a3]
+                        if t0:32 == 0 then
+                            addr.near @a3, s_pane_def_title
+                            a4:32 = 8
+                        end
+                    end
+                    t0:32 = mem32[stack + frame.chrome_flags]
+                    t0:32 &= PAINT_CHROME_FOCUSED
+                    if t0:32 ~= 0 then
+                        a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_pri]
+                    else
+                        a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
+                    end
+                    addr_stack @a0, frame.uictx
+                    a1:32 = mem32[stack + frame.tx]
+                    a2:32 = mem32[stack + frame.ty]
+                    invoke ui.ui_text
+                end
+                goto .draw_new_btn
             end
 
-            sv3:32 = 0                       // sv3 = tab loop index i
+            // Multi-tab / Always flat tab strip
+            sv3:32 = 0
         .tab_lp:
             t0:32 = mem32[stack + frame.tab_cnt]
             if sv3:32 >=u t0:32 then
                 goto .draw_new_btn
             end
 
-            // sv4 = &tabs[i]
-            t0 = sv3
+            sv4 = sv3
             t1 = abi.TabPlacement.SIZE
-            t0 *= t1
-            addr_stack @sv4, frame.tabs
-            sv4 += t0
+            sv4 *= t1
+            addr_stack @t1, frame.tabs
+            sv4 += t1
 
             t0:32 = mem32[sv4 + abi.TabPlacement.rect + abi.Rect.x]
             mem32[stack + frame.tx] = t0:32
@@ -2168,501 +3450,269 @@ paint_header_bar:
             t0:32 = mem32[sv4 + abi.TabPlacement.rect + abi.Rect.h]
             mem32[stack + frame.th] = t0:32
 
-            // tab_hov = (hover_tab == i + 1)
-            t0:32 = sv3:32
-            t0:32 += 1
-            t1:32 = mem32[stack + frame.hover_tab]
-            if t0:32 == t1:32 then
-                t0:32 = 1
-            else
-                t0:32 = 0
-            end
-            mem32[stack + frame.tab_hov] = t0:32
-
             sv5:32 = mem32[sv4 + abi.TabPlacement.is_active]
 
-            // Dispatch tab rendering by style
-            t0:32 = mem32[stack + frame.style]
-            if t0:32 == abi.STYLE_CLASSIC then
-                // ============================================================
-                // STYLE_CLASSIC: Attached Sonoma Graphite folder tabs
-                // ============================================================
-                t0:32 = 13
-                mem32[stack + frame.title_y] = t0:32
-                if sv5:32 ~= 0 then
-                    // Lower body [tx, 14, tw, 26) -> y = 14..39
-                    a0 = surf
-                    a1:32 = mem32[stack + frame.tx]
-                    a2:32 = 14
-                    a3:32 = mem32[stack + frame.tw]
-                    a4:32 = abi.TABBAR_H - 14
-                    a5:32 = mem32[stack + frame.act_argb]
-                    invoke paint_fill_rect
-
-                    // Top middle strip [tx+6, 8, tw-12, 6)
-                    a3:32 = mem32[stack + frame.tw]
-                    a3:32 -= 12
-                    if a3:32 >s 0 then
-                        a0 = surf
-                        a1:32 = mem32[stack + frame.tx]
-                        a1:32 += 6
-                        a2:32 = 8
-                        a4:32 = 6
-                        a5:32 = mem32[stack + frame.act_argb]
-                        invoke paint_fill_rect
-
-                        // 6x6 AA rounded top-left & top-right corners + specular rim at y = 8..13
-                        t0:32 = 0
-                        mem32[stack + frame.cdy] = t0:32
-                        while t0:32 <u 6 do
-                            t0:32 += 8      // py = 8 + cdy
-                            if t0:32 >=s 0 then
-                                t1:32 = mem32[surf + abi.Surface.height]
-                                if t0:32 <s t1:32 then
-                                    t1:32 = mem32[surf + abi.Surface.stride_bytes]
-                                    t0 *= t1
-                                    sv5 = mem64[surf + abi.Surface.pixels]
-                                    sv5 += t0
-
-                                    t0:32 = 0
-                                    mem32[stack + frame.cdx] = t0:32
-                                    while t0:32 <u 6 do
-                                        t1:32 = mem32[stack + frame.cdy]
-                                        a3:32 = 6
-                                        t1:32 *= a3:32
-                                        t1:32 += t0:32
-
-                                        addr.near @a3, paint_tab_corner_mask
-                                        a1:32 = mem8[a3 + t1]
-                                        mem32[stack + frame.c_cov] = a1:32
-                                        addr.near @a3, paint_tab_corner_rim
-                                        a1:32 = mem8[a3 + t1]
-                                        mem32[stack + frame.c_rim] = a1:32
-
-                                        // Top-left corner pixel: px = tx + cdx
-                                        t0:32 = mem32[stack + frame.tx]
-                                        t1:32 = mem32[stack + frame.cdx]
-                                        t0:32 += t1:32
-                                        if t0:32 >=s 0 then
-                                            t1:32 = mem32[surf + abi.Surface.width]
-                                            if t0:32 <s t1:32 then
-                                                a0:32 = mem32[sv5 + t0 * 4]
-                                                a1:32 = mem32[stack + frame.act_argb]
-                                                a2:32 = mem32[stack + frame.c_cov]
-                                                invoke _paint_lerp_premul
-                                                a2:32 = mem32[stack + frame.c_rim]
-                                                if a2:32 ~= 0 then
-                                                    a0:32 = res:32
-                                                    movi @a1, 0x00FFFFFF
-                                                    invoke _paint_blend_over
-                                                end
-                                                t0:32 = mem32[stack + frame.tx]
-                                                t1:32 = mem32[stack + frame.cdx]
-                                                t0:32 += t1:32
-                                                mem32[sv5 + t0 * 4] = res:32
-                                            end
-                                        end
-
-                                        // Top-right corner pixel: px = tx + tw - 1 - cdx
-                                        t0:32 = mem32[stack + frame.tx]
-                                        t1:32 = mem32[stack + frame.tw]
-                                        t0:32 += t1:32
-                                        t0:32 -= 1
-                                        t1:32 = mem32[stack + frame.cdx]
-                                        t0:32 -= t1:32
-                                        if t0:32 >=s 0 then
-                                            t1:32 = mem32[surf + abi.Surface.width]
-                                            if t0:32 <s t1:32 then
-                                                a0:32 = mem32[sv5 + t0 * 4]
-                                                a1:32 = mem32[stack + frame.act_argb]
-                                                a2:32 = mem32[stack + frame.c_cov]
-                                                invoke _paint_lerp_premul
-                                                a2:32 = mem32[stack + frame.c_rim]
-                                                if a2:32 ~= 0 then
-                                                    a0:32 = res:32
-                                                    movi @a1, 0x00FFFFFF
-                                                    invoke _paint_blend_over
-                                                end
-                                                t0:32 = mem32[stack + frame.tx]
-                                                t1:32 = mem32[stack + frame.tw]
-                                                t0:32 += t1:32
-                                                t0:32 -= 1
-                                                t1:32 = mem32[stack + frame.cdx]
-                                                t0:32 -= t1:32
-                                                mem32[sv5 + t0 * 4] = res:32
-                                            end
-                                        end
-
-                                        t0:32 = mem32[stack + frame.cdx]
-                                        t0:32 += 1
-                                        mem32[stack + frame.cdx] = t0:32
-                                    end
-                                end
-                            end
-                            t0:32 = mem32[stack + frame.cdy]
-                            t0:32 += 1
-                            mem32[stack + frame.cdy] = t0:32
-                        end
-                    end
-
-                    sv5:32 = 1               // restore is_active = 1
-
-                    // Subtle rgba(255,255,255,28) left/right rim
-                    a0 = surf
-                    a1:32 = mem32[stack + frame.tx]
-                    a2:32 = 14
-                    a3:32 = 1
-                    a4:32 = abi.TABBAR_H - 14
-                    a5:32 = 28
-                    invoke _paint_blend_white_rect
-
-                    a0 = surf
-                    a1:32 = mem32[stack + frame.tx]
-                    t0:32 = mem32[stack + frame.tw]
-                    a1:32 += t0:32
-                    a1:32 -= 1
-                    a2:32 = 14
-                    a3:32 = 1
-                    a4:32 = abi.TABBAR_H - 14
-                    a5:32 = 28
-                    invoke _paint_blend_white_rect
-
-                    // 2px Apple Blue (#0A84FF) top edge indicator inset 6px
-                    a3:32 = mem32[stack + frame.tw]
-                    a3:32 -= 12
-                    if a3:32 >s 0 then
-                        a0 = surf
-                        a1:32 = mem32[stack + frame.tx]
-                        a1:32 += 6
-                        a2:32 = 8
-                        a4:32 = 2
-                        movi @a5, COLOR_ACCENT_CLASSIC_ARGB
-                        invoke paint_fill_rect
-                    end
-                else
-                    t0:32 = mem32[stack + frame.tab_hov]
-                    if t0:32 ~= 0 then
-                        a0 = surf
-                        a1:32 = mem32[stack + frame.tx]
-                        a1:32 += 2
-                        a2:32 = 9
-                        a3:32 = mem32[stack + frame.tw]
-                        a3:32 -= 4
-                        a4:32 = 28
-                        a5:32 = 12
-                        invoke _paint_blend_white_rect
-                    end
-                end
-            elseif t0:32 == abi.STYLE_MINIMAL then
-                // ============================================================
-                // STYLE_MINIMAL: Borderless underline tabs
-                // ============================================================
-                t0:32 = 11
-                mem32[stack + frame.title_y] = t0:32
-                if sv5:32 ~= 0 then
-                    a3:32 = mem32[stack + frame.tw]
-                    a3:32 -= 20
-                    if a3:32 >s 0 then
-                        a0 = surf
-                        a1:32 = mem32[stack + frame.tx]
-                        a1:32 += 10
-                        a2:32 = abi.TABBAR_H - 2
-                        a4:32 = 2
-                        movi @a5, COLOR_ACCENT_ARGB
-                        invoke paint_fill_rect
-                    end
-                end
-            else
-                // ============================================================
-                // STYLE_TAHOE (tab_count >= 2): 6px Liquid Glass capsules
-                // ============================================================
-                t0:32 = 11
-                mem32[stack + frame.title_y] = t0:32
-                if sv5:32 ~= 0 then
-                    movi @a5, (18 << 16) | (34 << 8) | 24
-                    t0:32 = mem32[stack + frame.chrome_flags]
-                    t0:32 &= PAINT_CHROME_FROST
-                    if t0:32 ~= 0 then
-                        movi @a5, PILL6_FLAG_FROST_TINT | (18 << 16) | (54 << 8) | 36
-                    end
-                    a0 = surf
-                    a1:32 = mem32[stack + frame.tx]
-                    a2:32 = 6
-                    a3:32 = mem32[stack + frame.tw]
-                    a4:32 = 28
-                    invoke _paint_blend_pill6
-                else
-                    t0:32 = mem32[stack + frame.tab_hov]
-                    if t0:32 ~= 0 then
-                        a0 = surf
-                        a1:32 = mem32[stack + frame.tx]
-                        a2:32 = 6
-                        a3:32 = mem32[stack + frame.tw]
-                        a4:32 = 28
-                        a5:32 = 10
-                        invoke _paint_blend_pill6
-                    end
-                end
-            end
-
-            // ================================================================
-            // Common Smart-Shortened Centered Title, Close 'x', and Separators
-            // ================================================================
-            // Optional Phosphor zoom badge on left of tab when pane is zoomed
-            t0:32 = mem32[sv4 + abi.TabPlacement.tab_idx]
-            if t0:32 <u abi.MAX_TABS then
-                t1 = layout.TabState.SIZE
-                t0 *= t1
-                t0 += layout.LayoutState.tabs
-                t0 += lstate
-                t0:32 = mem32[t0 + layout.TabState.zoomed]
+            // Active tab: elementary OS sculpted vertical gradient + 1px top highlight + 2px accent underline
+            if sv5:32 ~= 0 then
+                t0:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
                 if t0:32 ~= 0 then
-                    t1:32 = mem32[stack + frame.tw]
-                    if t1:32 >=s 48 then
-                        movi @a4, COLOR_ACCENT
-                        t0:32 = mem32[stack + frame.style]
-                        if t0:32 == abi.STYLE_CLASSIC then
-                            movi @a4, COLOR_ACCENT_CLASSIC
+                    movi @a4, (255 << 24) | 0x00FFFFFF
+                    movi @a5, 0x00F1F2F7
+                else
+                    movi @a4, (255 << 24) | 0x002E3442
+                    movi @a5, 0x001E222B
+                end
+                a3:32 = mem32[stack + frame.th]
+                a3:32 <<= 16
+                t1:32 = mem32[stack + frame.tw]
+                a3:32 |= t1:32
+                addr_stack @a0, frame.uictx
+                a1:32 = mem32[stack + frame.tx]
+                a2:32 = mem32[stack + frame.ty]
+                invoke ui.ui_vgrad_rect
+
+                // 1px crisp top inner specular highlight on active tab
+                t0:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                if t0:32 ~= 0 then
+                    movi @a5, (210 << 24) | 0x00FFFFFF
+                else
+                    movi @a5, (32 << 24) | 0x00FFFFFF
+                end
+                a0 = surf
+                a1:32 = mem32[stack + frame.tx]
+                a2:32 = mem32[stack + frame.ty]
+                a2:32 += 1
+                a3:32 = mem32[stack + frame.tw]
+                a4:32 = 1
+                invoke _paint_blend_color_rect
+
+                // 2px physical accent underline inset dp(8) from edges
+                a0:32 = 8
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                a1:32 = mem32[stack + frame.tx]
+                a1:32 += res:32
+                a3:32 = mem32[stack + frame.tw]
+                a3:32 -= res:32
+                a3:32 -= res:32
+                if a3:32 >s 4 then
+                    a0 = surf
+                    a2:32 = mem32[stack + frame.ty]
+                    t0:32 = mem32[stack + frame.th]
+                    a2:32 += t0:32
+                    a2:32 -= 2
+                    a4:32 = 2
+                    a5:32 = mem32[stack + frame.accent_rgb]
+                    a5:32 |= 0xFF000000
+                    invoke paint_fill_rect
+                end
+
+                // Rex OSC 7501 Program Status activity dot on active tab (working=blue, waiting=amber, done=green, error=red)
+                t0 = mem64[stack + frame.prefs_p]
+                if t0 ~= 0 then
+                    t1:32 = mem32[t0 + abi.RotomPrefs.prog_status]
+                    if t1:32 ~= abi.PROG_STATUS_IDLE then
+                        if t1:32 == abi.PROG_STATUS_WORKING then
+                            movi @a4, 0xFF0A84FF
+                        elseif t1:32 == abi.PROG_STATUS_WAITING then
+                            movi @a4, 0xFFFF9F0A
+                        elseif t1:32 == abi.PROG_STATUS_DONE then
+                            movi @a4, 0xFF30D158
+                        else
+                            movi @a4, 0xFFFF453A
                         end
-                        a0 = surf
+                        a0:32 = 10
+                        a1:32 = mem32[stack + frame.dpi_s]
+                        invoke ui.ui_dp
                         a1:32 = mem32[stack + frame.tx]
-                        a1:32 += 12
+                        a1:32 += res:32
                         a2:32 = mem32[stack + frame.th]
                         a2:32 >>= 1
                         t0:32 = mem32[stack + frame.ty]
                         a2:32 += t0:32
-                        a3:32 = icons.ICON_ZOOM
-                        invoke _paint_draw_icon
+                        a3:32 = 3
+                        addr_stack @a0, frame.uictx
+                        invoke blit.fill_disc_aa
                     end
+                end
+            else
+                // Inactive tab hover tint
+                t0:32 = sv3:32
+                t0:32 += 1
+                t1:32 = mem32[stack + frame.hover_tab]
+                if t0:32 == t1:32 then
+                    t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                    if t1:32 ~= 0 then
+                        movi @a5, (10 << 24) | 0x00000000
+                    else
+                        movi @a5, (12 << 24) | 0x00FFFFFF
+                    end
+                    a0 = surf
+                    a1:32 = mem32[stack + frame.tx]
+                    a2:32 = mem32[stack + frame.ty]
+                    a3:32 = mem32[stack + frame.tw]
+                    a4:32 = mem32[stack + frame.th]
+                    invoke _paint_blend_color_rect
                 end
             end
 
-            // Fetch & draw smart title
+            // Crisp 1px vertical hairline on right edge of each tab
+            t0:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+            if t0:32 ~= 0 then
+                movi @a5, (18 << 24) | 0x00000000
+            else
+                movi @a5, (16 << 24) | 0x00FFFFFF
+            end
+            a0 = surf
+            a1:32 = mem32[stack + frame.tx]
+            t1:32 = mem32[stack + frame.tw]
+            a1:32 += t1:32
+            a1:32 -= 1
+            a2:32 = mem32[stack + frame.ty]
+            a2:32 += 6
+            a3:32 = 1
+            a4:32 = mem32[stack + frame.th]
+            a4:32 -= 12
+            if a4:32 >s 4 then
+                invoke _paint_blend_color_rect
+            end
+
+            // Tab title text (clipped cleanly before close 'x')
+            a0:32 = 34
+            a1:32 = mem32[stack + frame.dpi_s]
+            invoke ui.ui_dp
+            a4:32 = mem32[stack + frame.tw]
+            a4:32 -= res:32                     // max_w = tw - dp(34)
+            if a4:32 <s 16 then
+                a4:32 = 16
+            end
+            a4:32 <<= 16
+            mem32[stack + frame.ico_sz] = a4:32
+
             a0 = lstate
             a1:32 = mem32[sv4 + abi.TabPlacement.tab_idx]
             invoke layout.layout_tab_title
-            if res ~= 0 then
-                a4 = res
-                a2:32 = mem32[stack + frame.tw]
-                a2:32 -= 32
-                if a2:32 >=s abi.GLYPH_W then
-                    t0:32 = mem32[stack + frame.style]
-                    if t0:32 == abi.STYLE_CLASSIC then
-                        if sv5:32 ~= 0 then
-                            movi @a5, COLOR_CLASSIC_TAB_ACT
-                        else
-                            movi @a5, COLOR_CLASSIC_TAB_INACT
-                            t1:32 = mem32[stack + frame.tab_hov]
-                            if t1:32 ~= 0 then
-                                movi @a5, COLOR_CLASSIC_TAB_HOV
-                            end
-                        end
-                    elseif t0:32 == abi.STYLE_MINIMAL then
-                        if sv5:32 ~= 0 then
-                            movi @a5, COLOR_MINIMAL_TAB_ACT
-                        else
-                            movi @a5, COLOR_MINIMAL_TAB_INACT
-                            t1:32 = mem32[stack + frame.tab_hov]
-                            if t1:32 ~= 0 then
-                                movi @a5, COLOR_MINIMAL_TAB_HOV
-                            end
-                        end
-                    else
-                        if sv5:32 ~= 0 then
-                            movi @a5, COLOR_TAHOE_TAB_ACT
-                        else
-                            movi @a5, COLOR_TAHOE_TAB_INACT
-                            t1:32 = mem32[stack + frame.tab_hov]
-                            if t1:32 ~= 0 then
-                                movi @a5, COLOR_TAHOE_TAB_HOV
-                            end
-                        end
+            a3 = res
+            t1:32 = 0
+            if a3 ~= 0 then
+                while t1:32 <u 64 do
+                    t0:32 = mem8[a3 + t1]
+                    if t0:32 == 0 then
+                        goto .mtab_len_ok
                     end
-                    a0 = surf
-                    a1:32 = mem32[stack + frame.tx]
-                    a1:32 += 10
-                    a3:32 = mem32[stack + frame.title_y]
-                    invoke _paint_draw_smart_title
-                end
-            end
-
-            // Vendored Phosphor 'x' close icon centered in right 22px close zone
-            t0:32 = mem32[stack + frame.tw]
-            if t0:32 >=s 24 then
-                t1:32 = 0
-                a0:32 = mem32[stack + frame.style]
-                if a0:32 == abi.STYLE_CLASSIC then
-                    t1:32 = 1
-                elseif sv5:32 ~= 0 then
-                    t1:32 = 1
-                else
-                    a0:32 = mem32[stack + frame.tab_hov]
-                    if a0:32 ~= 0 then
-                        t1:32 = 1
-                    end
-                end
-                if t1:32 ~= 0 then
-                    a0 = surf
-                    a1:32 = mem32[stack + frame.tx]
-                    a1:32 += t0:32
-                    a1:32 -= 11
-                    a2:32 = mem32[stack + frame.th]
-                    a2:32 >>= 1
-                    t1:32 = mem32[stack + frame.ty]
-                    a2:32 += t1:32
-                    a3:32 = icons.ICON_TAB_CLOSE
-                    if sv5:32 ~= 0 then
-                        movi @a4, COLOR_TAB_CLOSE_ACT
-                        t1:32 = mem32[stack + frame.tab_hov]
-                        if t1:32 ~= 0 then
-                            movi @a4, COLOR_TAB_CLOSE_ACT_HOV
-                        end
-                    else
-                        movi @a4, COLOR_TAB_CLOSE_INACT
-                        t1:32 = mem32[stack + frame.tab_hov]
-                        if t1:32 ~= 0 then
-                            movi @a4, COLOR_TAB_CLOSE_HOV
-                        end
-                    end
-                    invoke _paint_draw_icon
-                end
-            end
-
-            // Vertical separator between adjacent inactive tabs (TAHOE & CLASSIC only)
-            t0:32 = mem32[stack + frame.style]
-            if t0:32 ~= abi.STYLE_MINIMAL then
-                if sv5:32 == 0 then
-                    t1:32 = sv3:32
                     t1:32 += 1
-                    a0:32 = mem32[stack + frame.tab_cnt]
-                    if t1:32 <u a0:32 then
-                        a0 = abi.TabPlacement.SIZE
-                        t1 *= a0
-                        addr_stack @a0, frame.tabs
-                        a0 += t1
-                        t1:32 = mem32[a0 + abi.TabPlacement.is_active]
-                        if t1:32 == 0 then
-                            a0 = surf
-                            a1:32 = mem32[stack + frame.tx]
-                            t1:32 = mem32[stack + frame.tw]
-                            a1:32 += t1:32
-                            a1:32 -= 1
-                            a2:32 = 12
-                            a3:32 = 1
-                            a4:32 = 16
-                            a5:32 = 16
-                            if t0:32 == abi.STYLE_CLASSIC then
-                                a2:32 = 13
-                                a4:32 = 17
-                                a5:32 = 18
-                            end
-                            invoke _paint_blend_white_rect
-                        end
-                    end
                 end
+            end
+        .mtab_len_ok:
+            if t1:32 == 0 then
+                addr.near @a3, s_pane_def_title
+                t1:32 = 8
+            end
+            a4:32 = mem32[stack + frame.ico_sz]
+            a4:32 |= t1:32
+            a0:32 = 12
+            a1:32 = mem32[stack + frame.dpi_s]
+            invoke ui.ui_dp
+            a1:32 = mem32[stack + frame.tx]
+            a1:32 += res:32
+            a2:32 = mem32[stack + frame.th]
+            a2:32 -= res:32
+            a2:32 >>= 1
+            t0:32 = mem32[stack + frame.ty]
+            a2:32 += t0:32
+            if sv5:32 ~= 0 then
+                a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_pri]
+            else
+                a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
+            end
+            addr_stack @a0, frame.uictx
+            invoke ui.ui_text_clipped
+
+            // Pixel-snapped 'x' close icon on active or hovered tab
+            t0:32 = sv5:32
+            t1:32 = sv3:32
+            t1:32 += 1
+            a0:32 = mem32[stack + frame.hover_tab]
+            if t1:32 == a0:32 then
+                t0:32 = 1
+            end
+            if t0:32 ~= 0 then
+                a0:32 = 14
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                a1:32 = mem32[stack + frame.tx]
+                t1:32 = mem32[stack + frame.tw]
+                a1:32 += t1:32
+                a1:32 -= res:32                 // cx = tx + tw - dp(14)
+                mem32[stack + frame.ico_sz] = a1:32
+                a0:32 = 8
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                a3:32 = res:32
+                addr_stack @a0, frame.uictx
+                a1:32 = mem32[stack + frame.ico_sz]
+                a2:32 = mem32[stack + frame.th]
+                a2:32 >>= 1
+                t1:32 = mem32[stack + frame.ty]
+                a2:32 += t1:32
+                a4:32 = ui.UI_ICO_CLOSE
+                a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
+                invoke ui.ui_px_icon
             end
 
             sv3:32 += 1
             goto .tab_lp
 
-        .draw_single_centered:
-            // If the single tab has a zoomed split pane, show subtle Phosphor corners-out badge
-            t0:32 = mem32[lstate + layout.LayoutState.active_tab]
-            if t0:32 <u abi.MAX_TABS then
-                t1 = layout.TabState.SIZE
-                t0 *= t1
-                t0 += layout.LayoutState.tabs
-                t0 += lstate
-                t0:32 = mem32[t0 + layout.TabState.zoomed]
-                if t0:32 ~= 0 then
-                    a0 = surf
-                    a1:32 = 92
-                    a2:32 = 20
-                    a3:32 = icons.ICON_ZOOM
-                    movi @a4, COLOR_ACCENT
-                    invoke _paint_draw_icon
-                end
-            end
-
-            a0 = lstate
-            a1:32 = mem32[lstate + layout.LayoutState.active_tab]
-            invoke layout.layout_tab_title
-            if res ~= 0 then
-                a2:32 = mem32[surf + abi.Surface.width]
-                a2:32 -= 128
-                if a2:32 >=s abi.GLYPH_W then
-                    movi @a5, COLOR_TAHOE_SINGLE_UNF
-                    t0:32 = mem32[stack + frame.chrome_flags]
-                    t0:32 &= PAINT_CHROME_FOCUSED
-                    if t0:32 ~= 0 then
-                        movi @a5, COLOR_TAHOE_SINGLE_FOC
-                    end
-                    a4 = res
-                    a0 = surf
-                    a1:32 = 84
-                    a3:32 = 11
-                    invoke _paint_draw_smart_title
-                end
-            end
-
+            // ---- 5. '+' New Tab button (pixel-snapped '+') ----
         .draw_new_btn:
-            // 4. Minimal '+' new-tab button at trailing right
-            t0:32 = mem32[surf + abi.Surface.width]
-            if t0:32 <s 38 then
-                goto .done
-            end
-
             a0 = lstate
-            a1:32 = t0:32
+            a1:32 = mem32[surf + abi.Surface.width]
             addr_stack @a2, frame.btn_rect
             invoke layout.layout_new_tab_btn_rect
 
-            movi @sv3, COLOR_TAB_NEW_ARGB
             t0:32 = mem32[stack + frame.chrome_flags]
             t0:32 &= PAINT_CHROME_HOVER_NEW
             if t0:32 ~= 0 then
-                t0:32 = mem32[stack + frame.style]
-                if t0:32 == abi.STYLE_TAHOE then
-                    a0 = surf
-                    a1:32 = mem32[stack + frame.btn_rect + abi.Rect.x]
-                    a2:32 = mem32[stack + frame.btn_rect + abi.Rect.y]
-                    a3:32 = mem32[stack + frame.btn_rect + abi.Rect.w]
-                    a4:32 = mem32[stack + frame.btn_rect + abi.Rect.h]
-                    movi @a5, (14 << 16) | (24 << 8) | 22
-                    invoke _paint_blend_pill6
+                t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                if t1:32 ~= 0 then
+                    a0:32 = 0x00000000
+                    a1:32 = 16
                 else
-                    a0 = surf
-                    a1:32 = mem32[stack + frame.btn_rect + abi.Rect.x]
-                    a1:32 += 2
-                    a2:32 = mem32[stack + frame.btn_rect + abi.Rect.y]
-                    a2:32 += 2
-                    a3:32 = mem32[stack + frame.btn_rect + abi.Rect.w]
-                    a3:32 -= 4
-                    a4:32 = mem32[stack + frame.btn_rect + abi.Rect.h]
-                    a4:32 -= 4
-                    a5:32 = 20
-                    invoke _paint_blend_white_rect
+                    movi @a0, 0x00FFFFFF
+                    a1:32 = 18
                 end
-                movi @sv3, COLOR_TAB_NEW_HOV_ARGB
+                invoke blit.premul_rgb
+                a5:32 = res:32
+                a3:32 = mem32[stack + frame.btn_rect + abi.Rect.h]
+                a3:32 <<= 16
+                t1:32 = mem32[stack + frame.btn_rect + abi.Rect.w]
+                a3:32 |= t1:32
+                a4:32 = 6
+                addr_stack @a0, frame.uictx
+                a1:32 = mem32[stack + frame.btn_rect + abi.Rect.x]
+                a2:32 = mem32[stack + frame.btn_rect + abi.Rect.y]
+                invoke blit.fill_round_rect_aa
+                sv3:32 = mem32[stack + frame.uictx + ui.UiContext.fg_pri]
+            else
+                sv3:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
             end
 
-            // Vendored Phosphor '+' icon centered in btn_rect
-            sv4:32 = mem32[stack + frame.btn_rect + abi.Rect.w]
-            sv4:32 >>= 1
+            a0:32 = 11
+            a1:32 = mem32[stack + frame.dpi_s]
+            invoke ui.ui_dp
+            a3:32 = res:32
+            addr_stack @a0, frame.uictx
+            a1:32 = mem32[stack + frame.btn_rect + abi.Rect.w]
+            a1:32 >>= 1
             t0:32 = mem32[stack + frame.btn_rect + abi.Rect.x]
-            sv4:32 += t0:32
-            sv5:32 = mem32[stack + frame.btn_rect + abi.Rect.h]
-            sv5:32 >>= 1
+            a1:32 += t0:32
+            a2:32 = mem32[stack + frame.btn_rect + abi.Rect.h]
+            a2:32 >>= 1
             t0:32 = mem32[stack + frame.btn_rect + abi.Rect.y]
-            sv5:32 += t0:32
-
-            a0 = surf
-            a1:32 = sv4:32
-            a2:32 = sv5:32
-            a3:32 = icons.ICON_TAB_NEW
-            a4:32 = sv3:32
-            a4:32 &= 0x00FFFFFF
-            invoke _paint_draw_icon
+            a2:32 += t0:32
+            a4:32 = ui.UI_ICO_PLUS
+            a5:32 = sv3:32
+            invoke ui.ui_px_icon
 
         .done:
         end
@@ -2747,10 +3797,27 @@ paint_window_frame:
             end
             mem32[stack + frame.is_frost] = t0:32
 
-            // Select 10px tables for STYLE_CLASSIC, 12px tables for STYLE_TAHOE / STYLE_MINIMAL
+            // Select corner radius: honor explicit Surface.reserved UI_CORNER_* override,
+            // else follow style (MAVERICKS -> 6px, CLASSIC -> 10px, TAHOE/MINIMAL -> 12px)
+            t1:32 = mem32[a0 + abi.Surface.reserved]
+            t1:32 &= abi.UI_CORNER_MASK
+            t1:32 >>= abi.UI_CORNER_SHIFT
+            if t1:32 == abi.CORNER_SHARP then
+                goto .square_frame
+            end
+
             t0:32 = a3:32
             t0:32 >>= PAINT_FRAME_STYLE_SHIFT
             t0:32 &= 3
+            if t1:32 == abi.CORNER_MAVERICKS then
+                goto .use_rad6
+            end
+            if t1:32 == abi.CORNER_ROUND then
+                goto .use_rad12
+            end
+            if t0:32 == abi.STYLE_MAVERICKS then
+                goto .use_rad12
+            end
             if t0:32 == abi.STYLE_CLASSIC then
                 t0:32 = 10
                 mem32[stack + frame.rad] = t0:32
@@ -2760,16 +3827,28 @@ paint_window_frame:
                 mem64[stack + frame.dark_tbl] = t0
                 addr.near @t0, paint_corner10_rim
                 mem64[stack + frame.rim_tbl] = t0
-            else
-                t0:32 = 12
-                mem32[stack + frame.rad] = t0:32
-                addr.near @t0, paint_corner12_mask
-                mem64[stack + frame.mask_tbl] = t0
-                addr.near @t0, paint_corner12_dark
-                mem64[stack + frame.dark_tbl] = t0
-                addr.near @t0, paint_corner12_rim
-                mem64[stack + frame.rim_tbl] = t0
+                goto .rad_ready
             end
+        .use_rad12:
+            t0:32 = 12
+            mem32[stack + frame.rad] = t0:32
+            addr.near @t0, paint_corner12_mask
+            mem64[stack + frame.mask_tbl] = t0
+            addr.near @t0, paint_corner12_dark
+            mem64[stack + frame.dark_tbl] = t0
+            addr.near @t0, paint_corner12_rim
+            mem64[stack + frame.rim_tbl] = t0
+            goto .rad_ready
+        .use_rad6:
+            t0:32 = 6
+            mem32[stack + frame.rad] = t0:32
+            addr.near @t0, paint_tab_corner_mask
+            mem64[stack + frame.mask_tbl] = t0
+            addr.near @t0, paint_corner6_dark
+            mem64[stack + frame.dark_tbl] = t0
+            addr.near @t0, paint_corner6_rim
+            mem64[stack + frame.rim_tbl] = t0
+        .rad_ready:
 
             // Straight span lengths: sv4 = rad, sv5 = horiz_w = w - 2*rad
             sv4:32 = mem32[stack + frame.rad]
@@ -2777,11 +3856,18 @@ paint_window_frame:
             sv5:32 -= sv4:32
             sv5:32 -= sv4:32
 
-            // sv1 = outer dark contrast stroke
+            // sv1 = outer dark contrast stroke (whisper-quiet rgba(0,0,0,0.17) on Light theme!)
             movi @sv1, (110 << 24) | COLOR_FRAME_DARK_STROKE
             t0:32 = mem32[stack + frame.is_frost]
             if t0:32 ~= 0 then
                 movi @sv1, (132 << 24) | COLOR_FRAME_DARK_FROST
+            end
+            a0 = mem64[stack + frame.surf]
+            t0:32 = mem32[a0 + abi.Surface.reserved]
+            t0:32 &= abi.UI_THEME_MASK
+            t0:32 >>= abi.UI_THEME_SHIFT
+            if t0:32 == abi.THEME_LIGHT then
+                movi @sv1, (44 << 24) | 0x00000000
             end
 
             // 1. Top straight edges
@@ -3048,7 +4134,7 @@ paint_window_frame:
 paint_dividers:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let a4 @ abi.arg4, a5 @ abi.arg5
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
         let surf @ abi.s0, divs @ abi.s1, rem @ abi.s2
 
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -3072,6 +4158,17 @@ paint_dividers:
                 a3:32 = mem32[divs + abi.Rect.w]
                 a4:32 = mem32[divs + abi.Rect.h]
                 movi @a5, COLOR_DIVIDER_GLASS_ARGB
+                t0:32 = mem32[surf + abi.Surface.reserved]
+                if t0:32 ~= 0 then
+                    t1:32 = t0:32
+                    t1:32 &= abi.UI_THEME_MASK
+                    t1:32 >>= abi.UI_THEME_SHIFT
+                    if t1:32 == abi.THEME_LIGHT then
+                        movi @a5, 0xFFD8DCE4
+                    else
+                        movi @a5, 0xFF2D333E
+                    end
+                end
                 invoke paint_fill_rect
                 divs += abi.Rect.SIZE
                 rem:32 -= 1
@@ -3095,7 +4192,7 @@ paint_pane:
         let scr @ abi.s0, row_cells @ abi.s1, cell_ptr @ abi.s2
         let sv3 @ abi.s3, attrs @ abi.s4, fg_tmp @ abi.s5
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(proc_buf: u8[720], clip: abi.Rect, surf: u64, scr_ptr: u64, pane: u64, flags: u32, style: u32, scale: u32, cell_w: u32, cell_h: u32, def_bg_rgb: u32, def_fg_rgb: u32, cur_argb: u32, def_bg_argb: u32, do_full: u32, draw_cur: u32, dim_pane: u32, grid_x: i32, grid_y: i32, pane_r: i32, pane_b: i32, row_idx: u32, col_idx: u32, row_y: i32, cell_x: i32, cur_fg: u32, cur_bg: u32, cur_attrs: u32, cur_cp: u32, is_cur_cell: u32), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(proc_buf: u8[2048], uictx: ui.UiContext, card_r: abi.Rect, clip: abi.Rect, surf: u64, scr_ptr: u64, pane: u64, ttf_p: u64, prefs_p: u64, theme_p: u64, flags: u32, style: u32, has_hdr: u32, p_style: u32, scale: u32, dpi_s: u32, phys_gw: u32, phys_gh: u32, glyph_y_off: u32, cell_w: u32, cell_h: u32, def_bg_rgb: u32, def_fg_rgb: u32, cur_argb: u32, def_bg_argb: u32, do_full: u32, draw_cur: u32, dim_pane: u32, grid_x: i32, grid_y: i32, pane_r: i32, pane_b: i32, row_idx: u32, col_idx: u32, row_y: i32, cell_x: i32, cur_fg: u32, cur_bg: u32, cur_attrs: u32, cur_cp: u32, is_cur_cell: u32), align 16
             if a0 == 0 then
                 goto .done
             end
@@ -3142,34 +4239,293 @@ paint_pane:
                 a5:32 = 2
             end
             mem32[stack + frame.scale] = a5:32
+            // Save bg_alpha (a3) cleanly into def_bg_argb temporarily while initializing UiContext
+            mem32[stack + frame.def_bg_argb] = a3:32
 
-            t0:32 = abi.CELL_W
-            t0:32 *= a5:32
-            mem32[stack + frame.cell_w] = t0:32
-            t0:32 = abi.CELL_H
-            t0:32 *= a5:32
-            mem32[stack + frame.cell_h] = t0:32
+            // Initialize UiContext (BlitSurface + native-DPI TTF + light/dark tokens)
+            a0:32 = mem32[stack + frame.style]
+            t1 = mem64[stack + frame.surf]
+            a1:32 = mem32[t1 + abi.Surface.reserved]
+            invoke _paint_resolve_accent_rgb
+            a3:32 = res:32
+            addr_stack @a0, frame.uictx
+            a1 = mem64[stack + frame.surf]
+            a2:32 = mem32[a1 + abi.Surface.reserved]
+            a4:32 = mem32[stack + frame.def_bg_argb]
+            invoke ui.ui_ctx_init
 
-            // Store pane clip rect & right/bottom bounds
+            t0 = mem64[stack + frame.uictx + ui.UiContext.ttf]
+            mem64[stack + frame.ttf_p] = t0
+            t1:32 = mem32[stack + frame.uictx + ui.UiContext.dpi]
+            mem32[stack + frame.dpi_s] = t1:32
+
+            // Load optional RotomPrefs* and ThemeDesc* from surf->font_atlas->prefs_ptr
+            t0 = 0
+            mem64[stack + frame.prefs_p] = t0
+            mem64[stack + frame.theme_p] = t0
+            a0 = mem64[stack + frame.surf]
+            a1 = mem64[a0 + abi.Surface.font_atlas]
+            if a1 ~= 0 then
+                movi @a2, abi.FontAtlas.prefs_ptr
+                t0 = mem64[a1 + a2]
+                if t0 ~= 0 then
+                    mem64[stack + frame.prefs_p] = t0
+                    a0:32 = mem32[t0 + abi.RotomPrefs.theme_id]
+                    invoke themes.themes_get
+                    mem64[stack + frame.theme_p] = res
+                end
+            end
+
+            t0 = mem64[stack + frame.ttf_p]
+            if t0 ~= 0 then
+                // Dynamic font_pt (9..20, default 12) & line_height (100..150%, default 120%)
+                sv3:32 = 13                         // default logical glyph height dp (12pt -> 13dp)
+                attrs:32 = 123                      // default line height %
+                a2 = mem64[stack + frame.prefs_p]
+                if a2 ~= 0 then
+                    t1:32 = mem32[a2 + abi.RotomPrefs.font_pt]
+                    if t1:32 >=u 8 then
+                        if t1:32 <=u 32 then
+                            sv3:32 = t1:32
+                            sv3:32 += 1
+                        end
+                    end
+                    t1:32 = mem32[a2 + abi.RotomPrefs.line_height]
+                    if t1:32 >=u 95 then
+                        if t1:32 <=u 180 then
+                            attrs:32 = t1:32
+                        end
+                    end
+                end
+
+                a0:32 = sv3:32
+                t1:32 = mem32[stack + frame.dpi_s]
+                a0:32 *= t1:32
+                a0:32 += 96
+                a1:32 = 192
+                invoke ui._ui_udiv32
+                t0:32 = mem32[stack + frame.scale]
+                res:32 *= t0:32
+                if res:32 <u 5 then
+                    res:32 = 5
+                end
+                if res:32 >u 32 then
+                    res:32 = 32
+                end
+                mem32[stack + frame.phys_gw] = res:32
+                mem32[stack + frame.cell_w] = res:32
+
+                a0:32 = sv3:32
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                t0:32 = mem32[stack + frame.scale]
+                res:32 *= t0:32
+                if res:32 >u 64 then
+                    res:32 = 64
+                end
+                mem32[stack + frame.phys_gh] = res:32
+
+                // cell_h = (phys_gh * line_height + 50) / 100
+                a0:32 = res:32
+                a0:32 *= attrs:32
+                a0:32 += 50
+                a1:32 = 100
+                invoke ui._ui_udiv32
+                t0:32 = mem32[stack + frame.phys_gh]
+                if res:32 <u t0:32 then
+                    res:32 = t0:32
+                end
+                if res:32 >u 64 then
+                    res:32 = 64
+                end
+                mem32[stack + frame.cell_h] = res:32
+                res:32 -= t0:32
+                res:32 >>= 1
+                mem32[stack + frame.glyph_y_off] = res:32
+            else
+                a5:32 = mem32[stack + frame.scale]
+                t0:32 = abi.CELL_W
+                t0:32 *= a5:32
+                mem32[stack + frame.cell_w] = t0:32
+                mem32[stack + frame.phys_gw] = t0:32
+                t0:32 = abi.CELL_H
+                t0:32 *= a5:32
+                mem32[stack + frame.cell_h] = t0:32
+                t0:32 = abi.GLYPH_H
+                t0:32 *= a5:32
+                mem32[stack + frame.phys_gh] = t0:32
+                mem32[stack + frame.glyph_y_off] = a5:32
+            end
+
+            // Resolve granular pane header visibility (has_hdr) & pane framing style (p_style) from Surface.reserved!
+            a2 = mem64[stack + frame.surf]
+            t1:32 = mem32[a2 + abi.Surface.reserved]
+            t0:32 = t1:32
+            t0:32 &= abi.UI_PANE_HDR_MASK
+            t0:32 >>= abi.UI_PANE_HDR_SHIFT
+            a3:32 = 0
+            if t0:32 == abi.PANE_HDR_ALWAYS then
+                a3:32 = 1
+            elseif t0:32 == abi.PANE_HDR_SPLITS then
+                t0:32 = mem32[stack + frame.flags]
+                t0:32 &= PAINT_FLAG_MULTI_PANE
+                if t0:32 ~= 0 then
+                    a3:32 = 1
+                end
+            end
+            mem32[stack + frame.has_hdr] = a3:32
+
+            t0:32 = t1:32
+            t0:32 &= abi.UI_PANE_STYLE_MASK
+            t0:32 >>= abi.UI_PANE_STYLE_SHIFT
+            if t0:32 == abi.PANE_STYLE_AUTO then
+                t0:32 = abi.PANE_STYLE_FLUSH
+            end
+            mem32[stack + frame.p_style] = t0:32
+
+            // Compute card_r (pane inset by 0dp Flush / 4dp Cards / 6dp Gapped) + grid padding & clip
+            a0:32 = 0
+            if t0:32 == abi.PANE_STYLE_CARDS then
+                a0:32 = 4
+            elseif t0:32 == abi.PANE_STYLE_GAPPED then
+                a0:32 = 6
+            end
+            if a0:32 ~= 0 then
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                sv3:32 = res:32                     // inset_px
+            else
+                sv3:32 = 0
+            end
+            a2 = mem64[stack + frame.pane]
             t0:32 = mem32[a2 + abi.Rect.x]
-            mem32[stack + frame.clip + abi.Rect.x] = t0:32
-            t1:32 = t0:32
-            t1:32 += abi.PANE_PAD_X
-            mem32[stack + frame.grid_x] = t1:32
-            t1:32 = mem32[a2 + abi.Rect.w]
-            mem32[stack + frame.clip + abi.Rect.w] = t1:32
-            t0:32 += t1:32
-            mem32[stack + frame.pane_r] = t0:32
-
+            t0:32 += sv3:32
+            mem32[stack + frame.card_r + abi.Rect.x] = t0:32
             t0:32 = mem32[a2 + abi.Rect.y]
-            mem32[stack + frame.clip + abi.Rect.y] = t0:32
+            t0:32 += sv3:32
+            mem32[stack + frame.card_r + abi.Rect.y] = t0:32
+            t0:32 = mem32[a2 + abi.Rect.w]
+            t0:32 -= sv3:32
+            t0:32 -= sv3:32
+            mem32[stack + frame.card_r + abi.Rect.w] = t0:32
+            t0:32 = mem32[a2 + abi.Rect.h]
+            t0:32 -= sv3:32
+            t0:32 -= sv3:32
+            mem32[stack + frame.card_r + abi.Rect.h] = t0:32
+
+            a0:32 = abi.PANE_PAD_X
+            t1 = mem64[stack + frame.prefs_p]
+            if t1 ~= 0 then
+                t0:32 = mem32[t1 + abi.RotomPrefs.pad_x]
+                if t0:32 <=u 32 then
+                    a0:32 = t0:32
+                end
+            end
+            a1:32 = mem32[stack + frame.dpi_s]
+            invoke ui.ui_dp
+            a3:32 = res:32                          // side pad
+
+            t0:32 = mem32[stack + frame.has_hdr]
+            if t0:32 ~= 0 then
+                a0:32 = 34                          // 28dp pane header + 6dp breathing room
+            else
+                a0:32 = abi.PANE_PAD_Y
+                t1 = mem64[stack + frame.prefs_p]
+                if t1 ~= 0 then
+                    t0:32 = mem32[t1 + abi.RotomPrefs.pad_y]
+                    if t0:32 <=u 28 then
+                        a0:32 = t0:32
+                    end
+                end
+            end
+            a1:32 = mem32[stack + frame.dpi_s]
+            invoke ui.ui_dp
+            a4:32 = res:32                          // top pad
+
+            t0:32 = mem32[stack + frame.p_style]
+            if t0:32 ~= abi.PANE_STYLE_FLUSH then
+                a0:32 = 8
+                a1:32 = mem32[stack + frame.dpi_s]
+                invoke ui.ui_dp
+                sv3:32 = res:32                     // bottom pad inside rounded card
+            else
+                sv3:32 = 0
+            end
+
+            t0:32 = mem32[stack + frame.card_r + abi.Rect.x]
             t1:32 = t0:32
-            t1:32 += abi.PANE_PAD_Y
+            t1:32 += a3:32
+            mem32[stack + frame.grid_x] = t1:32
+            t1:32 = mem32[stack + frame.p_style]
+            if t1:32 ~= abi.PANE_STYLE_FLUSH then
+                t1:32 = mem32[stack + frame.grid_x]
+                mem32[stack + frame.clip + abi.Rect.x] = t1:32
+                t1:32 = mem32[stack + frame.card_r + abi.Rect.w]
+                t0:32 += t1:32
+                t0:32 -= a3:32
+                mem32[stack + frame.pane_r] = t0:32
+                t1:32 = mem32[stack + frame.clip + abi.Rect.x]
+                t0:32 -= t1:32
+                if t0:32 <s 0 then
+                    t0:32 = 0
+                end
+                mem32[stack + frame.clip + abi.Rect.w] = t0:32
+            else
+                mem32[stack + frame.clip + abi.Rect.x] = t0:32
+                t1:32 = mem32[stack + frame.card_r + abi.Rect.w]
+                mem32[stack + frame.clip + abi.Rect.w] = t1:32
+                t0:32 += t1:32
+                mem32[stack + frame.pane_r] = t0:32
+            end
+
+            t0:32 = mem32[stack + frame.card_r + abi.Rect.y]
+            t1:32 = t0:32
+            t1:32 += a4:32
             mem32[stack + frame.grid_y] = t1:32
-            t1:32 = mem32[a2 + abi.Rect.h]
-            mem32[stack + frame.clip + abi.Rect.h] = t1:32
-            t0:32 += t1:32
-            mem32[stack + frame.pane_b] = t0:32
+            t1:32 = mem32[stack + frame.has_hdr]
+            if t1:32 ~= 0 then
+                t1:32 = mem32[stack + frame.grid_y]
+                mem32[stack + frame.clip + abi.Rect.y] = t1:32
+                t1:32 = mem32[stack + frame.card_r + abi.Rect.h]
+                t0:32 += t1:32
+                t0:32 -= sv3:32
+                mem32[stack + frame.pane_b] = t0:32
+                t1:32 = mem32[stack + frame.clip + abi.Rect.y]
+                t0:32 -= t1:32
+                if t0:32 <s 0 then
+                    t0:32 = 0
+                end
+                mem32[stack + frame.clip + abi.Rect.h] = t0:32
+            else
+                mem32[stack + frame.clip + abi.Rect.y] = t0:32
+                t1:32 = mem32[stack + frame.card_r + abi.Rect.h]
+                t0:32 += t1:32
+                t0:32 -= sv3:32
+                mem32[stack + frame.pane_b] = t0:32
+                t1:32 = mem32[stack + frame.clip + abi.Rect.y]
+                t0:32 -= t1:32
+                if t0:32 <s 0 then
+                    t0:32 = 0
+                end
+                mem32[stack + frame.clip + abi.Rect.h] = t0:32
+            end
+
+            // Clip uictx.blit to outer pane bounds while drawing card & header
+            addr_stack @a0, frame.uictx
+            a2 = mem64[stack + frame.pane]
+            a1:32 = mem32[a2 + abi.Rect.x]
+            a3:32 = mem32[a2 + abi.Rect.w]
+            a3:32 += a1:32
+            a4:32 = mem32[a2 + abi.Rect.y]
+            t0:32 = mem32[a2 + abi.Rect.h]
+            t0:32 += a4:32
+            a2:32 = a4:32
+            a4:32 = t0:32
+            invoke blit.blit_set_clip
+
+            // Restore a3 = bg_alpha, a4 = flags for palette section below
+            a3:32 = mem32[stack + frame.def_bg_argb]
+            a4:32 = mem32[stack + frame.flags]
 
             // dim_pane = (!active_pane) && multi_pane
             t0:32 = 0
@@ -3184,26 +4540,42 @@ paint_pane:
             end
             mem32[stack + frame.dim_pane] = t0:32
 
-            // Style-specific default BG, FG & cursor palette
+            // Style & theme-specific default BG, FG & cursor palette
+            a0:32 = mem32[stack + frame.style]
+            t1 = mem64[stack + frame.surf]
+            a1:32 = mem32[t1 + abi.Surface.reserved]
+            invoke _paint_resolve_bg_rgb
+            a0:32 = res:32
+
             t1:32 = mem32[stack + frame.style]
             if t1:32 == abi.STYLE_CLASSIC then
-                movi @a0, COLOR_BG_CLASSIC
                 mem32[stack + frame.def_bg_rgb] = a0:32
                 movi @t1, COLOR_FG_CLASSIC
                 mem32[stack + frame.def_fg_rgb] = t1:32
                 movi @t1, COLOR_CURSOR_CLASSIC
                 mem32[stack + frame.cur_argb] = t1:32
+            elseif t1:32 == abi.STYLE_MAVERICKS then
+                mem32[stack + frame.def_bg_rgb] = a0:32
+                movi @t1, COLOR_FG_MAVERICKS
+                mem32[stack + frame.def_fg_rgb] = t1:32
+                t1:32 = mem32[stack + frame.uictx + ui.UiContext.accent]
+                t1:32 |= 0xFF000000
+                mem32[stack + frame.cur_argb] = t1:32
             elseif t1:32 == abi.STYLE_MINIMAL then
-                movi @a0, COLOR_BG_MINIMAL
                 mem32[stack + frame.def_bg_rgb] = a0:32
                 movi @t1, COLOR_FG_MINIMAL
                 mem32[stack + frame.def_fg_rgb] = t1:32
                 movi @t1, COLOR_CURSOR_ARGB
                 mem32[stack + frame.cur_argb] = t1:32
             else
-                movi @a0, COLOR_BG_TAHOE
+                t0:32 = mem32[stack + frame.dim_pane]
                 if t0:32 ~= 0 then
-                    movi @a0, 0x00121319
+                    t1 = mem64[stack + frame.surf]
+                    t1:32 = mem32[t1 + abi.Surface.reserved]
+                    t1:32 &= abi.UI_THEME_MASK
+                    if t1:32 == 0 then
+                        movi @a0, 0x00121319
+                    end
                 end
                 mem32[stack + frame.def_bg_rgb] = a0:32
                 movi @t1, COLOR_FG_TAHOE
@@ -3212,9 +4584,97 @@ paint_pane:
                 mem32[stack + frame.cur_argb] = t1:32
             end
 
+            // Rex / Mavericks Light theme override (crisp white card + deep ink text)
+            t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+            if t1:32 ~= 0 then
+                movi @a0, COLOR_BG_LIGHT
+                mem32[stack + frame.def_bg_rgb] = a0:32
+                movi @t1, COLOR_FG_LIGHT
+                mem32[stack + frame.def_fg_rgb] = t1:32
+                t1:32 = mem32[stack + frame.uictx + ui.UiContext.accent]
+                t1:32 |= 0xFF000000
+                mem32[stack + frame.cur_argb] = t1:32
+            end
+
+            // Apply selected built-in ThemeDesc palette (12 Rex-style themes) when RotomPrefs is bound!
+            t0 = mem64[stack + frame.theme_p]
+            if t0 ~= 0 then
+                a0:32 = mem32[t0 + themes.ThemeDesc.bg]
+                mem32[stack + frame.def_bg_rgb] = a0:32
+                t1:32 = mem32[t0 + themes.ThemeDesc.fg]
+                mem32[stack + frame.def_fg_rgb] = t1:32
+                t1:32 = mem32[t0 + themes.ThemeDesc.cursor]
+                t1:32 |= 0xFF000000
+                mem32[stack + frame.cur_argb] = t1:32
+            end
+
+            // Apply user-typed custom hex overrides (PREF_CUSTOM_BG / FG / CUR)
+            t0 = mem64[stack + frame.prefs_p]
+            if t0 ~= 0 then
+                t1:32 = mem32[t0 + abi.RotomPrefs.flags]
+                a1:32 = t1:32
+                a1:32 &= abi.PREF_CUSTOM_BG
+                if a1:32 ~= 0 then
+                    a0:32 = mem32[t0 + abi.RotomPrefs.custom_bg]
+                    mem32[stack + frame.def_bg_rgb] = a0:32
+                end
+                a1:32 = t1:32
+                a1:32 &= abi.PREF_CUSTOM_FG
+                if a1:32 ~= 0 then
+                    a1:32 = mem32[t0 + abi.RotomPrefs.custom_fg]
+                    mem32[stack + frame.def_fg_rgb] = a1:32
+                end
+                a1:32 = t1:32
+                a1:32 &= abi.PREF_CUSTOM_CUR
+                if a1:32 ~= 0 then
+                    a1:32 = mem32[t0 + abi.RotomPrefs.custom_cur]
+                    a1:32 |= 0xFF000000
+                    mem32[stack + frame.cur_argb] = a1:32
+                end
+            end
+
+            // Respect RotomPrefs.inactive_dim == 0 -> keep unfocused split panes full brightness
+            t0 = mem64[stack + frame.prefs_p]
+            if t0 ~= 0 then
+                t1:32 = mem32[t0 + abi.RotomPrefs.inactive_dim]
+                if t1:32 == 0 then
+                    mem32[stack + frame.dim_pane] = t1:32
+                end
+            end
+
             a1:32 = a3:32                   // bg_alpha
             invoke paint_premul_rgb
             mem32[stack + frame.def_bg_argb] = res:32
+
+            // When p_style == CARDS, ui_round_card composites border (alpha 22/16) over gutter,
+            // then card_raw_argb (at bg_alpha) over that! Compute that exact 2-step composite so
+            // incremental do_full==0 prompt redraws match the card interior BIT-FOR-BIT!
+            t0:32 = mem32[stack + frame.p_style]
+            if t0:32 == abi.PANE_STYLE_CARDS then
+                t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                if t1:32 ~= 0 then
+                    movi @a0, ui.UI_LITE_GUTTER
+                else
+                    movi @a0, ui.UI_DARK_GUTTER
+                end
+                a1:32 = mem32[stack + frame.uictx + ui.UiContext.bg_alpha]
+                invoke paint_premul_rgb
+                a0:32 = res:32                              // gutter_argb
+                t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                if t1:32 ~= 0 then
+                    a1:32 = 0x00000000
+                    a2:32 = 16
+                else
+                    movi @a1, 0x00FFFFFF
+                    a2:32 = 22
+                end
+                invoke _paint_blend_over                    // border over gutter
+                a0:32 = res:32
+                a1:32 = mem32[stack + frame.def_bg_rgb]
+                a2:32 = mem32[stack + frame.uictx + ui.UiContext.bg_alpha]
+                invoke _paint_blend_over                    // card over (border over gutter)
+                mem32[stack + frame.def_bg_argb] = res:32
+            end
 
             // do_full = (flags & FORCE_FULL) || (scr.full_dirty != 0)
             t0:32 = 0
@@ -3251,18 +4711,267 @@ paint_pane:
             end
             mem32[stack + frame.draw_cur] = t0:32
 
-            // If full repaint, clear entire pane rect
+            // If full repaint, clear entire pane rect (Flush, Cards, or Gapped) + optional 28dp pane header!
             t0:32 = mem32[stack + frame.do_full]
             if t0:32 ~= 0 then
-                a0 = mem64[stack + frame.surf]
-                t1 = mem64[stack + frame.pane]
-                a1:32 = mem32[t1 + abi.Rect.x]
-                a2:32 = mem32[t1 + abi.Rect.y]
-                a3:32 = mem32[t1 + abi.Rect.w]
-                a4:32 = mem32[t1 + abi.Rect.h]
-                a5:32 = mem32[stack + frame.def_bg_argb]
-                invoke paint_fill_rect
+                t1:32 = mem32[stack + frame.p_style]
+                if t1:32 == abi.PANE_STYLE_CARDS then
+                    // 1. Floating backdrop gutter (#1A1B21 dark / #ECEBF1 light)
+                    t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                    if t1:32 ~= 0 then
+                        movi @a0, ui.UI_LITE_GUTTER
+                    else
+                        movi @a0, ui.UI_DARK_GUTTER
+                    end
+                    a1:32 = mem32[stack + frame.uictx + ui.UiContext.bg_alpha]
+                    invoke paint_premul_rgb
+                    a5:32 = res:32
+                    a0 = mem64[stack + frame.surf]
+                    t1 = mem64[stack + frame.pane]
+                    a1:32 = mem32[t1 + abi.Rect.x]
+                    a2:32 = mem32[t1 + abi.Rect.y]
+                    a3:32 = mem32[t1 + abi.Rect.w]
+                    a4:32 = mem32[t1 + abi.Rect.h]
+                    invoke paint_fill_rect
+
+                    // 2. 10dp AA rounded floating pane card
+                    a0:32 = mem32[stack + frame.def_bg_rgb]
+                    a1:32 = mem32[stack + frame.uictx + ui.UiContext.bg_alpha]
+                    invoke paint_premul_rgb
+                    sv3:32 = res:32
+
+                    t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                    if t1:32 ~= 0 then
+                        movi @a0, 0x00000000
+                        a1:32 = 16
+                    else
+                        movi @a0, 0x00FFFFFF
+                        a1:32 = 22
+                    end
+                    invoke blit.premul_rgb
+                    mem32[stack + frame.row_y] = res:32     // border_premul
+
+                    a0:32 = 10
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    a2:32 = res:32
+                    addr_stack @a0, frame.uictx
+                    addr_stack @a1, frame.card_r
+                    a3:32 = sv3:32
+                    a4:32 = mem32[stack + frame.row_y]
+                    a5:32 = 0
+                    invoke ui.ui_round_card
+                elseif t1:32 == abi.PANE_STYLE_GAPPED then
+                    // Soft inset gapped panes: subtle gutter backdrop + 6dp borderless rounded surface
+                    t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                    if t1:32 ~= 0 then
+                        movi @a0, ui.UI_LITE_GUTTER
+                    else
+                        movi @a0, 0x000D0E13
+                    end
+                    a1:32 = mem32[stack + frame.uictx + ui.UiContext.bg_alpha]
+                    invoke paint_premul_rgb
+                    a5:32 = res:32
+                    a0 = mem64[stack + frame.surf]
+                    t1 = mem64[stack + frame.pane]
+                    a1:32 = mem32[t1 + abi.Rect.x]
+                    a2:32 = mem32[t1 + abi.Rect.y]
+                    a3:32 = mem32[t1 + abi.Rect.w]
+                    a4:32 = mem32[t1 + abi.Rect.h]
+                    invoke paint_fill_rect
+
+                    a0:32 = 6
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    a4:32 = res:32
+                    addr_stack @a0, frame.uictx
+                    a1:32 = mem32[stack + frame.card_r + abi.Rect.x]
+                    a2:32 = mem32[stack + frame.card_r + abi.Rect.y]
+                    a3:32 = mem32[stack + frame.card_r + abi.Rect.h]
+                    a3:32 <<= 16
+                    t0:32 = mem32[stack + frame.card_r + abi.Rect.w]
+                    a3:32 |= t0:32
+                    a5:32 = mem32[stack + frame.def_bg_argb]
+                    invoke blit.fill_round_rect_aa
+                else
+                    // PANE_STYLE_FLUSH: edge-to-edge pane fill
+                    a0 = mem64[stack + frame.surf]
+                    t1 = mem64[stack + frame.pane]
+                    a1:32 = mem32[t1 + abi.Rect.x]
+                    a2:32 = mem32[t1 + abi.Rect.y]
+                    a3:32 = mem32[t1 + abi.Rect.w]
+                    a4:32 = mem32[t1 + abi.Rect.h]
+                    a5:32 = mem32[stack + frame.def_bg_argb]
+                    invoke paint_fill_rect
+
+                    // elementary OS soft 3px top drop-shadow under unified headerbar
+                    t0:32 = mem32[stack + frame.has_hdr]
+                    if t0:32 == 0 then
+                        a0 = mem64[stack + frame.surf]
+                        t1 = mem64[stack + frame.pane]
+                        a1:32 = mem32[t1 + abi.Rect.x]
+                        a2:32 = mem32[t1 + abi.Rect.y]
+                        a3:32 = mem32[t1 + abi.Rect.w]
+                        a4:32 = 1
+                        movi @a5, (38 << 24) | 0x00000000
+                        invoke _paint_blend_color_rect
+                        a0 = mem64[stack + frame.surf]
+                        t1 = mem64[stack + frame.pane]
+                        a1:32 = mem32[t1 + abi.Rect.x]
+                        a2:32 = mem32[t1 + abi.Rect.y]
+                        a2:32 += 1
+                        a3:32 = mem32[t1 + abi.Rect.w]
+                        a4:32 = 1
+                        movi @a5, (18 << 24) | 0x00000000
+                        invoke _paint_blend_color_rect
+                        a0 = mem64[stack + frame.surf]
+                        t1 = mem64[stack + frame.pane]
+                        a1:32 = mem32[t1 + abi.Rect.x]
+                        a2:32 = mem32[t1 + abi.Rect.y]
+                        a2:32 += 2
+                        a3:32 = mem32[t1 + abi.Rect.w]
+                        a4:32 = 1
+                        movi @a5, (6 << 24) | 0x00000000
+                        invoke _paint_blend_color_rect
+                    end
+                end
+
+                // Optional 28dp Pane Header Bar: [13dp app badge] + [title] + [4 native SVG action icons]
+                t1:32 = mem32[stack + frame.has_hdr]
+                if t1:32 ~= 0 then
+                    // In FLUSH mode, draw a whisper-subtle 1px separator hairline under the 28dp pane header
+                    t0:32 = mem32[stack + frame.p_style]
+                    if t0:32 == abi.PANE_STYLE_FLUSH then
+                        a0:32 = 28
+                        a1:32 = mem32[stack + frame.dpi_s]
+                        invoke ui.ui_dp
+                        sv3:32 = mem32[stack + frame.card_r + abi.Rect.y]
+                        sv3:32 += res:32
+                        t1:32 = mem32[stack + frame.uictx + ui.UiContext.is_light]
+                        if t1:32 ~= 0 then
+                            movi @a5, (14 << 24) | 0x00000000
+                        else
+                            movi @a5, (16 << 24) | 0x00FFFFFF
+                        end
+                        a0 = mem64[stack + frame.surf]
+                        a1:32 = mem32[stack + frame.card_r + abi.Rect.x]
+                        a2:32 = sv3:32
+                        a3:32 = mem32[stack + frame.card_r + abi.Rect.w]
+                        a4:32 = 1
+                        invoke _paint_blend_color_rect
+                    end
+
+                    a0:32 = 13
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    sv3:32 = res:32                     // badge_sz
+
+                    a0:32 = 9
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    t0:32 = mem32[stack + frame.card_r + abi.Rect.y]
+                    t0:32 += res:32
+                    mem32[stack + frame.row_y] = t0:32  // badge_y
+
+                    a0:32 = 12
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    a1:32 = mem32[stack + frame.card_r + abi.Rect.x]
+                    a1:32 += res:32                     // badge_x
+                    a2:32 = mem32[stack + frame.row_y]  // badge_y
+
+                    t0:32 = mem32[stack + frame.flags]
+                    t0:32 &= PAINT_FLAG_ACTIVE_PANE
+                    if t0:32 ~= 0 then
+                        a4:32 = mem32[stack + frame.uictx + ui.UiContext.accent]
+                    else
+                        movi @a4, 0x004B9A68            // Secondary pane emerald badge
+                    end
+                    a3:32 = sv3:32
+                    addr_stack @a0, frame.uictx
+                    invoke ui.ui_app_badge
+
+                    // Pane title from Screen.title (or "Terminal" fallback) strictly clipped before right action icons!
+                    a0:32 = 31
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    sv3:32 = mem32[stack + frame.card_r + abi.Rect.x]
+                    sv3:32 += res:32                    // title_x
+
+                    a0:32 = 8
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    t0:32 = mem32[stack + frame.card_r + abi.Rect.y]
+                    t0:32 += res:32
+                    mem32[stack + frame.row_y] = t0:32  // title_y
+
+                    a0:32 = 128
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    t0:32 = mem32[stack + frame.card_r + abi.Rect.w]
+                    t0:32 -= res:32
+                    if t0:32 <s 16 then
+                        t0:32 = 16
+                    end
+                    a4:32 = t0:32
+                    a4:32 <<= 16
+
+                    t1:32 = mem32[scr + screen.Screen.title_len]
+                    if t1:32 ~= 0 then
+                        if t1:32 >u 80 then
+                            t1:32 = 80
+                        end
+                        a3 = scr
+                        a3 += screen.Screen.title
+                    else
+                        addr.near @a3, s_pane_def_title
+                        t1:32 = 8
+                    end
+                    a4:32 |= t1:32
+                    a1:32 = sv3:32
+                    a2:32 = mem32[stack + frame.row_y]
+                    a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_pri]
+                    t0:32 = mem32[stack + frame.dim_pane]
+                    if t0:32 ~= 0 then
+                        a5:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
+                    end
+                    addr_stack @a0, frame.uictx
+                    invoke ui.ui_text_clipped
+
+                    // Right-aligned 4 sleek native SVG pane action icons (split-v, split-h, zoom/unzoom, close)
+                    a0:32 = 16
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    sv3:32 = mem32[stack + frame.card_r + abi.Rect.x]
+                    t0:32 = mem32[stack + frame.card_r + abi.Rect.w]
+                    sv3:32 += t0:32
+                    sv3:32 -= res:32                    // right_x
+
+                    a0:32 = 15
+                    a1:32 = mem32[stack + frame.dpi_s]
+                    invoke ui.ui_dp
+                    a2:32 = mem32[stack + frame.card_r + abi.Rect.y]
+                    a2:32 += res:32                     // mid_y
+
+                    a1:32 = sv3:32
+                    a3:32 = mem32[stack + frame.uictx + ui.UiContext.fg_sec]
+                    t0:32 = mem32[stack + frame.flags]
+                    t0:32 >>= PAINT_FLAG_HOV_ACT_SHIFT
+                    t0:32 &= 0x0F                       // bits 0..2 = hov_act (0..4), bit 3 = zoomed
+                    t0:32 <<= 24
+                    a3:32 |= t0:32
+                    addr_stack @a0, frame.uictx
+                    invoke ui.ui_pane_actions
+                end
             end
+
+            // Tighten uictx.blit clip to strict inner terminal content bounds (protects rounded card corners!)
+            addr_stack @a0, frame.uictx
+            a1:32 = mem32[stack + frame.clip + abi.Rect.x]
+            a2:32 = mem32[stack + frame.clip + abi.Rect.y]
+            a3:32 = mem32[stack + frame.pane_r]
+            a4:32 = mem32[stack + frame.pane_b]
+            invoke blit.blit_set_clip
 
             t0:32 = 0
             mem32[stack + frame.row_idx] = t0:32
@@ -3349,13 +5058,30 @@ paint_pane:
             end
             mem32[stack + frame.is_cur_cell] = fg_tmp:32
 
-            // Focused block cursor overrides fg/bg
+            // Focused block cursor overrides fg/bg (honors UI_CURSOR_* override in Surface.reserved)
             t0:32 = 0
             if fg_tmp:32 ~= 0 then
                 t1:32 = mem32[stack + frame.flags]
                 t1:32 &= PAINT_FLAG_WIN_FOCUSED
                 if t1:32 ~= 0 then
                     t1:32 = mem8[scr + screen.Screen.cursor_style]
+                    a0 = mem64[stack + frame.surf]
+                    a0:32 = mem32[a0 + abi.Surface.reserved]
+                    a0:32 &= abi.UI_CURSOR_MASK
+                    a0:32 >>= abi.UI_CURSOR_SHIFT
+                    if a0:32 ~= 0 then
+                        t1:32 = a0:32
+                        t1:32 -= 1
+                    else
+                        a0 = mem64[stack + frame.prefs_p]
+                        if a0 ~= 0 then
+                            a0:32 = mem32[a0 + abi.RotomPrefs.flags]
+                            a0:32 &= abi.PREF_FORCE_CUR
+                            if a0:32 ~= 0 then
+                                t1:32 = abi.CURSOR_BLOCK
+                            end
+                        end
+                    end
                     if t1:32 == abi.CURSOR_BLOCK then
                         t0:32 = 1
                     end
@@ -3384,10 +5110,31 @@ paint_pane:
                     if a0:32 == t1:32 then
                         fg_tmp:32 = mem32[stack + frame.def_fg_rgb]
                     else
+                        t0 = mem64[stack + frame.theme_p]
+                        if t0 ~= 0 then
+                            t1:32 = a0:32
+                            t1:32 >>= 24
+                            if t1:32 == 1 then
+                                t1:32 = a0:32
+                                t1:32 &= 0xFF
+                                if t1:32 <u 8 then
+                                    if sv3:32 ~= 0 then
+                                        t1:32 += 8
+                                    end
+                                end
+                                if t1:32 <u 16 then
+                                    t1 <<= 2
+                                    t0 += themes.ThemeDesc.ansi
+                                    fg_tmp:32 = mem32[t0 + t1]
+                                    goto .fg_resolved
+                                end
+                            end
+                        end
                         a1:32 = 1
                         a2:32 = sv3:32
                         invoke paint_resolve_color
                         fg_tmp:32 = res:32
+                    .fg_resolved:
                     end
 
                     a0:32 = mem32[cell_ptr + abi.Cell.bg]
@@ -3395,10 +5142,27 @@ paint_pane:
                     if a0:32 == t1:32 then
                         res:32 = mem32[stack + frame.def_bg_argb]
                     else
+                        t0 = mem64[stack + frame.theme_p]
+                        if t0 ~= 0 then
+                            t1:32 = a0:32
+                            t1:32 >>= 24
+                            if t1:32 == 1 then
+                                t1:32 = a0:32
+                                t1:32 &= 0xFF
+                                if t1:32 <u 16 then
+                                    t1 <<= 2
+                                    t0 += themes.ThemeDesc.ansi
+                                    res:32 = mem32[t0 + t1]
+                                    res:32 |= 0xFF000000
+                                    goto .bg_resolved
+                                end
+                            end
+                        end
                         a1:32 = 0
                         a2:32 = 0
                         invoke paint_resolve_color
                         res:32 |= 0xFF000000
+                    .bg_resolved:
                     end
                 else
                     // Inverse: fg from cell.bg, bg from cell.fg (opaque)
@@ -3428,6 +5192,25 @@ paint_pane:
 
                 mem32[stack + frame.cur_bg] = res:32
 
+                // Apply Rex Improve Text Contrast boost when PREF_CONTRAST is enabled
+                t0 = mem64[stack + frame.prefs_p]
+                if t0 ~= 0 then
+                    t1:32 = mem32[t0 + abi.RotomPrefs.flags]
+                    t1:32 &= abi.PREF_CONTRAST
+                    if t1:32 ~= 0 then
+                        a0:32 = fg_tmp:32
+                        a1:32 = mem32[stack + frame.cur_bg]
+                        t0:32 = mem32[stack + frame.def_bg_argb]
+                        if a1:32 == t0:32 then
+                            a1:32 = mem32[stack + frame.def_bg_rgb]
+                        else
+                            a1:32 &= 0x00FFFFFF
+                        end
+                        invoke themes.themes_contrast_boost
+                        fg_tmp:32 = res:32
+                    end
+                end
+
                 // Apply ATTR_DIM or inactive-pane dimming to fg_tmp
                 t0:32 = attrs:32
                 t0:32 &= abi.ATTR_DIM
@@ -3437,11 +5220,32 @@ paint_pane:
                     a0:32 = fg_tmp:32
                     invoke _paint_dim_rgb
                     fg_tmp:32 = res:32
+                    // Stronger inactive dim when prefs.inactive_dim >= 30
+                    t0 = mem64[stack + frame.prefs_p]
+                    if t0 ~= 0 then
+                        t1:32 = mem32[stack + frame.dim_pane]
+                        if t1:32 ~= 0 then
+                            t1:32 = mem32[t0 + abi.RotomPrefs.inactive_dim]
+                            if t1:32 >=u 30 then
+                                a0:32 = fg_tmp:32
+                                invoke _paint_dim_rgb
+                                fg_tmp:32 = res:32
+                            end
+                        end
+                    end
                 end
                 mem32[stack + frame.cur_fg] = fg_tmp:32
             end
 
-            // Clipped cell background fill
+            // Clipped cell background fill (skip redundant default-bg fills when card already cleared!)
+            t0:32 = mem32[stack + frame.do_full]
+            if t0:32 ~= 0 then
+                a5:32 = mem32[stack + frame.cur_bg]
+                t1:32 = mem32[stack + frame.def_bg_argb]
+                if a5:32 == t1:32 then
+                    goto .after_cell_bg
+                end
+            end
             a3:32 = mem32[stack + frame.pane_r]
             t0:32 = mem32[stack + frame.cell_x]
             a3:32 -= t0:32
@@ -3461,6 +5265,7 @@ paint_pane:
             a2:32 = mem32[stack + frame.row_y]
             a5:32 = mem32[stack + frame.cur_bg]
             invoke paint_fill_rect
+        .after_cell_bg:
 
             // Draw glyph unless ATTR_HIDDEN or blank or continuation cell (width==0)
             t0:32 = attrs:32
@@ -3471,6 +5276,87 @@ paint_pane:
                     a0:32 = mem32[stack + frame.cur_cp]
                     if a0:32 ~= 0 then
                         if a0:32 ~= ' ' then
+                            t1 = mem64[stack + frame.ttf_p]
+                            if t1 ~= 0 then
+                                // ---- Native-DPI Path (std/gfx/boxdraw + std/gfx/ttf + blit_alpha_mask_gamma) ----
+                                invoke boxdraw.boxdraw_is_supported
+                                if res:32 ~= 0 then
+                                    addr_stack @a0, frame.proc_buf
+                                    a1:32 = mem32[stack + frame.cur_cp]
+                                    a2:32 = mem32[stack + frame.cell_h]
+                                    a2:32 <<= 16
+                                    a3:32 = mem32[stack + frame.cell_w]
+                                    a2:32 |= a3:32
+                                    invoke boxdraw.boxdraw_render_mask
+                                    if res:32 >s 0 then
+                                        addr_stack @a0, frame.uictx
+                                        a1:32 = mem32[stack + frame.cell_x]
+                                        a2:32 = mem32[stack + frame.row_y]
+                                        addr_stack @a3, frame.proc_buf
+                                        a4:32 = mem32[stack + frame.cell_h]
+                                        a4:32 <<= 16
+                                        t0:32 = mem32[stack + frame.cell_w]
+                                        a4:32 |= t0:32
+                                        a5:32 = mem32[stack + frame.cur_fg]
+                                        a5:32 |= 0xFF000000
+                                        invoke blit.blit_alpha_mask
+                                    end
+                                else
+                                    a0 = mem64[stack + frame.ttf_p]
+                                    a1:32 = mem32[stack + frame.cur_cp]
+                                    a2:32 = mem32[stack + frame.phys_gw]
+                                    a3:32 = mem32[stack + frame.phys_gh]
+                                    invoke sttf.ttf_get_glyph
+                                    if res ~= 0 then
+                                        a3 = res
+                                        a3 += sttf.TtfCacheEntry.alpha
+                                        addr_stack @a0, frame.uictx
+                                        a1:32 = mem32[stack + frame.cell_x]
+                                        a2:32 = mem32[stack + frame.row_y]
+                                        t0:32 = mem32[stack + frame.glyph_y_off]
+                                        a2:32 += t0:32
+                                        a4:32 = mem32[stack + frame.phys_gh]
+                                        a4:32 <<= 16
+                                        t0:32 = mem32[stack + frame.phys_gw]
+                                        a4:32 |= t0:32
+                                        a5:32 = mem32[stack + frame.cur_fg]
+                                        a5:32 |= 0xFF000000
+                                        invoke blit.blit_alpha_mask_gamma
+
+                                        // Crisp synthetic bold: +1px horizontal embolden pass at soft alpha
+                                        t0:32 = attrs:32
+                                        t0:32 &= abi.ATTR_BOLD
+                                        if t0:32 ~= 0 then
+                                            a0 = mem64[stack + frame.ttf_p]
+                                            a1:32 = mem32[stack + frame.cur_cp]
+                                            a2:32 = mem32[stack + frame.phys_gw]
+                                            a3:32 = mem32[stack + frame.phys_gh]
+                                            invoke sttf.ttf_get_glyph
+                                            if res ~= 0 then
+                                                // Save cached entry alpha ptr across premul_rgb in sv3
+                                                sv3 = res
+                                                sv3 += sttf.TtfCacheEntry.alpha
+                                                a0:32 = mem32[stack + frame.cur_fg]
+                                                a1:32 = 150
+                                                invoke blit.premul_rgb
+                                                a5:32 = res:32
+                                                addr_stack @a0, frame.uictx
+                                                a1:32 = mem32[stack + frame.cell_x]
+                                                a1:32 += 1
+                                                a2:32 = mem32[stack + frame.row_y]
+                                                t0:32 = mem32[stack + frame.glyph_y_off]
+                                                a2:32 += t0:32
+                                                a3 = sv3
+                                                a4:32 = mem32[stack + frame.phys_gh]
+                                                a4:32 <<= 16
+                                                t0:32 = mem32[stack + frame.phys_gw]
+                                                a4:32 |= t0:32
+                                                invoke blit.blit_alpha_mask_gamma
+                                            end
+                                        end
+                                    end
+                                end
+                            else
                             invoke font.font_is_procedural
                             if res:32 ~= 0 then
                                 // Procedural glyph at full (cell_w, cell_h)
@@ -3555,6 +5441,7 @@ paint_pane:
                                     addr_stack @a5, frame.clip
                                     invoke _paint_blit_alpha
                                 end
+                            end
                             end
                         end
                     end
@@ -3659,6 +5546,23 @@ paint_pane:
                     invoke paint_fill_rect
                 else
                     t0:32 = mem8[scr + screen.Screen.cursor_style]
+                    a0 = mem64[stack + frame.surf]
+                    a0:32 = mem32[a0 + abi.Surface.reserved]
+                    a0:32 &= abi.UI_CURSOR_MASK
+                    a0:32 >>= abi.UI_CURSOR_SHIFT
+                    if a0:32 ~= 0 then
+                        t0:32 = a0:32
+                        t0:32 -= 1
+                    else
+                        a0 = mem64[stack + frame.prefs_p]
+                        if a0 ~= 0 then
+                            a0:32 = mem32[a0 + abi.RotomPrefs.flags]
+                            a0:32 &= abi.PREF_FORCE_CUR
+                            if a0:32 ~= 0 then
+                                t0:32 = abi.CURSOR_BLOCK
+                            end
+                        end
+                    end
                     if t0:32 == abi.CURSOR_UNDERLINE then
                         a4:32 = mem32[stack + frame.scale]
                         a4:32 <<= 1
@@ -3696,22 +5600,99 @@ paint_pane:
             goto .row_lp
 
         .after_rows:
-            // STYLE_CLASSIC only: 2px Apple Blue (#0A84FF) active split-pane top indicator
-            t0:32 = mem32[stack + frame.style]
-            if t0:32 == abi.STYLE_CLASSIC then
-                t0:32 = mem32[stack + frame.flags]
-                t1:32 = PAINT_FLAG_ACTIVE_PANE | PAINT_FLAG_MULTI_PANE
-                t0:32 &= t1:32
-                if t0:32 == t1:32 then
-                    a0 = mem64[stack + frame.surf]
-                    t1 = mem64[stack + frame.pane]
-                    a1:32 = mem32[t1 + abi.Rect.x]
-                    a2:32 = mem32[t1 + abi.Rect.y]
-                    a3:32 = mem32[t1 + abi.Rect.w]
-                    a4:32 = 2
-                    movi @a5, COLOR_ACCENT_CLASSIC_ARGB
-                    invoke paint_fill_rect
+            // Active split-pane focus highlight (Top Bar / Full Ring / Left Edge / Off)
+            t0:32 = mem32[stack + frame.has_hdr]
+            if t0:32 ~= 0 then
+                goto .done
+            end
+            t0:32 = mem32[stack + frame.flags]
+            t1:32 = PAINT_FLAG_ACTIVE_PANE | PAINT_FLAG_MULTI_PANE
+            t0:32 &= t1:32
+            if t0:32 ~= t1:32 then
+                goto .done
+            end
+
+            sv3:32 = abi.PREF_ACTIVE_TOP
+            t0 = mem64[stack + frame.prefs_p]
+            if t0 ~= 0 then
+                sv3:32 = mem32[t0 + abi.RotomPrefs.active_border]
+            end
+            if sv3:32 == abi.PREF_ACTIVE_OFF then
+                goto .done
+            end
+
+            a0:32 = mem32[stack + frame.style]
+            t1 = mem64[stack + frame.surf]
+            a1:32 = mem32[t1 + abi.Surface.reserved]
+            invoke _paint_resolve_accent_rgb
+            attrs:32 = res:32
+            t0 = mem64[stack + frame.prefs_p]
+            if t0 ~= 0 then
+                t1:32 = mem32[t0 + abi.RotomPrefs.flags]
+                t1:32 &= abi.PREF_CUSTOM_ACC
+                if t1:32 ~= 0 then
+                    attrs:32 = mem32[t0 + abi.RotomPrefs.custom_acc]
                 end
+            end
+            attrs:32 |= 0xFF000000
+
+            if sv3:32 == abi.PREF_ACTIVE_LEFT then
+                // Crisp 3px accent left edge indicator
+                a0 = mem64[stack + frame.surf]
+                t1 = mem64[stack + frame.pane]
+                a1:32 = mem32[t1 + abi.Rect.x]
+                a2:32 = mem32[t1 + abi.Rect.y]
+                a3:32 = 3
+                a4:32 = mem32[t1 + abi.Rect.h]
+                a5:32 = attrs:32
+                invoke paint_fill_rect
+                goto .done
+            end
+
+            // Top edge (used by both PREF_ACTIVE_TOP and PREF_ACTIVE_RING)
+            a0 = mem64[stack + frame.surf]
+            t1 = mem64[stack + frame.pane]
+            a1:32 = mem32[t1 + abi.Rect.x]
+            a2:32 = mem32[t1 + abi.Rect.y]
+            a3:32 = mem32[t1 + abi.Rect.w]
+            a4:32 = 2
+            a5:32 = attrs:32
+            invoke paint_fill_rect
+
+            if sv3:32 == abi.PREF_ACTIVE_RING then
+                // Bottom edge
+                a0 = mem64[stack + frame.surf]
+                t1 = mem64[stack + frame.pane]
+                a1:32 = mem32[t1 + abi.Rect.x]
+                a2:32 = mem32[t1 + abi.Rect.y]
+                a4:32 = mem32[t1 + abi.Rect.h]
+                a2:32 += a4:32
+                a2:32 -= 2
+                a3:32 = mem32[t1 + abi.Rect.w]
+                a4:32 = 2
+                a5:32 = attrs:32
+                invoke paint_fill_rect
+                // Left edge
+                a0 = mem64[stack + frame.surf]
+                t1 = mem64[stack + frame.pane]
+                a1:32 = mem32[t1 + abi.Rect.x]
+                a2:32 = mem32[t1 + abi.Rect.y]
+                a3:32 = 2
+                a4:32 = mem32[t1 + abi.Rect.h]
+                a5:32 = attrs:32
+                invoke paint_fill_rect
+                // Right edge
+                a0 = mem64[stack + frame.surf]
+                t1 = mem64[stack + frame.pane]
+                a1:32 = mem32[t1 + abi.Rect.x]
+                a3:32 = mem32[t1 + abi.Rect.w]
+                a1:32 += a3:32
+                a1:32 -= 2
+                a2:32 = mem32[t1 + abi.Rect.y]
+                a3:32 = 2
+                a4:32 = mem32[t1 + abi.Rect.h]
+                a5:32 = attrs:32
+                invoke paint_fill_rect
             end
 
         .done:
@@ -3870,6 +5851,9 @@ paint_test_swatches:
 str_alpha_test:
     byte "ROTOM ALPHA TEST", 0
 
+s_pane_def_title:
+    byte "Terminal", 0
+
 // 12x12 (144-byte) precomputed 8-bit AA coverage disc table (radius 6px, 16x16 SSAA)
 align 16
 paint_tl_disc:
@@ -3985,6 +5969,26 @@ paint_tab_corner_mask:
     byte 114, 255, 255, 255, 255, 255
     byte 205, 255, 255, 255, 255, 255
     byte 249, 255, 255, 255, 255, 255
+
+// 6x6 (36-byte) precomputed 1px outer dark contrast stroke for Mavericks 6px corners (max 110)
+align 16
+paint_corner6_dark:
+    byte   0,   0,   6,  72, 102, 110
+    byte   0,  22,  98,  52,  10,   0
+    byte   6,  98,  28,   0,   0,   0
+    byte  72,  52,   0,   0,   0,   0
+    byte 102,  10,   0,   0,   0,   0
+    byte 110,   0,   0,   0,   0,   0
+
+// 6x6 (36-byte) precomputed 1px inner specular glass rim for Mavericks 6px corners (row/col 0 = 0!)
+align 16
+paint_corner6_rim:
+    byte   0,   0,   0,   0,   0,   0
+    byte   0,   0,  18,  34,  38,  40
+    byte   0,  18,  34,  10,   0,   0
+    byte   0,  34,  10,   0,   0,   0
+    byte   0,  38,   0,   0,   0,   0
+    byte   0,  40,   0,   0,   0,   0
 
 // 6x6 (36-byte) precomputed 1px inner glass highlight for active tab top corners (max alpha 30, 16x16 SSAA)
 align 16

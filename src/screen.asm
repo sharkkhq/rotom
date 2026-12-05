@@ -84,7 +84,7 @@ struct Screen
     title_len:     u32                  // +144
     title_dirty:   u32                  // +148
     reply_len:     u32                  // +152
-    _pad1:         u32                  // +156
+    prog_status:   u32                  // +156 abi.PROG_STATUS_* (Rex OSC 7501)
     title:         u8[abi.TITLE_CAP]    // +160..287
     reply_buf:     u8[64]               // +288..351
 
